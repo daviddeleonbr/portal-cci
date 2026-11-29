@@ -10,7 +10,9 @@
 // (sem cci_tipo), pra não deixar qualquer um queimar a chave paga.
 //
 // Body: { system, user, maxTokens?, modelo?, adaptiveThinking? }
-// Resp: { text, usage, stop_reason }  (o parse de JSON fica no cliente)
+//   ou (conversa, ex.: chat do Fluxo de Caixa):
+//       { system, messages: [{role,content}], tools?: [ferramentas do cliente], ... }
+// Resp: SSE da Anthropic repassado (o parse fica no cliente)
 // ============================================================
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -50,8 +52,25 @@ Deno.serve(async (req) => {
 
   try {
     const body = await req.json().catch(() => ({}));
-    const { system, user, maxTokens, modelo, adaptiveThinking } = body;
-    if (!user) return json({ error: "Payload sem 'user'." }, 400);
+    const { system, user, messages, tools, maxTokens, modelo, adaptiveThinking } = body;
+    if (!user && !Array.isArray(messages)) return json({ error: "Payload sem 'user' ou 'messages'." }, 400);
+
+    // Conversa: só user/assistant, e o 1º turno é do usuário.
+    if (Array.isArray(messages)) {
+      const ok = messages.length > 0 && messages.length <= 200
+        && messages.every(m => m && (m.role === "user" || m.role === "assistant") && m.content != null)
+        && messages[0].role === "user";
+      if (!ok) return json({ error: "'messages' inválido." }, 400);
+    }
+    // Só ferramentas do CLIENTE (executadas no navegador). Ferramentas de
+    // servidor (web_search, code_execution…) ficam de fora — não deixamos o
+    // navegador ligar recursos pagos/externos pela nossa chave.
+    if (tools != null) {
+      const ok = Array.isArray(tools) && tools.length <= 16 && tools.every(t =>
+        t && typeof t.name === "string" && typeof t.description === "string"
+        && t.input_schema && typeof t.input_schema === "object" && (t.type == null || t.type === "custom"));
+      if (!ok) return json({ error: "'tools' inválido." }, 400);
+    }
 
     // Config admin (chave + defaults) via service_role.
     const supabase = createClient(
@@ -79,9 +98,16 @@ Deno.serve(async (req) => {
       model: finalModel,
       max_tokens: finalMax,
       system: blocks,
-      messages: [{ role: "user", content: user }],
+      messages: Array.isArray(messages) ? messages : [{ role: "user", content: user }],
     };
     if (finalThink) anthropicBody.thinking = { type: "adaptive" };
+    if (Array.isArray(tools) && tools.length) {
+      anthropicBody.tools = tools;
+      anthropicBody.tool_choice = { type: "auto" };
+    }
+    // Conversa: auto-cache do histórico (o system já tem o breakpoint dele),
+    // pra cada turno novo não pagar de novo o histórico inteiro.
+    if (Array.isArray(messages)) anthropicBody.cache_control = { type: "ephemeral" };
 
     // stream:true → a Anthropic manda SSE contínuo (deltas + ping), o que
     // mantém a conexão viva e evita o idle timeout (150s) da Edge Function

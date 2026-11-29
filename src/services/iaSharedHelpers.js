@@ -262,3 +262,92 @@ export function variacaoPct(atual, anterior) {
   if (!isFinite(anterior) || anterior === 0) return null;
   return ((atual - anterior) / Math.abs(anterior)) * 100;
 }
+
+// ─── Conversa com ferramentas (chat) ───────────────────────────
+// Igual ao chamarClaudeAPI, mas multi-turno: manda `messages` (histórico
+// completo) + `tools` (ferramentas executadas no navegador) e reconstrói os
+// blocos de conteúdo do SSE — texto, thinking (com a assinatura), tool_use —
+// pra devolver ao histórico EXATAMENTE como vieram (a API exige os blocos de
+// thinking intactos nos turnos seguintes).
+// onTexto(delta) é chamado a cada pedaço de texto (efeito de digitação).
+// Retorna { content: [blocos], stopReason, usage }.
+export async function conversarClaudeAPI({ system, messages, tools, maxTokens, signal, onTexto } = {}) {
+  const token = await getAccessTokenAtivo();
+  let res;
+  try {
+    res = await fetch(IA_PROXY_URL, {
+      method: 'POST',
+      signal,
+      headers: {
+        apikey: SUPABASE_ANON,
+        Authorization: `Bearer ${token}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ system, messages, tools, maxTokens }),
+    });
+  } catch (e) {
+    if (e?.name === 'AbortError') throw e;
+    throw new Error('Falha de conexão com o serviço de IA.');
+  }
+
+  if (!res.ok) {
+    const errText = await res.text();
+    let parsedErr;
+    try { parsedErr = JSON.parse(errText); } catch { /* ignore */ }
+    const msg = parsedErr?.error?.message || parsedErr?.error || errText;
+    const lower = String(msg || '').toLowerCase();
+    if (lower.includes('credit balance')) throw new Error('A conta Anthropic está sem créditos.');
+    if (res.status === 429) throw new Error('Limite de requisições atingido. Aguarde alguns segundos.');
+    if (lower.includes("payload sem 'user'")) throw new Error('O serviço de IA (ia-proxy) está desatualizado e não aceita conversas. Publique a versão nova da Edge Function ia-proxy.');
+    throw new Error(typeof msg === 'string' && msg ? msg : `Erro ${res.status} no serviço de IA.`);
+  }
+
+  const blocos = [];      // por índice do SSE
+  const jsonParcial = {}; // índice → partial_json acumulado (tool_use)
+  let stopReason = null;
+  let usage = null;
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const linhas = buffer.split('\n');
+    buffer = linhas.pop() || '';
+    for (const linha of linhas) {
+      const l = linha.trim();
+      if (!l.startsWith('data:')) continue;
+      const js = l.slice(5).trim();
+      if (!js || js === '[DONE]') continue;
+      let ev;
+      try { ev = JSON.parse(js); } catch { continue; }
+      if (ev.type === 'content_block_start') {
+        blocos[ev.index] = { ...ev.content_block };
+        if (ev.content_block?.type === 'tool_use') jsonParcial[ev.index] = '';
+      } else if (ev.type === 'content_block_delta') {
+        const b = blocos[ev.index];
+        const d = ev.delta || {};
+        if (!b) continue;
+        if (d.type === 'text_delta') { b.text = (b.text || '') + d.text; onTexto?.(d.text); }
+        else if (d.type === 'thinking_delta') b.thinking = (b.thinking || '') + d.thinking;
+        else if (d.type === 'signature_delta') b.signature = (b.signature || '') + d.signature;
+        else if (d.type === 'input_json_delta') jsonParcial[ev.index] += d.partial_json || '';
+      } else if (ev.type === 'content_block_stop') {
+        const b = blocos[ev.index];
+        if (b?.type === 'tool_use') {
+          const bruto = jsonParcial[ev.index];
+          try { b.input = bruto ? JSON.parse(bruto) : {}; } catch { b.input = {}; b._inputInvalido = true; }
+        }
+      } else if (ev.type === 'message_start') {
+        usage = ev.message?.usage || usage;
+      } else if (ev.type === 'message_delta') {
+        if (ev.delta?.stop_reason) stopReason = ev.delta.stop_reason;
+        if (ev.usage) usage = { ...(usage || {}), ...ev.usage };
+      } else if (ev.type === 'error') {
+        throw new Error(ev.error?.message || 'Erro da IA durante o streaming.');
+      }
+    }
+  }
+  return { content: blocos.filter(Boolean), stopReason, usage };
+}

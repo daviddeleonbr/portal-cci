@@ -5,9 +5,9 @@ import {
   ArrowLeft, ChevronRight, Layers, Loader2, AlertCircle, CheckCircle2,
   Building2, Zap, RefreshCw, Wallet, Printer,
   EyeOff, Eye, ChevronLeft as ChevLeft, Download,
-  LineChart as LineChartIcon, TrendingUp, TrendingDown, X, CalendarRange, Scale, Activity, Truck, Sparkles, CalendarClock,
+  LineChart as LineChartIcon, TrendingUp, TrendingDown, X, CalendarRange, Scale, Activity, Truck, CalendarClock,
 } from 'lucide-react';
-import AnaliseQuedasFluxo from '../components/ia/AnaliseQuedasFluxo';
+import ChatFluxoIa from '../components/fluxo/ChatFluxoIa';
 import FluxoProjetado from '../components/fluxo/FluxoProjetado';
 import {
   ResponsiveContainer, ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid,
@@ -148,10 +148,6 @@ export default function RelatorioFluxoCaixa({ clienteIdOverride, backHref, redeC
   const [expandedGrupos, setExpandedGrupos] = useState(new Set());
   const [expandedContas, setExpandedContas] = useState(new Set());
   const [activeTab, setActiveTab] = useState('fluxo'); // 'fluxo' | 'empresa' | 'evolucao' | 'compras' | 'projetado'
-  const [analiseQuedasAberta, setAnaliseQuedasAberta] = useState(false); // IA das quedas (só admin)
-  // Durante a impressão da análise de quedas, o CSS de impressão desta tela
-  // (margens de página, tabelas, títulos) fica desligado para não deformar o timbrado.
-  const [imprimindoQuedas, setImprimindoQuedas] = useState(false);
   // Granularidade do gráfico de Evolução: 'auto' (pelo período) | 'dia' | 'semana' | 'mes'.
   // Granularidade da Evolução — default 'dia' (o usuário pode trocar p/ Semana/Mês).
   const [granEvol, setGranEvol] = useState('dia');
@@ -1273,6 +1269,49 @@ export default function RelatorioFluxoCaixa({ clienteIdOverride, backHref, redeC
     };
   }, [modoRede, empresasDaCategoria, tipoPorConta, tiposContaAtivos, filtroContas, saldosIniciaisContaPorEmpresa, saldosFinaisContaPorEmpresa, movimentacaoContaPorEmpresa, descricaoPorConta, dadosPorMes, aberturaPorConta]);
 
+  // ─── Contexto do chat de IA (só admin) ─────────────────────
+  // Tudo que já foi apurado na montagem; o chat não consulta o ERP de novo.
+  // `entradaMotor` permite à IA refazer a árvore de UMA empresa da rede.
+  // labelEmpresa (modo demo/apelido) é uma função nova a cada render: a chave de
+  // texto com os nomes já rotulados é o que entra nas dependências do memo.
+  const nomesChatIa = cliente
+    ? [cliente, ...(modoRede ? empresasDaCategoria : [])].map(e => labelEmpresa(e)).join('|')
+    : '';
+  const contextoChatIa = useMemo(() => {
+    if (modoCliente || !dadosCarregados || !cliente || !meses.length) return null;
+    const fmtD = (iso) => { const [y, m, d] = String(iso).split('-'); return `${d}/${m}/${y}`; };
+    const ini = periodoData?.inicio ?? meses[0]?.dataInicial;
+    const fim = periodoData?.fim ?? meses[meses.length - 1]?.dataFinal;
+    const empresas = (modoRede ? empresasDaCategoria : [cliente])
+      .filter(e => e && (!modoRede || e.empresa_codigo != null))
+      .map(e => ({ id: e.id, nome: labelEmpresa(e), cnpj: e.cnpj || null, empresa_codigo: e.empresa_codigo }));
+    return {
+      titulo: modoRede ? `${labelEmpresa(cliente)} · rede consolidada` : labelEmpresa(cliente),
+      modoRede,
+      erp: cliente.usa_webposto ? 'Webposto' : 'Autosystem',
+      empresas,
+      mascaraNome: mascaraSelecionada?.nome || '',
+      periodoLabel: ini && fim ? `${fmtD(ini)} a ${fmtD(fim)}` : meses.map(m => m.label).join(', '),
+      meses,
+      filtros: {
+        tipos_conta: [...tiposContaAtivos],
+        contas_especificas: filtroContas.size ? [...filtroContas].map(c => descricaoPorConta.get(c) || c) : 'todas',
+        categoria_empresa: categoriaFiltro || undefined,
+        transferencias_entre_empresas_eliminadas: modoRede ? eliminarIntercompany : undefined,
+      },
+      fluxoComCalculos, semClassificacao: semClassificacaoNode, totalGeral, conciliacao, composicaoSaldo,
+      resultadoPorEmpresa, pontosAtencao, intercompany, eliminarIntercompany,
+      entradaMotor: {
+        dadosPorMes: dadosDoFluxo, tipoPorConta, tiposContaAtivos, filtroContas, titulosPorPagamento,
+        grupos, mapeamentos, meses, contasClassificadas, nomePlanoGerencial,
+      },
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- labelEmpresa entra via nomesChatIa
+  }, [modoCliente, dadosCarregados, cliente, meses, periodoData, modoRede, empresasDaCategoria, nomesChatIa, mascaraSelecionada,
+    tiposContaAtivos, filtroContas, descricaoPorConta, categoriaFiltro, eliminarIntercompany, fluxoComCalculos, semClassificacaoNode,
+    totalGeral, conciliacao, composicaoSaldo, resultadoPorEmpresa, pontosAtencao, intercompany, dadosDoFluxo, titulosPorPagamento, grupos,
+    mapeamentos, contasClassificadas, nomePlanoGerencial]);
+
   // ─── Evolução do Caixa (saldo acumulado ao longo do período) ────────────
   // Reaproveita: saldo inicial REAL (resultadoPorEmpresa/composicaoSaldo) + os
   // MESMOS movimentos filtrados (tipo de conta, contas específicas, empresas da
@@ -1950,7 +1989,7 @@ export default function RelatorioFluxoCaixa({ clienteIdOverride, backHref, redeC
   return (
     <div>
       <style>{`
-        @media ${imprimindoQuedas ? 'not all' : 'print'} {
+        @media print {
           html, body { background: white !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
           html *, body * { background: transparent !important; background-color: transparent !important; box-shadow: none !important; }
           .no-print { display: none !important; }
@@ -2074,13 +2113,6 @@ export default function RelatorioFluxoCaixa({ clienteIdOverride, backHref, redeC
             {loadingDados ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
             Atualizar
           </button>
-          {!modoCliente && (
-            <button onClick={() => setAnaliseQuedasAberta(true)} disabled={!reportReady}
-              title="Análise de IA das quedas do caixa, por empresa"
-              className="flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-3 py-2 text-sm font-medium text-rose-700 hover:bg-rose-50 transition-colors disabled:opacity-50">
-              <Sparkles className="h-4 w-4" /> Análise de quedas (IA)
-            </button>
-          )}
           <button onClick={handlePrint} disabled={!reportReady}
             className="flex items-center gap-2 rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 transition-colors disabled:opacity-50">
             <Printer className="h-4 w-4" /> Gerar PDF
@@ -2088,19 +2120,8 @@ export default function RelatorioFluxoCaixa({ clienteIdOverride, backHref, redeC
         </div>
       </motion.div>
 
-      {analiseQuedasAberta && !modoCliente && (
-        <AnaliseQuedasFluxo
-          onFechar={() => setAnaliseQuedasAberta(false)}
-          onImprimindo={setImprimindoQuedas}
-          empresas={(modoRede ? (cliente?._empresas || []) : [cliente])
-            .filter(e => e && (!modoRede || e.empresa_codigo != null))
-            .map(e => ({ id: e.id, nome: e.razao_social || e.nome, cnpj: e.cnpj, empresa_codigo: e.empresa_codigo }))
-            .sort((a, b) => String(a.nome).localeCompare(String(b.nome)))}
-          contexto={{
-            dadosPorMes, meses, grupos, mapeamentos, tipoPorConta, titulosPorPagamento, modoRede,
-            chaveApiId: cliente?.chave_api_id || null, asRedeId: cliente?.as_rede_id || null,
-          }} />
-      )}
+      {/* Chat de IA sobre o fluxo montado (só admin) */}
+      <ChatFluxoIa contexto={contextoChatIa} disponivel={!modoCliente && reportReady && !!contextoChatIa} />
 
       {/* Print header — identidade CCI (logo autêntico + régua-assinatura teal/âmbar) */}
       <div className="print-only" style={{ display: 'none', marginBottom: 14 }}>

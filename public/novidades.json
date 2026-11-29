@@ -2,6 +2,25 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.28.0",
+      "data": "2026-11-29",
+      "resumo": "Converse com a IA sobre o Fluxo de Caixa e peça relatórios em PDF ou Excel.",
+      "itens": [
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Chat com IA no Fluxo de Caixa",
+          "descricao": "Depois de montar o fluxo, clique em \"Pergunte ao fluxo\" no canto da tela para conversar com a IA sobre os números: quedas, maiores saídas, comparação entre empresas e lançamentos. Você também pode pedir que ela gere um relatório em PDF ou uma planilha Excel com os dados apurados."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "admin",
+          "titulo": "Análise de quedas substituída pelo chat",
+          "descricao": "O botão \"Análise de quedas (IA)\" saiu do Fluxo de Caixa. As mesmas perguntas agora podem ser feitas no chat, com mais liberdade."
+        }
+      ]
+    },
+    {
       "versao": "1.27.2",
       "data": "2026-11-27",
       "resumo": "Alterações de cartão no funcionário certo (Webposto).",
