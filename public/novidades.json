@@ -2,6 +2,19 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.29.0",
+      "data": "2026-11-29",
+      "resumo": "Converse com a IA sobre a DRE e peça relatórios em PDF ou Excel.",
+      "itens": [
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Chat com IA na DRE",
+          "descricao": "Depois de montar a DRE, clique em \"Pergunte à DRE\" no canto da tela para conversar com a IA sobre os números: evolução de uma conta ou grupo mês a mês e contra o ano anterior, margens, vendas, custos, despesas, comparação entre as empresas da rede e lançamentos. Ela também gera um relatório em PDF ou uma planilha Excel com os dados apurados."
+        }
+      ]
+    },
+    {
       "versao": "1.28.0",
       "data": "2026-11-29",
       "resumo": "Converse com a IA sobre o Fluxo de Caixa e peça relatórios em PDF ou Excel.",

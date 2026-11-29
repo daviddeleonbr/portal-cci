@@ -10,8 +10,9 @@
 //                         `fonte` (números exatos do fluxo, sem a IA redigitar)
 //                         ou de `linhas` (tabelas que a IA calculou).
 
-import { conversarClaudeAPI, round } from './iaSharedHelpers';
+import { perguntarComFerramentas, round } from './iaSharedHelpers';
 import { montarFluxo } from '../utils/fluxoCaixa/motor';
+import { resolverRelatorioChat } from '../utils/fluxoCaixa/relatorioChat';
 
 const MAX_ITERACOES = 8;      // voltas de ferramenta por pergunta
 const LIMITE_LANC_PADRAO = 50;
@@ -456,31 +457,10 @@ function tabelaDaFonte(ctx, fonte) {
 }
 
 export function resolverRelatorio(ctx, spec = {}) {
-  const formato = spec.formato === 'pdf' ? 'pdf' : spec.formato === 'xlsx' ? 'xlsx' : null;
-  if (!formato) throw new Error('formato deve ser "xlsx" ou "pdf".');
-  if (!Array.isArray(spec.secoes) || !spec.secoes.length) throw new Error('O relatório precisa de ao menos uma seção.');
-  let totalLinhas = 0;
-  const secoes = spec.secoes.map((s, i) => {
-    let tabela = null;
-    if (s.fonte?.tipo) tabela = tabelaDaFonte(ctx, s.fonte);
-    else if (s.tabela) {
-      const colunas = (s.tabela.colunas || []).map(c => ({ titulo: String(c.titulo ?? ''), formato: c.formato || 'texto' }));
-      if (!colunas.length) throw new Error(`Seção ${i + 1}: tabela sem colunas.`);
-      const linhas = (s.tabela.linhas || []).map(l => colunas.map((_, j) => (Array.isArray(l) ? l[j] ?? null : null)));
-      tabela = { colunas, linhas };
-    }
-    if (!tabela && !s.texto) throw new Error(`Seção ${i + 1} ("${s.titulo}") está vazia: informe texto, fonte ou tabela.`);
-    totalLinhas += tabela?.linhas.length || 0;
-    return { titulo: String(s.titulo || `Seção ${i + 1}`), texto: s.texto ? String(s.texto) : '', tabela };
+  return resolverRelatorioChat(spec, {
+    tabelaDaFonte: (fonte) => tabelaDaFonte(ctx, fonte),
+    tituloPadrao: 'Relatório do fluxo de caixa', subtituloPadrao: ctx.titulo || '', periodo: ctx.periodoLabel || '', rodape: 'Fluxo de Caixa',
   });
-  const titulo = String(spec.titulo || 'Relatório do fluxo de caixa');
-  const base = String(spec.nome_arquivo || titulo).normalize('NFD').replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-zA-Z0-9._ -]/g, '').trim().replace(/\s+/g, '-').slice(0, 80) || 'relatorio-fluxo';
-  return {
-    id: `rel-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    formato, titulo, subtitulo: String(spec.subtitulo || ctx.titulo || ''), periodo: ctx.periodoLabel || '',
-    nomeArquivo: `${base}.${formato}`, secoes, totalLinhas, geradoEm: new Date().toISOString(),
-  };
 }
 
 // ─── Prompt ─────────────────────────────────────────────────────────────
@@ -521,32 +501,16 @@ export function montarSystem(snapshot) {
 // `historico`: mensagens da API (mutado: recebe os turnos novos).
 // eventos: onTexto(delta), onFerramenta({ nome, input }), onRelatorio(relatorio)
 export async function perguntar({ ctx, system, historico, signal, onTexto, onFerramenta, onRelatorio }) {
-  for (let volta = 0; volta < MAX_ITERACOES; volta++) {
-    const r = await conversarClaudeAPI({ system, messages: historico, tools: FERRAMENTAS_FLUXO, maxTokens: 32000, signal, onTexto });
-    const usos = r.content.filter(b => b.type === 'tool_use');
-    const invalidos = new Set(usos.filter(b => b._inputInvalido).map(b => b.id));
-    usos.forEach(b => { delete b._inputInvalido; });
-    historico.push({ role: 'assistant', content: r.content });
-
-    if (r.stopReason === 'max_tokens' && !usos.length) throw new Error('A resposta ficou longa demais e foi cortada. Peça em partes menores.');
-    if (r.stopReason === 'refusal') throw new Error('A IA não pôde responder a esse pedido.');
-    if (r.stopReason !== 'tool_use' || !usos.length) return;
-
-    const resultados = usos.map(b => {
-      onFerramenta?.({ nome: b.name, input: b.input });
-      try {
-        if (invalidos.has(b.id) || r.stopReason === 'max_tokens') throw new Error('Parâmetros incompletos (resposta cortada). Tente de novo com menos dados.');
-        if (b.name === 'gerar_relatorio') {
-          const rel = resolverRelatorio(ctx, b.input);
-          onRelatorio?.(rel);
-          return { type: 'tool_result', tool_use_id: b.id, content: `Relatório "${rel.titulo}" gerado em ${rel.formato.toUpperCase()} com ${rel.secoes.length} seção(ões) e ${rel.totalLinhas} linha(s) de tabela. O botão de download já está no chat.` };
-        }
-        return { type: 'tool_result', tool_use_id: b.id, content: JSON.stringify(executarFerramenta(ctx, b.name, b.input || {})) };
-      } catch (e) {
-        return { type: 'tool_result', tool_use_id: b.id, content: `Erro: ${e.message}`, is_error: true };
+  return perguntarComFerramentas({
+    system, historico, tools: FERRAMENTAS_FLUXO, signal, onTexto, onFerramenta,
+    maxIteracoes: MAX_ITERACOES,
+    executar: (nome, input) => {
+      if (nome === 'gerar_relatorio') {
+        const rel = resolverRelatorio(ctx, input);
+        onRelatorio?.(rel);
+        return `Relatório "${rel.titulo}" gerado em ${rel.formato.toUpperCase()} com ${rel.secoes.length} seção(ões) e ${rel.totalLinhas} linha(s) de tabela. O botão de download já está no chat.`;
       }
-    });
-    historico.push({ role: 'user', content: resultados });
-  }
-  throw new Error('A IA usou ferramentas demais nesta pergunta. Tente ser mais específico.');
+      return JSON.stringify(executarFerramenta(ctx, nome, input));
+    },
+  });
 }

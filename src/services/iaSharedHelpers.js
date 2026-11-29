@@ -351,3 +351,38 @@ export async function conversarClaudeAPI({ system, messages, tools, maxTokens, s
   }
   return { content: blocos.filter(Boolean), stopReason, usage };
 }
+
+// ─── Loop de uma pergunta com ferramentas (chats de relatório) ───────────
+// Genérico p/ os chats (Fluxo, DRE…): chama a IA, executa as ferramentas
+// pedidas aqui no navegador e devolve os resultados até ela terminar.
+// `historico`: mensagens da API (mutado: recebe os turnos novos).
+// `executar(nome, input)` → string (conteúdo do tool_result); pode lançar
+// erro, que volta pra IA como is_error (ela corrige e tenta de novo).
+// eventos: onTexto(delta), onFerramenta({ nome, input })
+export async function perguntarComFerramentas({
+  system, historico, tools, executar, signal, onTexto, onFerramenta, maxIteracoes = 8, maxTokens = 32000,
+}) {
+  for (let volta = 0; volta < maxIteracoes; volta++) {
+    const r = await conversarClaudeAPI({ system, messages: historico, tools, maxTokens, signal, onTexto });
+    const usos = r.content.filter(b => b.type === 'tool_use');
+    const invalidos = new Set(usos.filter(b => b._inputInvalido).map(b => b.id));
+    usos.forEach(b => { delete b._inputInvalido; });
+    historico.push({ role: 'assistant', content: r.content });
+
+    if (r.stopReason === 'max_tokens' && !usos.length) throw new Error('A resposta ficou longa demais e foi cortada. Peça em partes menores.');
+    if (r.stopReason === 'refusal') throw new Error('A IA não pôde responder a esse pedido.');
+    if (r.stopReason !== 'tool_use' || !usos.length) return;
+
+    const resultados = usos.map(b => {
+      onFerramenta?.({ nome: b.name, input: b.input });
+      try {
+        if (invalidos.has(b.id) || r.stopReason === 'max_tokens') throw new Error('Parâmetros incompletos (resposta cortada). Tente de novo com menos dados.');
+        return { type: 'tool_result', tool_use_id: b.id, content: String(executar(b.name, b.input || {})) };
+      } catch (e) {
+        return { type: 'tool_result', tool_use_id: b.id, content: `Erro: ${e.message}`, is_error: true };
+      }
+    });
+    historico.push({ role: 'user', content: resultados });
+  }
+  throw new Error('A IA usou ferramentas demais nesta pergunta. Tente ser mais específico.');
+}

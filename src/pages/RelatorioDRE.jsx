@@ -7,6 +7,7 @@ import {
   EyeOff, Eye, ChevronLeft as ChevLeft, Sparkles, Table, Search, Maximize2
 } from 'lucide-react';
 import InsightsView from '../components/dre/InsightsView';
+import ChatDreIa from '../components/dre/ChatDreIa';
 import * as clientesService from '../services/clientesService';
 import { salvarSnapshotDRE, lerSnapshotDRE } from '../services/dreSnapshotStore';
 import * as dreService from '../services/mascaraDreService';
@@ -1086,6 +1087,7 @@ export default function RelatorioDRE({ clienteIdOverride, backHref, redeContexto
           sinal: t._sinal,
           situacao: t.situacao,
           tipo: t._tipo,
+          empresaCodigo: t.empresaCodigo, // chat de IA filtra por empresa
         });
       });
     });
@@ -1955,6 +1957,95 @@ export default function RelatorioDRE({ clienteIdOverride, backHref, redeContexto
       ?? dreTreeEmpresa.reduce((s, n) => s + n.totalPeriodo, 0);
   }, [dreComCalculosEmpresa, dreTreeEmpresa]);
 
+  // ─── Chat de IA (só admin) ─────────────────────────────────
+  // DRE de UMA empresa com os meses como colunas (atual ou ano anterior) —
+  // mesma regra da árvore consolidada; usada pelas ferramentas do chat
+  // (DRE da empresa, comparativo entre empresas). Calculada sob demanda.
+  const dreDaEmpresaChat = useCallback((empCod, anterior = false) => {
+    const cod = String(empCod);
+    const dados = anterior ? dadosPorMesAnterior : dadosPorMes;
+    const idxE = {};
+    Object.entries(dados).forEach(([mesKey, d]) => {
+      montarLancamentosDoMes(d, gridTaxaCartao).forEach(t => {
+        if (String(t.empresaCodigo ?? '') !== cod) return;
+        const c = String(t.planoContaGerencialCodigo || '');
+        if (!c) return;
+        if (!idxE[c]) idxE[c] = {};
+        idxE[c][mesKey] = (idxE[c][mesKey] || 0) + Number(t.valor || 0) * t._sinal;
+      });
+    });
+    // Vendas Webposto (mapeamento de vendas) só da empresa
+    const vendasEmpGrupo = {};
+    const cfgPorTipo = new Map();
+    mapeamentoVendas.forEach(m => { if (m.grupo_dre_id) cfgPorTipo.set(m.tipo, m); });
+    if (cfgPorTipo.size) Object.entries(dados).forEach(([mesKey, d]) => {
+      const itens = (d.vendaItens || []).filter(i => String(i.empresaCodigo ?? '') === cod);
+      if (!itens.length) return;
+      const vMap = new Map();
+      (d.vendas || []).forEach(v => { if (String(v.empresaCodigo ?? '') === cod) vMap.set(v.vendaCodigo || v.codigo, v); });
+      const tot = vendasMapService.agregarVendasItens(itens, vMap, produtosMap, gruposCatMap);
+      Object.entries(tot).forEach(([tipo, valor]) => {
+        const cfg = cfgPorTipo.get(tipo);
+        const tipoCfg = TIPOS_VENDA.find(t => t.id === tipo);
+        if (!cfg || !tipoCfg) return;
+        if (!vendasEmpGrupo[cfg.grupo_dre_id]) vendasEmpGrupo[cfg.grupo_dre_id] = {};
+        const g = vendasEmpGrupo[cfg.grupo_dre_id];
+        if (!g[tipo]) g[tipo] = { valoresPorMes: {}, tipoCfg };
+        g[tipo].valoresPorMes[mesKey] = (g[tipo].valoresPorMes[mesKey] || 0) + (valor || 0) * tipoCfg.sinal;
+      });
+    });
+    // Vendas/custo Autosystem por categoria, só da empresa
+    const vendasASEmpGrupo = {};
+    const porCat = anterior ? vendasAutosystemPorMes.anterior : vendasAutosystemPorMes.atual;
+    const LABELS = { combustivel: 'Combustível', automotivos: 'Automotivos', conveniencia: 'Conveniência', servicos: 'Serviços' };
+    (mapVendasAutosystem || []).forEach(m => {
+      const gpId = m.grupo_dre_id || m.grupo_fluxo_id;
+      if (!gpId) return;
+      const sinal = m.tipo === 'custo' ? -1 : 1;
+      const key = `as-${m.categoria}-${m.tipo}`;
+      if (!vendasASEmpGrupo[gpId]) vendasASEmpGrupo[gpId] = {};
+      if (!vendasASEmpGrupo[gpId][key]) vendasASEmpGrupo[gpId][key] = { valoresPorMes: {}, label: `${LABELS[m.categoria] || m.categoria} (${m.tipo === 'custo' ? 'custo' : 'vendas'})` };
+      meses.forEach(mes => {
+        const x = porCat?.[m.categoria]?.[mes.key]?.[cod];
+        if (!x) return;
+        const val = (m.tipo === 'custo' ? Number(x.custo || 0) : Number(x.venda || 0)) * sinal;
+        vendasASEmpGrupo[gpId][key].valoresPorMes[mes.key] = (vendasASEmpGrupo[gpId][key].valoresPorMes[mes.key] || 0) + val;
+      });
+    });
+    const tree = construirTreeEmpresa({ grupos, mapeamentos, colunas: meses, idxE, vendasEmpGrupo, vendasASEmpGrupo });
+    return acumularTreeEmpresa(tree, meses);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- montarLancamentosDoMes lê cliente/hierarquiaGridMap
+  }, [dadosPorMes, dadosPorMesAnterior, gridTaxaCartao, hierarquiaGridMap, mapeamentoVendas, produtosMap, gruposCatMap, vendasAutosystemPorMes, mapVendasAutosystem, grupos, mapeamentos, meses, cliente]);
+
+  // Contexto do chat: tudo que já foi apurado na montagem (o chat não consulta
+  // o ERP de novo). labelEmpresa (modo demo/apelido) muda a cada render: a chave
+  // de texto com os nomes já rotulados é o que entra nas dependências.
+  const empresasChatIa = !cliente ? [] : (modoRede ? empresasDaCategoria : [cliente])
+    .filter(e => e && e.empresa_codigo != null && e.empresa_codigo !== '');
+  const nomesChatIa = cliente ? [cliente, ...empresasChatIa].map(e => labelEmpresa(e)).join('|') : '';
+  const contextoChatIa = useMemo(() => {
+    if (modoCliente || !dadosCarregados || !cliente || !meses.length || !grupos.length) return null;
+    const periodo = meses.length === 1 ? meses[0].label : `${meses[0].label} a ${meses[meses.length - 1].label}`;
+    return {
+      titulo: modoRede ? `${labelEmpresa(cliente)} · rede consolidada` : labelEmpresa(cliente),
+      modoRede,
+      erp: cliente.usa_webposto ? 'Webposto' : 'Autosystem',
+      empresas: empresasChatIa.map(e => ({ codigo: String(e.empresa_codigo), nome: labelEmpresa(e), cnpj: e.cnpj ? labelCnpj(e.cnpj) : null })),
+      mascaraNome: mascaraSelecionada?.nome || '',
+      periodoLabel: periodo,
+      meses,
+      filtros: { categoria_empresa: categoriaFiltro ? clientesService.rotuloCategoriaEmpresa(categoriaFiltro) : undefined },
+      dre: dreComCalculos,
+      totalGeral,
+      resultadoPorEmpresa,
+      contasNaoMapeadas,
+      mesesComFalha,
+      dreDaEmpresa: modoRede ? dreDaEmpresaChat : null,
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- labelEmpresa/empresasChatIa entram via nomesChatIa/empresasDaCategoria
+  }, [modoCliente, dadosCarregados, cliente, meses, grupos, modoRede, nomesChatIa, empresasDaCategoria, mascaraSelecionada, categoriaFiltro,
+    dreComCalculos, totalGeral, resultadoPorEmpresa, contasNaoMapeadas, mesesComFalha, dreDaEmpresaChat]);
+
   const toggleGrupo = (id) => {
     setExpandedGrupos(prev => {
       const next = new Set(prev);
@@ -2102,6 +2193,9 @@ export default function RelatorioDRE({ clienteIdOverride, backHref, redeContexto
           </button>
         </div>
       </motion.div>
+
+      {/* Chat de IA sobre a DRE montada (só admin) */}
+      <ChatDreIa contexto={contextoChatIa} disponivel={!modoCliente && reportReady && !!contextoChatIa} />
 
       {/* Toggle de filtros — só no Modo Tela Cheia (barra começa recolhida) */}
       {telaCheia && (

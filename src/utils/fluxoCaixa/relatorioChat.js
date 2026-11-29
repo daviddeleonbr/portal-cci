@@ -181,10 +181,41 @@ function gerarPdf(rel) {
     doc.setPage(p);
     doc.setDrawColor(...COR.linha); doc.setLineWidth(0.3); doc.line(M, H - 11, W - M, H - 11);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...COR.cinza);
-    doc.text(pdfSafe(`CCI · Fluxo de Caixa · gerado com IA em ${agoraBr(rel.geradoEm)}`), M, H - 7);
+    doc.text(pdfSafe(`CCI · ${rel.rodape || 'Fluxo de Caixa'} · gerado com IA em ${agoraBr(rel.geradoEm)}`), M, H - 7);
     doc.text(`Página ${p} de ${total}`, W - M, H - 7, { align: 'right' });
   }
   doc.save(rel.nomeArquivo);
+}
+
+// ─── Spec da IA → relatório resolvido (comum aos chats: Fluxo, DRE…) ─────
+// `tabelaDaFonte(fonte)` resolve as seções com `fonte` (números exatos do
+// relatório, sem a IA redigitar). Erros sobem pra IA corrigir o pedido.
+export function resolverRelatorioChat(spec = {}, { tabelaDaFonte, tituloPadrao = 'Relatório', subtituloPadrao = '', periodo = '', rodape = '' } = {}) {
+  const formato = spec.formato === 'pdf' ? 'pdf' : spec.formato === 'xlsx' ? 'xlsx' : null;
+  if (!formato) throw new Error('formato deve ser "xlsx" ou "pdf".');
+  if (!Array.isArray(spec.secoes) || !spec.secoes.length) throw new Error('O relatório precisa de ao menos uma seção.');
+  let totalLinhas = 0;
+  const secoes = spec.secoes.map((s, i) => {
+    let tabela = null;
+    if (s.fonte?.tipo) tabela = tabelaDaFonte(s.fonte);
+    else if (s.tabela) {
+      const colunas = (s.tabela.colunas || []).map(c => ({ titulo: String(c.titulo ?? ''), formato: c.formato || 'texto' }));
+      if (!colunas.length) throw new Error(`Seção ${i + 1}: tabela sem colunas.`);
+      const linhas = (s.tabela.linhas || []).map(l => colunas.map((_, j) => (Array.isArray(l) ? l[j] ?? null : null)));
+      tabela = { colunas, linhas };
+    }
+    if (!tabela && !s.texto) throw new Error(`Seção ${i + 1} ("${s.titulo}") está vazia: informe texto, fonte ou tabela.`);
+    totalLinhas += tabela?.linhas.length || 0;
+    return { titulo: String(s.titulo || `Seção ${i + 1}`), texto: s.texto ? String(s.texto) : '', tabela };
+  });
+  const titulo = String(spec.titulo || tituloPadrao);
+  const base = String(spec.nome_arquivo || titulo).normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-zA-Z0-9._ -]/g, '').trim().replace(/\s+/g, '-').slice(0, 80) || 'relatorio';
+  return {
+    id: `rel-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    formato, titulo, subtitulo: String(spec.subtitulo || subtituloPadrao || ''), periodo, rodape,
+    nomeArquivo: `${base}.${formato}`, secoes, totalLinhas, geradoEm: new Date().toISOString(),
+  };
 }
 
 export function baixarRelatorio(rel) {
