@@ -18,6 +18,10 @@ import * as modelosService from '../services/layoutsArquivoCartaoService';
 import * as catalogoCartaoService from '../services/bpoCartaoCatalogoService';
 import { isoDataBR } from '../utils/dataBR';
 import { conciliarCartoes, resumoAdquirentes } from '../utils/conciliacaoCartoes';
+import { useAdminSession } from '../hooks/useAuth';
+import { nivelAdmin } from '../services/usuariosSistemaService';
+import * as stoneService from '../services/stoneConciliacaoService';
+import { podeBaixar as stonePodeBaixar, transacoesParaArquivoVendas } from '../utils/stoneConciliacao';
 
 // Layout do arquivo: embutido (Equals, Cielo…) ou modelo salvo ("m:<id>").
 // Modelo sem adquirente fixa = a adquirente vem de uma coluna (como a Equals).
@@ -106,6 +110,13 @@ export default function BpoDiagnosticarCartoes() {
   const [error, setError] = useState(null);
   const [resultado, setResultado] = useState(null);
 
+  // Stone (API de conciliação) — em preparação, só admin N3: as vendas baixadas
+  // em Ferramentas › Stone Conciliação entram aqui como um "arquivo" a mais.
+  const sessaoAdmin = useAdminSession();
+  const ehN3 = nivelAdmin(sessaoAdmin?.usuario) === 3;
+  const [estabsStone, setEstabsStone] = useState([]);
+  const [puxandoStone, setPuxandoStone] = useState(false);
+
   useEffect(() => {
     (async () => {
       try {
@@ -156,6 +167,40 @@ export default function BpoDiagnosticarCartoes() {
     () => empresasDaRede.find(e => e.id === empresaId) || null,
     [empresasDaRede, empresaId],
   );
+
+  useEffect(() => {
+    if (!ehN3 || !empresaId) { setEstabsStone([]); return undefined; }
+    let cancel = false;
+    stoneService.listarEstabelecimentosDoCliente(empresaId)
+      .then(l => { if (!cancel) setEstabsStone(l); })
+      .catch(() => { if (!cancel) setEstabsStone([]); });
+    return () => { cancel = true; };
+  }, [ehN3, empresaId]);
+
+  // Baixa da Stone os dias que faltam e adiciona as vendas do período como arquivo.
+  const puxarVendasStone = async () => {
+    const aptos = estabsStone.filter(stonePodeBaixar);
+    if (!aptos.length) return;
+    setPuxandoStone(true); setError(null); setResultado(null);
+    try {
+      const falhas = [];
+      for (const e of aptos) {
+        const r = await stoneService.baixarPeriodo(e.id, { dataInicial: dataDe, dataFinal: dataAte });
+        if (r.erros.length) falhas.push(`${r.erros.length} dia(s) com erro`);
+        if (r.interrompido) falhas.push(r.interrompido);
+      }
+      const txs = await stoneService.listarTransacoes({ estabelecimentoIds: aptos.map(e => e.id), dataInicial: dataDe, dataFinal: dataAte, apenasCapturas: true });
+      const { headers, rows, canceladas } = transacoesParaArquivoVendas(txs);
+      if (!rows.length) { setError(`Nenhuma venda da Stone no período.${falhas.length ? ` ${falhas.join(' · ')}` : ''}`); return; }
+      setArquivos(l => [...l.filter(a => !a.stoneApi), {
+        id: crypto.randomUUID(), stoneApi: true, layout: 'stone', headers, rows,
+        nome: `Stone (API) · ${rows.length} vendas${canceladas ? ` · ${canceladas} cancelada(s) fora` : ''}`,
+        adquirente: sugerirAdquirente('stone', adquirentesRede), cols: adivinharColunas('stone', headers), fixos: fixosDoModelo(null),
+      }]);
+      if (falhas.length) setError(`Stone: ${falhas.join(' · ')}. As vendas já baixadas foram adicionadas.`);
+    } catch (err) { setError(`Stone: ${err.message}`); }
+    finally { setPuxandoStone(false); }
+  };
 
   const alterarArquivo = (id, patch) => { setArquivos(l => l.map(a => (a.id === id ? { ...a, ...patch } : a))); setResultado(null); };
   const removerArquivo = (id) => { setArquivos(l => l.filter(a => a.id !== id)); setResultado(null); };
@@ -524,6 +569,21 @@ export default function BpoDiagnosticarCartoes() {
             onCol={(campo, idx) => alterarArquivo(arq.id, { cols: { ...arq.cols, [campo]: idx } })}
             onRemover={() => removerArquivo(arq.id)} />
         ))}
+
+        {ehN3 && estabsStone.length > 0 && (
+          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50/50 px-4 py-3">
+            <button type="button" onClick={puxarVendasStone} disabled={puxandoStone || !dataDe || !dataAte || !estabsStone.some(stonePodeBaixar)}
+              className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-3 py-2 text-sm font-semibold text-white shadow-sm disabled:opacity-50">
+              {puxandoStone ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} Puxar vendas da Stone
+            </button>
+            <span className="text-[11px] text-emerald-900">
+              {estabsStone.some(stonePodeBaixar)
+                ? 'Baixa da API da Stone os dias que faltam no período e adiciona as vendas como um arquivo (sem precisar exportar do portal).'
+                : 'Empresa vinculada à Stone, mas o lojista ainda não aprovou o consentimento.'}
+              <span className="ml-1 rounded bg-white/70 px-1.5 py-0.5 text-[10px] font-medium text-emerald-800">N3 · em preparação</span>
+            </span>
+          </div>
+        )}
 
         <label className="flex flex-col items-center justify-center gap-2 border-2 border-dashed border-gray-200 rounded-xl px-6 py-6 cursor-pointer hover:border-blue-300 hover:bg-blue-50/30 transition-colors">
           <UploadCloud className="h-7 w-7 text-gray-400" />

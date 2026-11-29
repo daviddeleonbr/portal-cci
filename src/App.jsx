@@ -37,6 +37,7 @@ import CciMotivos from './pages/CciMotivos';
 import CciUsuarios from './pages/CciUsuarios';
 import BpoConciliacaoCaixas from './pages/BpoConciliacaoCaixas';
 import ConsultoriaAnaliseCartoes from './pages/ConsultoriaAnaliseCartoes';
+import AdminStoneConciliacao from './pages/AdminStoneConciliacao';
 import BpoCaixaAdministrativo from './pages/BpoCaixaAdministrativo';
 import BpoAlteracoesCaixas from './pages/BpoAlteracoesCaixas';
 import CciRelatoriosBi from './pages/CciRelatoriosBi';
@@ -191,6 +192,8 @@ export default function App() {
 
           {/* Ferramentas — restritas ao admin nível 3 */}
           <Route path="/admin/ferramentas/exportacao-contabil" element={<RequireNivelAdmin nivel={3}><AdminExportacaoContabil /></RequireNivelAdmin>} />
+          {/* Stone Conciliação (parceiro conciliador) — em preparação, só N3 */}
+          <Route path="/admin/ferramentas/stone-conciliacao" element={<RequireNivelAdmin nivel={3}><AdminStoneConciliacao /></RequireNivelAdmin>} />
 
           {/* Relatórios da consultoria: um item por relatório na sidebar, com rede/empresa no topo */}
           <Route path="/admin/consultoria/analise-cartoes" element={<RequireNivelAdmin nivel={3}><ConsultoriaAnaliseCartoes /></RequireNivelAdmin>} />

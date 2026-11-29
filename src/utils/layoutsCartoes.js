@@ -37,6 +37,9 @@ export const LAYOUTS = [
   { k: 'sipag', rot: 'Sipag', multi: false, adquirente: 'Sipag', nomes: ['sipag', 'sicoob'],
     aliases: com({ autorizacao: ['numero da autorizacao'], valor: ['valor parcela bruto', 'valor bruto'], total: ['total plano de venda'],
       modalidade: ['forma de pagamento'], bandeira: ['bandeira'], parcelas: ['total de parcela'], hora: ['data da transacao'] }) },
+  // Stone: também é o layout das vendas puxadas pela API (Ferramentas › Stone Conciliação).
+  { k: 'stone', rot: 'Stone', multi: false, adquirente: 'Stone', nomes: ['stone'],
+    aliases: com({ autorizacao: ['codigo de autorizacao'], valor: ['valor bruto'], modalidade: ['modalidade', 'tipo de produto', 'produto'], bandeira: ['bandeira'], hora: ['hora da venda', 'data da venda'] }) },
   { k: 'outro', rot: 'Outra adquirente', multi: false, adquirente: '', nomes: [],
     aliases: com({}) },
 ];

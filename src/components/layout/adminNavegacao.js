@@ -77,6 +77,7 @@ const navigationAll = [
     section: 'Ferramentas',
     items: [
       { name: 'Exportação Contábil', href: '/admin/ferramentas/exportacao-contabil', icon: FileDown, nivelMinimo: 3 },
+      { name: 'Stone Conciliação', href: '/admin/ferramentas/stone-conciliacao', icon: CreditCard, nivelMinimo: 3 }, // em preparação (parceria Stone)
     ],
   },
   {
