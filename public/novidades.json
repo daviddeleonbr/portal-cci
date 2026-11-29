@@ -2,6 +2,19 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.29.1",
+      "data": "2026-11-29",
+      "resumo": "O Fluxo de Caixa abre na hora quando você volta a um período já montado.",
+      "itens": [
+        {
+          "tipo": "melhoria",
+          "publico": "todos",
+          "titulo": "Fluxo de Caixa mais rápido em períodos já montados",
+          "descricao": "Ao montar o fluxo de um período, os dados ficam salvos neste aparelho por 24 horas. Se você voltar ao mesmo período (ou trocar só a máscara), ele aparece na hora, sem buscar tudo de novo. Para trazer os dados mais recentes, clique em \"Atualizar\" ou em \"Recarregar da API\"."
+        }
+      ]
+    },
+    {
       "versao": "1.29.0",
       "data": "2026-11-29",
       "resumo": "Converse com a IA sobre a DRE e peça relatórios em PDF ou Excel.",

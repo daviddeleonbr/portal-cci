@@ -3,6 +3,7 @@ import { setItemResiliente } from './storageSafe';
 import { expandirSessaoAdmin } from '../services/usuariosSistemaService';
 import { removerAoSair as removerPushAoSair } from '../services/pushService';
 import { forcarRenovacao } from './authToken';
+import { limparFluxoCache } from '../services/fluxoCaixaCacheService';
 
 // Chaves de sessao no localStorage (portais independentes)
 const ADMIN_KEY = 'cci_session_admin';
@@ -58,6 +59,7 @@ export function logoutAdmin() {
   // para de receber push neste aparelho (antes de perder o id do usuário)
   try { removerPushAoSair(getAdminSession()?.usuario?.id); } catch { /* noop */ }
   localStorage.removeItem(ADMIN_KEY);
+  limparFluxoCache(); // dados do Fluxo de Caixa salvos neste aparelho
   emitSessionChange();
 }
 
@@ -72,6 +74,7 @@ export function logoutCliente() {
       .forEach(k => localStorage.removeItem(k));
     sessionStorage.removeItem('webposto-paginas-visitadas-v1');
   } catch { /* noop */ }
+  limparFluxoCache();
   emitSessionChange();
 }
 

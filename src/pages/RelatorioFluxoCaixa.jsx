@@ -37,6 +37,7 @@ import { analisarIntercompany, removerMovimentos } from '../utils/fluxoCaixa/int
 import { detectarAnomalias } from '../utils/fluxoCaixa/anomalias';
 import { ModalContasIntercompany, PontosAtencao, TransferenciasEntreEmpresas } from '../components/fluxo/PainelPontosAtencao';
 import * as contasIntercompanyService from '../services/contasIntercompanyService';
+import { chaveFluxoCache, lerFluxoCache, salvarFluxoCache } from '../services/fluxoCaixaCacheService';
 import { isoDataBR } from '../utils/dataBR';
 
 const MESES_NOMES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
@@ -145,6 +146,8 @@ export default function RelatorioFluxoCaixa({ clienteIdOverride, backHref, redeC
   const [mostrarAH, setMostrarAH] = useState(() => { try { return localStorage.getItem('fluxo:ah') !== '0'; } catch { return true; } });
   const alternarAH = () => setMostrarAH(v => { try { localStorage.setItem('fluxo:ah', v ? '0' : '1'); } catch { /* sem storage */ } return !v; });
   const [tempoGeracao, setTempoGeracao] = useState(null); // ms
+  // Quando o fluxo veio dos dados salvos (fluxoCaixaCacheService): timestamp do salvamento; null = veio da API
+  const [cacheSalvoEm, setCacheSalvoEm] = useState(null);
   const [expandedGrupos, setExpandedGrupos] = useState(new Set());
   const [expandedContas, setExpandedContas] = useState(new Set());
   const [activeTab, setActiveTab] = useState('fluxo'); // 'fluxo' | 'empresa' | 'evolucao' | 'compras' | 'projetado'
@@ -455,7 +458,7 @@ export default function RelatorioFluxoCaixa({ clienteIdOverride, backHref, redeC
   }, [cliente]);
 
   // ─── Fetch MOVIMENTO_CONTA + TITULO_PAGAR ─────────────────
-  const carregarDados = useCallback(async () => {
+  const carregarDados = useCallback(async ({ forcar = false } = {}) => {
     const registrarContasDoPeriodo = (mapa) => {
       const chave = `${cliente?.id}|${meses.map(m => m.key).join(',')}`;
       const porConta = new Map();
@@ -474,8 +477,51 @@ export default function RelatorioFluxoCaixa({ clienteIdOverride, backHref, redeC
     };
     if (!cliente) return;
 
+    // ─ Dados salvos (mesma empresa/rede + período): evita bater na API de novo ─
+    // Guarda só o BRUTO da API; máscara/filtros/agregação continuam ao vivo.
+    // forcar = "Atualizar" (busca na API e regrava).
+    const ehAutosystem = !cliente.usa_webposto && !!cliente.as_rede_id;
+    const chaveCache = chaveFluxoCache({
+      tipo: `${ehAutosystem ? 'as' : 'wp'}${modoRede ? '-rede' : ''}`,
+      id: cliente.id,
+      empresas: ehAutosystem
+        ? ((cliente._empresaCodigos && cliente._empresaCodigos.length) ? cliente._empresaCodigos : [cliente.empresa_codigo])
+        : (modoRede ? (cliente._empresaCodigos || []) : [cliente.empresa_codigo]),
+      meses,
+      // Autosystem: a seleção de contas muda o cálculo no servidor (Webposto filtra no cliente)
+      contas: ehAutosystem ? [...filtroContas] : [],
+    });
+    if (!forcar) {
+      const _t0 = performance.now();
+      setLoadingDados(true);
+      setDadosCarregados(false);
+      setError(null);
+      const hit = await lerFluxoCache(chaveCache);
+      if (hit?.dados) {
+        const d = hit.dados;
+        setDadosPorMes(d.dadosPorMes || {});
+        registrarContasDoPeriodo(d.dadosPorMes);
+        if (ehAutosystem) {
+          setSaldosIniciaisContaPorEmpresa(d.saldosIniciais || {});
+          setSaldosFinaisContaPorEmpresa(d.saldosFinais || {});
+          setMovimentacaoContaPorEmpresa(d.movimentacao || {});
+        } else {
+          setAberturaPorConta(d.aberturaPorConta || new Map());
+          if (d.nomePlanoGerencial?.size) setNomePlanoGerencial(d.nomePlanoGerencial);
+        }
+        setTituloPagarMap(d.tituloPagarMap || new Map());
+        setTitulosPorPagamento(d.titulosPorPagamento || new Map());
+        setCacheSalvoEm(hit.salvoEm);
+        setTempoGeracao(performance.now() - _t0);
+        setDadosCarregados(true);
+        setLoadingDados(false);
+        return;
+      }
+    }
+    setCacheSalvoEm(null);
+
     // ─ Autosystem: usa contas caixa/banco + lançamentos do movto ─
-    if (!cliente.usa_webposto && cliente.as_rede_id) {
+    if (ehAutosystem) {
       const _t0 = performance.now();
       try {
         setLoadingDados(true);
@@ -491,6 +537,7 @@ export default function RelatorioFluxoCaixa({ clienteIdOverride, backHref, redeC
         if (empresaCodigos.length === 0) {
           throw new Error('Cliente Autosystem sem empresa_codigo definido.');
         }
+        let algumMesFalhou = false; // não salva fluxo incompleto
 
         const contasCaixaBanco = (await autosystemService
           .listarContasCaixaBancoRede(cliente.as_rede_id)
@@ -529,6 +576,7 @@ export default function RelatorioFluxoCaixa({ clienteIdOverride, backHref, redeC
             movimentacaoConta = out.movimentacaoConta || {};
             rateio = out.rateioProvisao || [];
           } catch (e) {
+            algumMesFalhou = true;
             console.error('[Fluxo Autosystem] Falha no fetch', { mes: m.key, err: e });
           }
           concluidas++;
@@ -596,6 +644,12 @@ export default function RelatorioFluxoCaixa({ clienteIdOverride, backHref, redeC
         setTitulosPorPagamento(new Map());
         setDadosCarregados(true);
         setTempoGeracao(performance.now() - _t0);
+        if (!algumMesFalhou) {
+          salvarFluxoCache(chaveCache, {
+            dadosPorMes: mapa, saldosIniciais: saldosIniciaisContaPeriodo,
+            saldosFinais: saldosFinaisContaPeriodo, movimentacao: movimentacaoAcc,
+          });
+        }
       } catch (err) {
         setError('Erro ao buscar fluxo de caixa Autosystem: ' + err.message);
       } finally {
@@ -656,6 +710,9 @@ export default function RelatorioFluxoCaixa({ clienteIdOverride, backHref, redeC
 
       const mapa = {};
       results.forEach(r => { mapa[r.key] = { movimentos: r.movimentos.map(ajustarCartao) }; });
+      // Partes best-effort abaixo: se alguma falhar, não salva (o fluxo ficaria incompleto no cache)
+      let parcial = false;
+      const paraCache = { dadosPorMes: mapa, aberturaPorConta: new Map(), tituloPagarMap: new Map(), titulosPorPagamento: new Map() };
       setDadosPorMes(mapa);
       registrarContasDoPeriodo(mapa);
 
@@ -702,13 +759,15 @@ export default function RelatorioFluxoCaixa({ clienteIdOverride, backHref, redeC
         const mapAbertura = new Map();
         ultimoPorConta.forEach((v, cod) => mapAbertura.set(cod, v.saldo));
         setAberturaPorConta(mapAbertura);
+        paraCache.aberturaPorConta = mapAbertura;
       } catch (_) {
+        parcial = true;
         setAberturaPorConta(new Map());
       }
 
       // Catálogo do plano gerencial (código -> nome) p/ mostrar o NOME das
       // contas não mapeadas no diagnóstico. Best-effort: se falhar, usa o código.
-      qualityApi.buscarPlanoContasGerencial(chave.chave)
+      const planoPromise = qualityApi.buscarPlanoContasGerencial(chave.chave)
         .then(plano => {
           const m = new Map();
           (plano || []).forEach(p => {
@@ -717,8 +776,9 @@ export default function RelatorioFluxoCaixa({ clienteIdOverride, backHref, redeC
             if (cod != null && nome) m.set(String(cod), nome);
           });
           setNomePlanoGerencial(m);
+          return m;
         })
-        .catch(() => { /* nome é opcional */ });
+        .catch(() => null /* nome é opcional */);
 
       // Busca titulos a pagar num intervalo ampliado (12 meses antes do inicio
       // do periodo), pra pegar pagamentos de titulos emitidos ha mais tempo.
@@ -743,25 +803,39 @@ export default function RelatorioFluxoCaixa({ clienteIdOverride, backHref, redeC
         const { mapaTitulos, mapaPorPagamento } = qualityApi.indexarTitulosPorPagamento(allTitulos);
         setTituloPagarMap(mapaTitulos);
         setTitulosPorPagamento(mapaPorPagamento);
+        paraCache.tituloPagarMap = mapaTitulos;
+        paraCache.titulosPorPagamento = mapaPorPagamento;
       } catch (_) {
+        parcial = true;
         setTituloPagarMap(new Map());
         setTitulosPorPagamento(new Map());
       }
 
       setDadosCarregados(true);
       setTempoGeracao(performance.now() - _t0);
+      if (!parcial) {
+        // o catálogo de nomes é opcional: espera por ele e salva mesmo sem
+        planoPromise.then(nomes => salvarFluxoCache(chaveCache, { ...paraCache, nomePlanoGerencial: nomes || new Map() }));
+      }
     } catch (err) {
       setError('Erro ao buscar movimentos: ' + err.message);
     } finally {
       setLoadingDados(false);
     }
-  }, [cliente, meses, filtroContas]);
+  }, [cliente, meses, filtroContas, modoRede]);
 
   const handleMontarFluxo = useCallback(() => {
     setReportSolicitado(true);
     setDadosCarregados(false);
     setReportReady(false);
     carregarDados();
+  }, [carregarDados]);
+  // "Atualizar": ignora os dados salvos e busca direto na API (regrava o cache)
+  const handleRecarregarApi = useCallback(() => {
+    setReportSolicitado(true);
+    setDadosCarregados(false);
+    setReportReady(false);
+    carregarDados({ forcar: true });
   }, [carregarDados]);
 
   // Autosystem: o filtro de contas afeta o CÁLCULO (transferências de contas
@@ -2108,7 +2182,8 @@ export default function RelatorioFluxoCaixa({ clienteIdOverride, backHref, redeC
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <button onClick={handleMontarFluxo} disabled={loadingDados || !mascaraSelecionada || !reportSolicitado}
+          <button onClick={handleRecarregarApi} disabled={loadingDados || !mascaraSelecionada || !reportSolicitado}
+            title="Busca os dados de novo direto na API, ignorando os dados salvos deste período"
             className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-50">
             {loadingDados ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
             Atualizar
@@ -3135,9 +3210,22 @@ export default function RelatorioFluxoCaixa({ clienteIdOverride, backHref, redeC
                   <h3 className="text-sm font-semibold text-gray-800">{mascaraSelecionada?.nome}</h3>
                   <p className="text-[11px] text-gray-400">
                     {periodoLabel}
-                    {tempoGeracao != null && (
+                    {tempoGeracao != null && !cacheSalvoEm && (
                       <span className="text-gray-300" title="Tempo total de geração do relatório">
                         {' · '}gerado em {formatDuracao(tempoGeracao)}
+                      </span>
+                    )}
+                    {cacheSalvoEm && (
+                      <span className="no-print">
+                        {' · '}
+                        <span className="text-amber-600" title="Este período já tinha sido montado: os dados foram reaproveitados em vez de buscados na API">
+                          dados salvos em {new Date(cacheSalvoEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                        {' · '}
+                        <button type="button" onClick={handleRecarregarApi} disabled={loadingDados}
+                          className="font-medium text-emerald-700 underline-offset-2 hover:underline disabled:opacity-50">
+                          Recarregar da API
+                        </button>
                       </span>
                     )}
                   </p>
