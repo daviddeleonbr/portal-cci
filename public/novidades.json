@@ -2,6 +2,19 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.29.2",
+      "data": "2026-11-30",
+      "resumo": "Sangrias lançadas sem conta de destino agora entram na conferência (Webposto).",
+      "itens": [
+        {
+          "tipo": "correcao",
+          "publico": "todos",
+          "titulo": "Sangrias sem conta de destino na conferência (Webposto)",
+          "descricao": "Sangrias lançadas no Webposto sem conta de destino agora entram no apurado do turno certo, e a tela avisa quanto foi lançado assim. Antes elas ficavam de fora e o turno podia nem aparecer."
+        }
+      ]
+    },
+    {
       "versao": "1.29.1",
       "data": "2026-11-29",
       "resumo": "O Fluxo de Caixa abre na hora quando você volta a um período já montado.",
