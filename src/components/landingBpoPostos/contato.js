@@ -1,11 +1,13 @@
 // Contato/conversão da landing BPO Postos: resolve o número do WhatsApp (config
 // → fallback cci_contato), monta os links e registra os eventos de analytics
-// (dataLayer + Meta Pixel, mesmo padrão da /bpo-financeiro).
+// (dataLayer + Meta Pixel, mesmo padrão da /bpo-financeiro) e a conversão do
+// Google Ads.
 
 import { useEffect, useState } from 'react';
 import { WHATSAPP_NUMERO } from './config';
 import { obterContato, digitsOnly } from '../../services/cciContatoService';
 import { pixelTrack, pixelTrackCustom } from '../../lib/metaPixel';
+import { CONVERSOES, conversaoGoogleAds } from '../../lib/googleTag';
 
 export function track(event, props = {}) {
   try {
@@ -16,6 +18,11 @@ export function track(event, props = {}) {
     if (event === 'whatsapp_click' || event === 'form_submit') pixelTrack('Lead', props);
     else if (event === 'video_play') pixelTrackCustom('VideoPlay', props);
   } catch { /* noop */ }
+  // Google Ads: todo contato pelo WhatsApp desta página passa por aqui — os botões
+  // (whatsapp_click) e o formulário, que também abre o WhatsApp (form_submit).
+  // Um ponto só cobre todos, inclusive a barra fixa e o botão flutuante. Os links
+  // abrem em nova aba, então não é preciso segurar a navegação pra enviar.
+  if (event === 'whatsapp_click' || event === 'form_submit') conversaoGoogleAds(CONVERSOES.whatsappBpoPostos);
 }
 
 // Número resolvido 1x por page load e compartilhado por todos os CTAs.

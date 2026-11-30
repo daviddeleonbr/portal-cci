@@ -18,6 +18,7 @@ import { MotionConfig } from 'framer-motion';
 import '../components/landingBpoPostos/landing.css';
 import { track } from '../components/landingBpoPostos/contato';
 import { initPixel, pixelPageView } from '../lib/metaPixel';
+import { initGoogleTag } from '../lib/googleTag';
 import Hero from '../components/landingBpoPostos/Hero';
 import { DepoisDoExpediente, NarrativaDivergencia, Dependencia } from '../components/landingBpoPostos/Problema';
 import SecaoVideo from '../components/landingBpoPostos/Video';
@@ -99,6 +100,7 @@ export default function LandingBpoPostos() {
   useEffect(() => {
     initPixel();
     pixelPageView();
+    initGoogleTag();
     track('page_view');
     const marcos = { 25: false, 50: false, 75: false, 90: false };
     const aoRolar = () => {
