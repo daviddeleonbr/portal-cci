@@ -109,7 +109,7 @@ export default defineConfig({
         // vivo na rede, senão um service worker antigo serve um bundle sem a rota e
         // o catch-all "*" redireciona pra "/". Vale para páginas de anúncio, que
         // precisam abrir na versão atual mesmo em visitantes com PWA já em cache.
-        navigateFallbackDenylist: [/^\/api\//, /^\/bpo-financeiro(\/|$)/],
+        navigateFallbackDenylist: [/^\/api\//, /^\/bpo-financeiro(\/|$)/, /^\/bpo-postos(\/|$)/],
         cleanupOutdatedCaches: true,
       },
       // Modo dev: SW desativado por padrão (evita confusão com HMR). Habilite localmente

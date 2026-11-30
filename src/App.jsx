@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import NovaVersaoToast from './components/ui/NovaVersaoToast';
 import ManifestoPortal from './components/layout/ManifestoPortal';
@@ -8,6 +9,8 @@ import LandingPortal from './pages/LandingPortal';
 import LandingVisor360 from './pages/LandingVisor360';
 import LandingBpoFinanceiro from './pages/LandingBpoFinanceiro';
 import PoliticaPrivacidade from './pages/PoliticaPrivacidade';
+// Landing de campanha pesada em animação: carrega sob demanda (não entra no bundle do portal)
+const LandingBpoPostos = lazy(() => import('./pages/LandingBpoPostos'));
 import PropostaPublica from './pages/PropostaPublica';
 // import SolicitarOrcamento from './pages/SolicitarOrcamento'; // INATIVO — uso futuro
 
@@ -116,6 +119,8 @@ export default function App() {
         <Route path="/" element={<LandingPage />} />
         {/* Landing de vendas — BPO Financeiro (campanha) */}
         <Route path="/bpo-financeiro" element={<LandingBpoFinanceiro />} />
+        {/* Landing de vendas — BPO de fechamento de caixas, conciliação de extratos e LMC */}
+        <Route path="/bpo-postos" element={<Suspense fallback={<div className="min-h-screen bg-[#F7F7F7]" />}><LandingBpoPostos /></Suspense>} />
         {/* Política de Privacidade (pública, LGPD) — alias /privacidade */}
         <Route path="/politica-privacidade" element={<PoliticaPrivacidade />} />
         <Route path="/privacidade" element={<Navigate to="/politica-privacidade" replace />} />
