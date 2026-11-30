@@ -19,6 +19,7 @@ import { formatCurrency } from '../../../utils/format';
 import { SecaoRetiradas, ResumoDepositoModal } from '../../../components/sangrias/RetiradasDeposito';
 import CampoData from '../../../components/ui/CampoData';
 import ConsultaSangrias from '../../../components/sangrias/ConsultaSangrias';
+import AvisoSemConta from '../../../components/sangrias/AvisoSemConta';
 import { erroRetiradas, opcoesFuncionarioRetirada, resumoRetiradas, retiradasComFuncionario, PERMISSAO_TAREFA_DEPOSITO } from '../../../utils/sangriasDeposito';
 
 // Usa componentes locais (nao UTC) para evitar que, a noite no Brasil,
@@ -186,22 +187,25 @@ export default function ClienteSangrias() {
       const SEM_FUNC = '__sem_funcionario__';
       const porFunc = new Map();
       (sangrias || []).forEach(s => {
-        const conta = Number(s.contaCodigo);
-        if (!codigosOk.has(conta)) return;
+        // Sangria SEM conta de destino (lançada depois, na retaguarda — ex.: Dona Rosa
+        // II 27/11, 1º turno, R$ 385) é dinheiro do caixa igual: entra. Fora só a que
+        // foi para uma conta não habilitada em Sangrias.
+        if (s.contaCodigo != null && !codigosOk.has(Number(s.contaCodigo))) return;
         let valor = 0;
         for (const c of CAMPOS_VALOR) valor += Number(s[c]) || 0;
         if (valor === 0) return;
         const fcod = s.funcionarioCodigo || SEM_FUNC;
         const cx = s.caixaCodigo != null ? Number(s.caixaCodigo) : null;
         const k = `${fcod}|${cx ?? ''}`;
-        const g = porFunc.get(k) || { fcod, cx, apurado: 0 };
+        const g = porFunc.get(k) || { fcod, cx, apurado: 0, semConta: 0 };
         g.apurado += valor;
+        if (s.contaCodigo == null) g.semConta += valor;
         porFunc.set(k, g);
       });
 
       const aprMantido = manter?.apresentados || {};
       const doSistema = Array.from(porFunc.values())
-        .map(({ fcod, cx, apurado }) => {
+        .map(({ fcod, cx, apurado, semConta }) => {
           const t = cx != null ? turnoDoCaixa.get(cx) : null;
           const r = {
             funcionarioCodigo: fcod,
@@ -212,6 +216,7 @@ export default function ClienteSangrias() {
             turno: t?.turno || (cx != null ? `Caixa #${cx}` : ''),
             turnoOrdem: t?.ordem ?? 99,
             dinheiroApurado: Number(apurado.toFixed(2)),
+            ...(semConta > 0.004 ? { semConta: Number(semConta.toFixed(2)) } : {}),
           };
           return { ...r, dinheiroApresentado: aprMantido[chaveLinha(r)] ?? '' };
         });
@@ -335,6 +340,7 @@ export default function ClienteSangrias() {
         ...(r.caixaCodigo != null ? { caixaCodigo: r.caixaCodigo } : {}),
         ...(r.turno ? { turno: r.turno, turnoOrdem: r.turnoOrdem } : {}),
         ...(r.manual ? { manual: true } : {}),
+        ...(r.semConta ? { semConta: r.semConta } : {}),
         dinheiroApurado: Number(r.dinheiroApurado || 0),
         dinheiroApresentado: Number(r.dinheiroApresentado || 0),
         diferenca: Number(r.dinheiroApresentado || 0) - Number(r.dinheiroApurado || 0),
@@ -608,6 +614,7 @@ export default function ClienteSangrias() {
                           className="mt-1 w-full h-12 rounded-lg border border-gray-300 px-3 text-base font-semibold text-right tabular-nums focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:bg-gray-50 disabled:border-gray-200 disabled:text-gray-700" />
                       </label>
                     </div>
+                    {r.semConta > 0 && <AvisoSemConta valor={r.semConta} className="mt-2" />}
                     {(temApr || (r.manual && !travado)) && (
                       <div className="mt-2 flex items-center justify-between gap-2">
                         {temApr ? (
@@ -679,6 +686,7 @@ export default function ClienteSangrias() {
                         <td className="px-4 py-3 text-sm text-gray-700 whitespace-nowrap">{r.turno || '—'}</td>
                         <td className="px-4 py-3 text-right font-mono text-sm text-gray-900 tabular-nums">
                           {formatCurrency(r.dinheiroApurado)}
+                          {r.semConta > 0 && <AvisoSemConta valor={r.semConta} className="mt-1 justify-end" />}
                         </td>
                         <td className="px-4 py-3 text-right">
                           <input type="number" step="0.01" inputMode="decimal"

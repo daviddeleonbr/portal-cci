@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import AvisoSemConta from './AvisoSemConta';
 import { Eye, ExternalLink, History, Landmark, Loader2, RefreshCw, RotateCcw, Search, X } from 'lucide-react';
 import * as sangriasService from '../../services/clienteSangriasService';
 import { formatCurrency } from '../../utils/format';
@@ -291,7 +292,7 @@ function DetalheFechamento({ f, empresa, historico = [], podeReabrir = false, on
                 return (
                   <tr key={i}>
                     <td className="py-2 text-gray-800">{r.nome}<span className="ml-1 font-mono text-[10px] text-gray-400">#{r.funcionarioCodigo}</span>{r.turno && <span className="block text-[11px] text-gray-500">{r.turno}</span>}</td>
-                    <td className="py-2 text-right font-mono tabular-nums">{formatCurrency(r.dinheiroApurado)}</td>
+                    <td className="py-2 text-right font-mono tabular-nums">{formatCurrency(r.dinheiroApurado)}{r.semConta > 0 && <AvisoSemConta valor={r.semConta} className="mt-0.5 justify-end" />}</td>
                     <td className="py-2 text-right font-mono tabular-nums">{formatCurrency(r.dinheiroApresentado)}</td>
                     <td className={`py-2 text-right font-mono font-semibold tabular-nums ${corDif(dif)}`}>{formatCurrency(dif)}</td>
                   </tr>
