@@ -48,6 +48,10 @@ function estruturarDescricao(texto) {
     lista.itens.push(termo ? { termo: termo[1], texto: termo[2] } : { texto: conteudo });
   });
   fecharLista();
+  // Título sem nada embaixo não é título: é o próprio conteúdo (ex.: descrição
+  // de uma linha só, sem ponto final — "Realização do faturamento ... aos clientes").
+  const ultimo = blocos[blocos.length - 1];
+  if (ultimo?.tipo === 'titulo') blocos[blocos.length - 1] = { tipo: 'lista', itens: [{ texto: ultimo.texto }] };
   return blocos;
 }
 

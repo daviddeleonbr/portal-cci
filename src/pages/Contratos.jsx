@@ -9,7 +9,7 @@ import { motion } from 'framer-motion';
 import {
   FileCheck, FileText, Briefcase, AlertCircle,
   Plus, Search, Pencil, Trash2, CheckCircle2, Pause, Play, Loader2,
-  Building2, ScrollText,
+  Building2, ScrollText, Sparkles, Undo2,
 } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
 import Modal from '../components/ui/Modal';
@@ -17,6 +17,7 @@ import Toast from '../components/ui/Toast';
 import { TableSkeleton } from '../components/ui/LoadingSkeleton';
 import { formatCurrency } from '../utils/format';
 import * as servicosService from '../services/servicosOferecidosService';
+import { gerarServicoComIA } from '../services/servicosIaService';
 import AbaPropostas from './contratos/AbaPropostas';
 import AbaRascunhos from './contratos/AbaRascunhos';
 import AbaConfigEmpresa from './contratos/AbaConfigEmpresa';
@@ -306,9 +307,34 @@ function ModalServico({ open, servico, onClose, onSave }) {
     ativo: true, observacoes: '', contrato_meta: {},
   });
   const [salvando, setSalvando] = useState(false);
+  // "Gerar com IA": descrição livre → nome + detalhamento organizado.
+  const [ia, setIa] = useState({ aberto: false, texto: '', gerando: false, erro: '', anterior: null, sugestao: null });
+
+  const gerarComIA = async () => {
+    setIa(s => ({ ...s, gerando: true, erro: '' }));
+    try {
+      const r = await gerarServicoComIA({ texto: ia.texto, categoria: form.categoria, nomeAtual: form.nome });
+      // NÃO sobrescreve: guarda como sugestão para o usuário comparar e aceitar.
+      setIa(s => ({ ...s, gerando: false, sugestao: r }));
+    } catch (e) {
+      setIa(s => ({ ...s, gerando: false, erro: e.message || 'Erro ao gerar com IA.' }));
+    }
+  };
+  const aceitarSugestao = () => {
+    const r = ia.sugestao;
+    if (!r) return;
+    setIa(s => ({ ...s, aberto: false, sugestao: null, anterior: { nome: form.nome, descricao: form.descricao } }));
+    setForm(f => ({ ...f, nome: r.nome || f.nome, descricao: r.descricao || f.descricao }));
+  };
+  const desfazerIA = () => {
+    if (!ia.anterior) return;
+    setForm(f => ({ ...f, ...ia.anterior }));
+    setIa(s => ({ ...s, anterior: null }));
+  };
 
   useEffect(() => {
     if (!open) return;
+    setIa({ aberto: false, texto: '', gerando: false, erro: '', anterior: null, sugestao: null });
     if (servico) {
       setForm({
         ...servico,
@@ -369,7 +395,82 @@ function ModalServico({ open, servico, onClose, onSave }) {
         {/* Detalhamento: o texto é ESTRUTURADO automaticamente (títulos, seções
             numeradas, itens "Termo: explicação") no contrato, na proposta e no PDF. */}
         <div>
-          <label className="block text-xs font-medium text-gray-700 mb-1">Detalhamento do serviço</label>
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <label className="block text-xs font-medium text-gray-700">Detalhamento do serviço</label>
+            <div className="flex items-center gap-1.5">
+              {ia.anterior && !ia.aberto && (
+                <button type="button" onClick={desfazerIA} title="Voltar ao nome e detalhamento de antes da IA"
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-gray-500 hover:bg-gray-100">
+                  <Undo2 className="h-3.5 w-3.5" /> Desfazer IA
+                </button>
+              )}
+              <button type="button" onClick={() => setIa(s => ({
+                  ...s, aberto: !s.aberto, erro: '',
+                  // Serviço já cadastrado: parte do nome + detalhamento atuais (a IA melhora).
+                  texto: s.texto || [form.nome, form.descricao].map(x => String(x || '').trim()).filter(Boolean).join('\n\n'),
+                }))}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-violet-200 bg-violet-50 px-2.5 py-1 text-xs font-medium text-violet-700 hover:bg-violet-100">
+                <Sparkles className="h-3.5 w-3.5" /> {form.nome?.trim() || form.descricao?.trim() ? 'Melhorar com IA' : 'Gerar com IA'}
+              </button>
+            </div>
+          </div>
+          {ia.aberto && (
+            <div className="mb-3 rounded-lg border border-violet-200 bg-violet-50/50 p-3">
+              <label className="block text-xs font-medium text-violet-800 mb-1">Descreva o serviço com suas palavras</label>
+              <textarea rows={4} value={ia.texto} autoFocus
+                onChange={e => setIa(s => ({ ...s, texto: e.target.value }))}
+                placeholder="Ex.: a gente lança as notas fiscais de uso e consumo e as notas de serviço no sistema do cliente; as notas de mercadoria para revenda ficam com o posto. Conferimos valores e impostos e apontamos as notas que faltam."
+                className="w-full rounded-lg border border-violet-200 bg-white px-3 py-2 text-[13px] leading-relaxed resize-y focus:border-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-100" />
+              {ia.erro && <p className="mt-1 text-xs text-rose-600">{ia.erro}</p>}
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <p className="text-[11px] text-violet-700/80">Você vê a sugestão da IA antes; nada muda no serviço até clicar em <strong>Aceitar</strong>.</p>
+                <div className="flex shrink-0 gap-1.5">
+                  <button type="button" onClick={() => setIa(s => ({ ...s, aberto: false, erro: '', sugestao: null }))}
+                    className="rounded-lg px-3 py-1.5 text-xs text-gray-600 hover:bg-white">Cancelar</button>
+                  <button type="button" onClick={gerarComIA} disabled={ia.gerando || !ia.texto.trim()}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-violet-700 disabled:opacity-50">
+                    {ia.gerando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                    {ia.gerando ? 'Gerando…' : ia.sugestao ? 'Gerar de novo' : 'Gerar'}
+                  </button>
+                </div>
+              </div>
+
+              {/* Sugestão da IA × versão atual — só aplica ao aceitar. */}
+              {ia.sugestao && (
+                <div className="mt-3 rounded-lg border border-violet-200 bg-white p-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-violet-700 mb-2">Sugestão da IA — compare antes de aceitar</p>
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 mb-1">Atual</p>
+                      <p className="text-sm font-semibold text-gray-700">{form.nome?.trim() || <span className="italic font-normal text-gray-400">sem nome</span>}</p>
+                      <div className="mt-1.5 max-h-64 overflow-y-auto rounded-md bg-gray-50 px-2.5 py-2">
+                        {form.descricao?.trim()
+                          ? <DescricaoEstruturada texto={form.descricao} className="text-[12px] text-gray-500" corForte="#374151" />
+                          : <p className="text-xs italic text-gray-400">Sem detalhamento.</p>}
+                      </div>
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-violet-600 mb-1">Sugerido pela IA</p>
+                      <p className="text-sm font-semibold text-gray-900">{ia.sugestao.nome || form.nome}</p>
+                      <div className="mt-1.5 max-h-64 overflow-y-auto rounded-md border border-violet-100 bg-violet-50/40 px-2.5 py-2">
+                        {ia.sugestao.descricao
+                          ? <DescricaoEstruturada texto={ia.sugestao.descricao} className="text-[12px] text-gray-700" corForte="#111827" />
+                          : <p className="text-xs italic text-gray-400">A IA não sugeriu detalhamento (mantém o atual).</p>}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="mt-3 flex justify-end gap-1.5">
+                    <button type="button" onClick={() => setIa(s => ({ ...s, sugestao: null }))}
+                      className="rounded-lg px-3 py-1.5 text-xs text-gray-600 hover:bg-gray-100">Descartar</button>
+                    <button type="button" onClick={aceitarSugestao}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700">
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Aceitar sugestão
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
             <textarea rows={12} value={form.descricao || ''}
               onChange={e => setForm(f => ({ ...f, descricao: e.target.value }))}

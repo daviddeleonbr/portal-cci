@@ -48,7 +48,7 @@ function PreviewBlocos({ blocos }) {
             <tbody>{(b.linhas || []).map((l, j) => <tr key={j}>{l.map((cel, k) => <td key={k} className="border border-gray-200 px-2 py-1">{cel}</td>)}</tr>)}</tbody>
           </table>
         );
-        if (b.tipo === 'marcador') return <p key={i} className="rounded bg-blue-50 px-2 py-1 text-xs text-blue-600">⟦ tabela de serviços injetada aqui ⟧</p>;
+        if (b.tipo === 'marcador') return <p key={i} className="rounded bg-blue-50 px-2 py-1 text-xs text-blue-600">⟦ {b.nome === 'quadro_precos' ? 'quadro de preços' : 'tabela de serviços'} injetado aqui ⟧</p>;
         return null;
       })}
     </div>

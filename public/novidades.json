@@ -2,6 +2,37 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.30.0",
+      "data": "2026-12-01",
+      "resumo": "Contratos com serviços cobrados por unidade agora preveem parcela fixa + variável.",
+      "itens": [
+        {
+          "tipo": "melhoria",
+          "publico": "admin",
+          "titulo": "Preço variável no contrato",
+          "descricao": "Quando o contrato tem serviços cobrados por unidade (extratos, contas, notas…), a cláusula de preço passa a prever a parcela fixa mais a parcela variável pela quantidade realizada no mês, com um quadro de preços e o valor mensal estimado."
+        },
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Gerar serviço com IA",
+          "descricao": "No cadastro de serviços oferecidos, o botão \"Gerar com IA\" transforma uma descrição livre do serviço em nome e detalhamento organizados, prontos para a proposta e o contrato."
+        },
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Dados de cada contrato editáveis",
+          "descricao": "No rascunho do contrato, o botão \"Dados do contrato\" permite ajustar a data, o vencimento, a forma de pagamento, os encargos, a vigência, o reajuste, o aviso prévio, os prazos e o foro só daquele contrato. O que ficar em branco segue a regra geral. Também dá para editar o texto de qualquer cláusula (botão \"Editar texto\" ao lado do título) e o detalhamento de cada serviço, sempre só naquele contrato."
+        },
+        {
+          "tipo": "correcao",
+          "publico": "admin",
+          "titulo": "DRE e Fluxo de Caixa só em contratos de consultoria",
+          "descricao": "A cláusula de entrega dos relatórios de DRE e Fluxo de Caixa só aparece quando o contrato inclui serviço de consultoria. Contratos apenas de BPO não prometem mais esses relatórios."
+        }
+      ]
+    },
+    {
       "versao": "1.29.2",
       "data": "2026-11-30",
       "resumo": "Sangrias lançadas sem conta de destino agora entram na conferência (Webposto).",

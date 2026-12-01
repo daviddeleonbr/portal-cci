@@ -112,6 +112,8 @@ export function construirValores({ contratada = {}, contratante = {}, contrato =
   set('contrato.numero', contrato.numero);
   set('contrato.data', contrato.data);
   set('contrato.valorTotal', contrato.valorTotal != null ? formatarMoeda(contrato.valorTotal) : null);
+  set('contrato.precoDescricao', descreverPreco(itens, contrato.valorTotal));
+  set('contrato.precoVariavel', descreverPrecoVariavel(itens, contrato.valorTotal));
   const tipoContrato = TIPOS_CONTRATO[resolverTipoContrato(contrato.tipo, itens)];
   set('contrato.natureza', tipoContrato.natureza);
   set('contrato.finalidade', tipoContrato.finalidade);
@@ -147,6 +149,59 @@ export function construirValores({ contratada = {}, contratante = {}, contrato =
   set('lgpd.papel', lgpd?.papel_contratada);
 
   return val;
+}
+
+// ── Preço: parcela fixa + parcela variável (serviços cobrados por unidade) ──
+// Serviço "unitario" (ex.: por extrato, por conta, por nota) varia mês a mês:
+// a quantidade da proposta é só ESTIMATIVA — o contrato cobra pelo realizado.
+const ehUnitario = (i) => (i?.tipo_valor || 'fixo') === 'unitario';
+const totalItem = (i) => Number(i.valor_total) || (Number(i.quantidade) || 0) * (Number(i.valor_unitario) || 0);
+const SUFIXO_PERIODICIDADE = { mensal: 'mensal', anual: 'anual', unico: 'em parcela única' };
+
+function descreverPreco(itens = [], valorTotal) {
+  const variaveis = itens.filter(ehUnitario);
+  const adicionais = 'sem prejuízo dos serviços adicionais eventualmente contratados na forma deste instrumento.';
+  if (!variaveis.length) {
+    if (valorTotal == null) return null;
+    return `Pelos serviços contratados, a CONTRATANTE pagará à CONTRATADA o valor total mensal de ${formatarMoeda(valorTotal)}, conforme o quadro de preços abaixo, ${adicionais}`;
+  }
+  const fixo = itens.filter(i => !ehUnitario(i)).reduce((s, i) => s + totalItem(i), 0);
+  const parcelaFixa = fixo > 0 ? `a parcela fixa de ${formatarMoeda(fixo)}, acrescida da` : 'a';
+  return 'Pelos serviços contratados, a CONTRATANTE pagará mensalmente à CONTRATADA ' + parcelaFixa +
+    ' parcela variável correspondente à quantidade efetivamente executada no mês de cada ' +
+    'serviço cobrado por unidade, multiplicada pelo respectivo valor unitário, conforme o quadro de preços abaixo, ' + adicionais;
+}
+
+function descreverPrecoVariavel(itens = [], valorTotal) {
+  if (!itens.some(ehUnitario)) return null;
+  const est = valorTotal != null ? ` O valor mensal estimado, considerando essas quantidades, é de ${formatarMoeda(valorTotal)}.` : '';
+  return 'As quantidades indicadas no quadro são estimativas de referência e não limitam nem garantem a cobrança.' + est +
+    ' A cobrança de cada mês considerará as quantidades efetivamente executadas no período, apuradas pela CONTRATADA ' +
+    'e informadas à CONTRATANTE juntamente com a cobrança.';
+}
+
+// Quadro de preços (substitui o marcador {{quadro_precos}} da cláusula de pagamento).
+export function montarQuadroPrecos(itens = [], valorTotal) {
+  if (!itens.length) return null;
+  const temVariavel = itens.some(ehUnitario);
+  const linhas = itens.map(i => {
+    const unit = Number(i.valor_unitario) || 0;
+    if (ehUnitario(i)) {
+      const un = i.unidade || 'unidade';
+      const q = Number(i.quantidade) || 0;
+      return [i.nome || 'Serviço', `Variável, por ${un}`, `${formatarMoeda(unit)} por ${un}`, `Estimativa: ${q} ${q === 1 || /s$/i.test(un) ? un : un + 's'} = ${formatarMoeda(totalItem(i))}`];
+    }
+    const per = SUFIXO_PERIODICIDADE[i.periodicidade] || 'mensal';
+    return [i.nome || 'Serviço', `Fixo ${per}`, formatarMoeda(totalItem(i) || unit), formatarMoeda(totalItem(i) || unit)];
+  });
+  const total = valorTotal != null ? valorTotal : itens.reduce((s, i) => s + totalItem(i), 0);
+  linhas.push([temVariavel ? 'Valor mensal estimado' : 'Valor total mensal', '', '', formatarMoeda(total)]);
+  return {
+    tipo: 'tabela',
+    quebrar: true,
+    colunas: ['Serviço', 'Forma de cobrança', 'Preço', temVariavel ? 'Referência mensal' : 'Valor mensal'],
+    linhas,
+  };
 }
 
 function montarEndereco(p = {}) {
@@ -319,8 +374,15 @@ export function montarDocumento({ catalogoClausulas = [], contratada = {}, contr
   const valores = construirValores({ contratada, contratante, contrato, itens, regras });
 
   const faltantesTotais = new Set();
+  const quadroPrecos = montarQuadroPrecos(itens, contrato.valorTotal);
   const clausulas = selecionadas.map(c => {
-    const { blocos, faltantes } = preencherBlocos(c.corpo || [], valores);
+    // Blocos condicionais: o parágrafo da parcela variável só existe se houver
+    // serviço por unidade; o marcador {{quadro_precos}} vira a tabela de preços.
+    const corpo = (c.corpo || [])
+      .filter(b => !(b.tipo === 'paragrafo' && /^\s*\{\{\s*contrato\.precoVariavel\s*\}\}\s*$/.test(b.texto || '') && !valores['contrato.precoVariavel']))
+      .map(b => (b.tipo === 'marcador' && b.nome === 'quadro_precos' ? quadroPrecos : b))
+      .filter(Boolean);
+    const { blocos, faltantes } = preencherBlocos(corpo, valores);
     faltantes.forEach(f => faltantesTotais.add(f));
     return { chave: c.chave, titulo: c.titulo, tipo: c.tipo, revisar_juridico: c.revisar_juridico, blocos };
   });

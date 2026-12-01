@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import {
   FileText, Eye, Send, Trash2, Loader2, Printer, X, AlertTriangle, CheckCircle2, ShieldAlert,
-  Pencil, Plus, Building2,
+  Pencil, Plus, Building2, SlidersHorizontal,
 } from 'lucide-react';
 import { TableSkeleton } from '../../components/ui/LoadingSkeleton';
 import { formatCurrency, formatDate } from '../../utils/format';
@@ -15,6 +15,7 @@ import * as contratosService from '../../services/contratosService';
 import * as servicosService from '../../services/servicosOferecidosService';
 import * as clientesService from '../../services/clientesService';
 import { buscarCep } from '../../services/viacepService';
+import { obterConfigEmpresa } from '../../services/configEmpresaService';
 import { montarDocumentoDeContrato } from '../../lib/contratos/gerarContrato';
 import { TIPOS_CONTRATO } from '../../lib/contratos/motor';
 import DescricaoEstruturada from '../../components/contratos/DescricaoEstruturada';
@@ -197,7 +198,7 @@ function BlocoClausula({ bloco }) {
           {bloco.linhas.map((linha, i) => (
             <tr key={i} className="border-b border-gray-100 align-top">
               {linha.map((cel, j) => (
-                <td key={j} className={`py-1 pr-2 ${j === 0 ? 'font-medium text-gray-900 whitespace-nowrap' : 'text-gray-600'}`}>{cel}</td>
+                <td key={j} className={`py-1 pr-2 ${j === 0 ? `font-medium text-gray-900 ${bloco.quebrar ? '' : 'whitespace-nowrap'}` : 'text-gray-600'}`}>{cel}</td>
               ))}
             </tr>
           ))}
@@ -238,6 +239,17 @@ function RelatorioContrato({ contratoId, showToast, onFechar }) {
   const [carregando, setCarregando] = useState(true);
   const [editandoServicos, setEditandoServicos] = useState(false);
   const [editandoContratante, setEditandoContratante] = useState(false);
+  const [editandoCondicoes, setEditandoCondicoes] = useState(false);
+  const [editandoClausula, setEditandoClausula] = useState(null);
+
+  // Desfaz a edição de texto de uma cláusula (volta ao texto do catálogo).
+  const restaurarClausula = async (cl) => {
+    if (!window.confirm(`Voltar a cláusula "${cl.titulo}" ao texto padrão? A edição feita neste contrato será descartada.`)) return;
+    try {
+      await aplicarContrato(await contratosService.atualizarClausulaContrato(contrato.id, cl.chave, null));
+      showToast?.('success', 'Texto padrão restaurado');
+    } catch (e) { showToast?.('error', 'Erro ao restaurar: ' + e.message); }
+  };
 
   // Após editar os serviços: remonta o documento (cláusulas de serviço seguem os itens).
   const aplicarContrato = async (c) => {
@@ -271,8 +283,7 @@ function RelatorioContrato({ contratoId, showToast, onFechar }) {
 
   const v = doc?.valores || {};
   const itens = contrato?.conteudo?.itens || [];
-  const dataExtenso = new Date(contrato?.conteudo?.geradoEm || Date.now())
-    .toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
+  const dataExtenso = contratosService.dataContratoExtenso(contrato);
 
   // Qualificação de uma parte no preâmbulo (omite trechos sem dado; a validação aponta o que falta).
   const qualificacao = (papel, pfx, nomeFallback) => {
@@ -315,7 +326,27 @@ function RelatorioContrato({ contratoId, showToast, onFechar }) {
       // Unidade 1: título da cláusula + 1º bloco (o título nunca fica órfão).
       blocos.push(
         <div className="mt-5 bloco-keep">
-          <p className="text-[12px] font-bold text-gray-900">CLÁUSULA {idx + 1}ª — {cl.titulo.toUpperCase()}</p>
+          <div className="flex items-start gap-2">
+            <p className="flex-1 text-[12px] font-bold text-gray-900">CLÁUSULA {idx + 1}ª — {cl.titulo.toUpperCase()}</p>
+            {cl.editada && (
+              <span className="no-print shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-amber-700"
+                style={{ fontFamily: 'system-ui, sans-serif' }}>Texto editado</span>
+            )}
+            {cl.editada && contrato.status === 'rascunho' && (
+              <button onClick={() => restaurarClausula(cl)} title="Desfazer a edição e voltar ao texto padrão desta cláusula"
+                className="no-print shrink-0 rounded-md border border-amber-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-amber-700 hover:bg-amber-50"
+                style={{ fontFamily: 'system-ui, sans-serif' }}>
+                Restaurar padrão
+              </button>
+            )}
+            {contrato.status === 'rascunho' && (
+              <button onClick={() => setEditandoClausula(cl)} title="Editar o texto desta cláusula só neste contrato"
+                className="no-print shrink-0 inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-gray-600 hover:bg-gray-50 hover:text-blue-600"
+                style={{ fontFamily: 'system-ui, sans-serif' }}>
+                <Pencil className="h-3 w-3" /> Editar texto
+              </button>
+            )}
+          </div>
           {bcs[0] && renderBloco(bcs[0], 'p0')}
         </div>,
       );
@@ -399,6 +430,13 @@ function RelatorioContrato({ contratoId, showToast, onFechar }) {
             </button>
           )}
           {contrato?.status === 'rascunho' && (
+            <button onClick={() => setEditandoCondicoes(true)} disabled={carregando}
+              title="Data, pagamento, vigência, reajuste, aviso prévio, prazos e foro deste contrato"
+              className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-50">
+              <SlidersHorizontal className="h-4 w-4" /> Dados do contrato
+            </button>
+          )}
+          {contrato?.status === 'rascunho' && (
             <button onClick={() => setEditandoServicos(true)} disabled={carregando}
               className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-50">
               <Pencil className="h-4 w-4" /> Editar serviços
@@ -456,6 +494,18 @@ function RelatorioContrato({ contratoId, showToast, onFechar }) {
         <EditorContratante contrato={contrato} showToast={showToast}
           onFechar={() => setEditandoContratante(false)}
           onSalvo={async (c) => { setEditandoContratante(false); await aplicarContrato(c); }} />
+      )}
+
+      {editandoClausula && contrato && (
+        <EditorClausula contrato={contrato} clausula={editandoClausula} showToast={showToast}
+          onFechar={() => setEditandoClausula(null)}
+          onSalvo={async (c) => { setEditandoClausula(null); await aplicarContrato(c); }} />
+      )}
+
+      {editandoCondicoes && contrato && (
+        <EditorCondicoes contrato={contrato} showToast={showToast}
+          onFechar={() => setEditandoCondicoes(false)}
+          onSalvo={async (c) => { setEditandoCondicoes(false); await aplicarContrato(c); }} />
       )}
 
       {editandoServicos && contrato && (
@@ -525,10 +575,13 @@ function EditorServicos({ contrato, showToast, onFechar, onSalvo }) {
   const salvar = async () => {
     setSalvando(true);
     try {
-      // Detalhamento sempre o do cadastro (atualiza descrições antigas).
+      // Detalhamento = o do cadastro (atualiza descrições antigas), salvo quando
+      // foi editado só neste contrato (descricao_editada).
       const itens = linhas.map(l => {
         const s = servicoDa(l);
-        return s ? { ...l, servico_id: s.id, nome: s.nome, descricao: s.descricao || null } : l;
+        if (!s) return l;
+        const descricao = l.descricao_editada ? (String(l.descricao || '').trim() || null) : (s.descricao || null);
+        return { ...l, servico_id: s.id, nome: s.nome, descricao };
       });
       const c = await contratosService.atualizarServicosContrato(contrato.id, itens);
       showToast?.('success', 'Serviços do contrato atualizados');
@@ -543,7 +596,7 @@ function EditorServicos({ contrato, showToast, onFechar, onSalvo }) {
         <div className="flex items-center justify-between border-b border-gray-100 px-5 py-3.5">
           <div>
             <h3 className="text-base font-semibold text-gray-900">Serviços do contrato</h3>
-            <p className="text-xs text-gray-500">Escolha os serviços do catálogo e ajuste os valores. O detalhamento é o do serviço cadastrado.</p>
+            <p className="text-xs text-gray-500">Escolha os serviços do catálogo e ajuste os valores. O detalhamento vem do cadastro e pode ser editado só neste contrato.</p>
           </div>
           <button onClick={onFechar} className="p-1.5 rounded-lg text-gray-400 hover:bg-gray-100"><X className="h-5 w-5" /></button>
         </div>
@@ -589,11 +642,29 @@ function EditorServicos({ contrato, showToast, onFechar, onSalvo }) {
                       <button onClick={() => remover(i)} title="Remover serviço"
                         className="mt-5 rounded-lg p-2 text-gray-400 hover:text-red-500 hover:bg-red-50"><Trash2 className="h-4 w-4" /></button>
                     </div>
-                    <div className="mt-2 max-h-40 overflow-y-auto rounded-lg bg-gray-50 px-3 py-2 text-[11.5px] text-gray-600">
-                      {(s?.descricao || l.descricao)
-                        ? <DescricaoEstruturada texto={s?.descricao || l.descricao} corForte="#111827" />
-                        : <span className="italic text-gray-400">Sem detalhamento cadastrado.</span>}
-                    </div>
+                    {l.descricao_editada ? (
+                      <div className="mt-2">
+                        <textarea rows={4} value={l.descricao || ''} onChange={e => setCampo(i, 'descricao', e.target.value)}
+                          className="w-full resize-y rounded-lg border border-amber-300 bg-amber-50/40 px-3 py-2 text-[12px] leading-relaxed text-gray-800 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100" />
+                        <div className="mt-1 flex items-center justify-between text-[11px]">
+                          <span className="text-amber-700">Detalhamento editado só neste contrato.</span>
+                          <button onClick={() => setLinhas(ls => ls.map((x, k) => (k === i ? { ...x, descricao_editada: false, descricao: s?.descricao || null } : x)))}
+                            className="text-gray-500 hover:text-blue-600">Usar o do cadastro</button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="mt-2">
+                        <div className="max-h-40 overflow-y-auto rounded-lg bg-gray-50 px-3 py-2 text-[11.5px] text-gray-600">
+                          {(s?.descricao || l.descricao)
+                            ? <DescricaoEstruturada texto={s?.descricao || l.descricao} corForte="#111827" />
+                            : <span className="italic text-gray-400">Sem detalhamento cadastrado.</span>}
+                        </div>
+                        <button onClick={() => setLinhas(ls => ls.map((x, k) => (k === i ? { ...x, descricao_editada: true, descricao: s?.descricao || x.descricao || '' } : x)))}
+                          className="mt-1 inline-flex items-center gap-1 text-[11px] text-gray-500 hover:text-blue-600">
+                          <Pencil className="h-3 w-3" /> Editar detalhamento neste contrato
+                        </button>
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -785,6 +856,273 @@ function EditorContratante({ contrato, showToast, onFechar, onSalvo }) {
           <div className="flex gap-2">
             <button onClick={onFechar} className="rounded-lg px-4 py-2 text-sm text-gray-600 hover:bg-gray-100">Cancelar</button>
             <button onClick={salvar} disabled={salvando || !form}
+              className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+              {salvando && <Loader2 className="h-4 w-4 animate-spin" />} Salvar
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Editor dos dados DESTE contrato (rascunho) ────────────────
+// Data, pagamento, vigência, reajuste, aviso prévio, prazos e foro. Campo vazio
+// = usa a regra geral (Config. da empresa), mostrada como placeholder.
+const GRUPOS_CONDICOES = [
+  { grupo: 'pagamento', titulo: 'Pagamento', campos: [
+    { k: 'vencimento_dia', rot: 'Dia de vencimento', tipo: 'number' },
+    { k: 'forma', rot: 'Forma de pagamento' },
+    { k: 'encargos_atraso', rot: 'Encargos de atraso', largo: true },
+  ] },
+  { grupo: 'vigencia', titulo: 'Vigência', campos: [
+    { k: 'tipo', rot: 'Tipo', opcoes: [['determinado', 'Prazo determinado'], ['indeterminado', 'Prazo indeterminado']] },
+    { k: 'meses', rot: 'Meses (se determinado)', tipo: 'number' },
+    { k: 'renovacao_automatica', rot: 'Renovação automática', opcoes: [['true', 'Sim'], ['false', 'Não']], bool: true },
+  ] },
+  { grupo: 'reajuste', titulo: 'Reajuste', campos: [
+    { k: 'indice', rot: 'Índice', opcoes: [['IPCA', 'IPCA'], ['IGP-M', 'IGP-M'], ['INPC', 'INPC']] },
+    { k: 'periodicidade_meses', rot: 'Periodicidade (meses)', tipo: 'number' },
+  ] },
+  { grupo: 'rescisao', titulo: 'Cancelamento', campos: [
+    { k: 'aviso_previo_dias', rot: 'Aviso prévio (dias)', tipo: 'number' },
+  ] },
+  { grupo: 'entregas', titulo: 'Prazos', campos: [
+    { k: 'dia_relatorios', rot: 'Relatórios (DRE/Fluxo) até o dia', tipo: 'number' },
+    { k: 'prazo_retorno_horas', rot: 'Retorno de pendências (horas)', tipo: 'number' },
+  ] },
+  { grupo: 'foro', titulo: 'Foro', campos: [
+    { k: 'comarca', rot: 'Comarca' },
+    { k: 'uf', rot: 'UF' },
+  ] },
+];
+
+function EditorCondicoes({ contrato, showToast, onFechar, onSalvo }) {
+  const [padrao, setPadrao] = useState(null);
+  const [form, setForm] = useState(() => {
+    const c = contrato.conteudo?.condicoes || {};
+    const f = {};
+    GRUPOS_CONDICOES.forEach(({ grupo, campos }) => {
+      f[grupo] = {};
+      campos.forEach(({ k }) => {
+        const v = c[grupo]?.[k];
+        f[grupo][k] = v == null ? '' : String(v);
+      });
+    });
+    return f;
+  });
+  const [data, setData] = useState(contrato.conteudo?.dataContrato || '');
+  const [salvando, setSalvando] = useState(false);
+
+  useEffect(() => {
+    obterConfigEmpresa().then(c => setPadrao(c?.regras || {})).catch(() => setPadrao({}));
+  }, []);
+
+  const set = (grupo, k, v) => setForm(f => ({ ...f, [grupo]: { ...f[grupo], [k]: v } }));
+
+  // Texto da regra geral (o que vale se o campo ficar vazio).
+  const textoPadrao = (grupo, campo) => {
+    const v = padrao?.[grupo]?.[campo.k];
+    if (v == null || v === '') return 'padrão: não definido';
+    if (campo.opcoes) {
+      const op = campo.opcoes.find(([val]) => val === String(v));
+      return `padrão: ${op ? op[1] : v}`;
+    }
+    return `padrão: ${v}`;
+  };
+
+  const salvar = async () => {
+    setSalvando(true);
+    try {
+      const condicoes = {};
+      GRUPOS_CONDICOES.forEach(({ grupo, campos }) => {
+        condicoes[grupo] = {};
+        campos.forEach(({ k, bool }) => {
+          const v = form[grupo][k];
+          if (v === '') return;
+          condicoes[grupo][k] = bool ? v === 'true' : v;
+        });
+      });
+      const c = await contratosService.atualizarCondicoesContrato(contrato.id, { condicoes, data: data || null });
+      showToast?.('success', 'Dados do contrato salvos');
+      onSalvo(c);
+    } catch (e) { showToast?.('error', e.message); }
+    finally { setSalvando(false); }
+  };
+
+  const input = 'w-full h-9 rounded-lg border border-gray-200 bg-white px-2.5 text-sm text-gray-900 placeholder:text-gray-400 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100';
+  const geradoEm = contrato.conteudo?.geradoEm ? new Date(contrato.conteudo.geradoEm).toLocaleDateString('pt-BR') : 'hoje';
+
+  return (
+    <div className="no-print fixed inset-0 z-[70] grid place-items-center bg-black/40 p-4" onClick={onFechar}>
+      <div className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl bg-white shadow-2xl" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center justify-between border-b border-gray-100 px-5 py-3.5">
+          <div>
+            <h3 className="text-base font-semibold text-gray-900">Dados do contrato</h3>
+            <p className="text-xs text-gray-500">Vale só para este contrato. Campo vazio usa a regra geral (Config. da empresa).</p>
+          </div>
+          <button onClick={onFechar} className="p-1.5 rounded-lg text-gray-400 hover:bg-gray-100"><X className="h-5 w-5" /></button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+          <section>
+            <p className="text-xs font-semibold text-gray-800 mb-2">Contrato</p>
+            <div className="grid grid-cols-6 gap-3">
+              <Campo rot="Data do contrato" className="col-span-6 sm:col-span-2">
+                <input type="date" className={input} value={data} onChange={e => setData(e.target.value)} />
+              </Campo>
+              <p className="col-span-6 sm:col-span-4 self-end pb-2 text-[11px] text-gray-500">Vazio: data em que foi gerado ({geradoEm}).</p>
+            </div>
+          </section>
+
+          {GRUPOS_CONDICOES.map(({ grupo, titulo, campos }) => (
+            <section key={grupo}>
+              <p className="text-xs font-semibold text-gray-800 mb-2">{titulo}</p>
+              <div className="grid grid-cols-6 gap-3">
+                {campos.map(campo => (
+                  <Campo key={campo.k} rot={campo.rot} className={campo.largo ? 'col-span-6' : 'col-span-6 sm:col-span-3'}>
+                    {campo.opcoes ? (
+                      <select className={input} value={form[grupo][campo.k]} onChange={e => set(grupo, campo.k, e.target.value)}>
+                        <option value="">{textoPadrao(grupo, campo)}</option>
+                        {campo.opcoes.map(([val, rot]) => <option key={val} value={val}>{rot}</option>)}
+                      </select>
+                    ) : (
+                      <input type={campo.tipo || 'text'} className={`${input} ${campo.tipo === 'number' ? 'tabular-nums' : ''}`}
+                        value={form[grupo][campo.k]} placeholder={padrao ? textoPadrao(grupo, campo) : ''}
+                        onChange={e => set(grupo, campo.k, campo.k === 'uf' ? e.target.value.toUpperCase().slice(0, 2) : e.target.value)} />
+                    )}
+                  </Campo>
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+
+        <div className="flex items-center justify-end gap-2 border-t border-gray-100 px-5 py-3">
+          <button onClick={onFechar} className="rounded-lg px-4 py-2 text-sm text-gray-600 hover:bg-gray-100">Cancelar</button>
+          <button onClick={salvar} disabled={salvando}
+            className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
+            {salvando && <Loader2 className="h-4 w-4 animate-spin" />} Salvar
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Editor do TEXTO de uma cláusula, só neste contrato (rascunho) ──
+// Ex.: cliente não quer lançamento de notas de revenda — ajusta o escopo aqui
+// sem mexer no catálogo. Listas: um item por linha. Tabelas: "col | col".
+// Marcadores (quadro de serviços/preços) são gerados e não se editam.
+const blocoParaEdicao = (b) => {
+  if (b.tipo === 'lista') return { ...b, _texto: (b.itens || []).join('\n') };
+  if (b.tipo === 'tabela') return { ...b, _texto: [b.colunas || [], ...(b.linhas || [])].map(l => l.join(' | ')).join('\n') };
+  return { ...b, _texto: b.texto || '' };
+};
+const edicaoParaBloco = ({ _texto, ...b }) => {
+  const linhas = String(_texto || '').split('\n').map(l => l.trim()).filter(Boolean);
+  if (b.tipo === 'lista') return linhas.length ? { ...b, itens: linhas } : null;
+  if (b.tipo === 'tabela') {
+    const rows = linhas.map(l => l.split('|').map(c => c.trim()));
+    return rows.length > 1 ? { ...b, colunas: rows[0], linhas: rows.slice(1) } : null;
+  }
+  if (b.tipo === 'marcador') return b;
+  const t = String(_texto || '').trim();
+  return t ? { ...b, texto: t } : null;
+};
+const ROTULO_BLOCO = { subtitulo: 'Subtítulo', paragrafo: 'Parágrafo', lista: 'Lista (um item por linha)', tabela: 'Tabela (1ª linha = cabeçalho; colunas separadas por |)' };
+
+function EditorClausula({ contrato, clausula, showToast, onFechar, onSalvo }) {
+  const [blocos, setBlocos] = useState(() => (clausula.corpoBruto || []).map(blocoParaEdicao));
+  const [salvando, setSalvando] = useState(false);
+
+  const setTexto = (i, v) => setBlocos(bs => bs.map((b, j) => (j === i ? { ...b, _texto: v } : b)));
+  const remover = (i) => setBlocos(bs => bs.filter((_, j) => j !== i));
+  const inserir = (i, tipo) => setBlocos(bs => [...bs.slice(0, i), { tipo, _texto: '' }, ...bs.slice(i)]);
+
+  const gravar = async (corpo) => {
+    setSalvando(true);
+    try {
+      const c = await contratosService.atualizarClausulaContrato(contrato.id, clausula.chave, corpo);
+      showToast?.('success', corpo ? 'Texto da cláusula salvo neste contrato' : 'Texto padrão restaurado');
+      onSalvo(c);
+    } catch (e) { showToast?.('error', e.message); }
+    finally { setSalvando(false); }
+  };
+  const salvar = () => {
+    const corpo = blocos.map(edicaoParaBloco).filter(Boolean);
+    if (!corpo.length) { showToast?.('error', 'A cláusula não pode ficar vazia.'); return; }
+    gravar(corpo);
+  };
+
+  const campo = 'w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-sm text-gray-900 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100';
+  const linhasDe = (t) => Math.min(14, Math.max(2, String(t || '').split('\n').length + Math.ceil(String(t || '').length / 95)));
+  const BotaoInserir = ({ i }) => (
+    <div className="flex justify-center gap-1.5 py-1 opacity-60 hover:opacity-100">
+      {['paragrafo', 'subtitulo', 'lista'].map(t => (
+        <button key={t} onClick={() => inserir(i, t)}
+          className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] text-gray-500 hover:bg-blue-50 hover:text-blue-600">
+          <Plus className="h-3 w-3" /> {t === 'paragrafo' ? 'parágrafo' : t === 'subtitulo' ? 'subtítulo' : 'lista'}
+        </button>
+      ))}
+    </div>
+  );
+
+  return (
+    <div className="no-print fixed inset-0 z-[70] grid place-items-center bg-black/40 p-4" onClick={onFechar}>
+      <div className="w-full max-w-3xl max-h-[92vh] flex flex-col rounded-2xl bg-white shadow-2xl" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center justify-between border-b border-gray-100 px-5 py-3.5">
+          <div className="min-w-0">
+            <h3 className="truncate text-base font-semibold text-gray-900">{clausula.titulo}</h3>
+            <p className="text-xs text-gray-500">
+              Muda o texto só neste contrato; o catálogo de cláusulas continua igual. Trechos entre {'{{ }}'} são preenchidos automaticamente.
+            </p>
+          </div>
+          <button onClick={onFechar} className="p-1.5 rounded-lg text-gray-400 hover:bg-gray-100"><X className="h-5 w-5" /></button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-5 py-3">
+          <BotaoInserir i={0} />
+          {blocos.map((b, i) => (
+            <div key={i}>
+              <div className="group rounded-lg border border-gray-100 bg-gray-50/60 p-2">
+                <div className="mb-1 flex items-center justify-between">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                    {b.tipo === 'marcador' ? 'Gerado automaticamente' : (ROTULO_BLOCO[b.tipo] || b.tipo)}
+                  </span>
+                  <button onClick={() => remover(i)} title="Remover este bloco"
+                    className="rounded p-1 text-gray-400 hover:bg-red-50 hover:text-red-500">
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                {b.tipo === 'marcador' ? (
+                  <p className="rounded bg-blue-50 px-2 py-1.5 text-xs text-blue-700">
+                    {b.nome === 'quadro_precos' ? 'Quadro de preços (montado a partir dos serviços)' : 'Detalhamento dos serviços contratados (montado a partir dos serviços)'}
+                  </p>
+                ) : b.tipo === 'subtitulo' ? (
+                  <input className={`${campo} h-9 font-semibold`} value={b._texto} onChange={e => setTexto(i, e.target.value)} />
+                ) : (
+                  <textarea className={`${campo} resize-y leading-relaxed`} rows={linhasDe(b._texto)}
+                    value={b._texto} onChange={e => setTexto(i, e.target.value)} />
+                )}
+              </div>
+              <BotaoInserir i={i + 1} />
+            </div>
+          ))}
+        </div>
+
+        <div className="flex items-center justify-between gap-3 border-t border-gray-100 px-5 py-3">
+          <div>
+            {clausula.editada && (
+              <button onClick={() => gravar(null)} disabled={salvando}
+                className="rounded-lg px-3 py-2 text-sm text-amber-700 hover:bg-amber-50 disabled:opacity-50">
+                Restaurar texto padrão
+              </button>
+            )}
+          </div>
+          <div className="flex gap-2">
+            <button onClick={onFechar} className="rounded-lg px-4 py-2 text-sm text-gray-600 hover:bg-gray-100">Cancelar</button>
+            <button onClick={salvar} disabled={salvando}
               className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50">
               {salvando && <Loader2 className="h-4 w-4 animate-spin" />} Salvar
             </button>

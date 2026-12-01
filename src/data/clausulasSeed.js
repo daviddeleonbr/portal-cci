@@ -104,12 +104,14 @@ export const CLAUSULAS_SEED = [
     condicao: { modo: 'sempre' },
     ordem: 50,
     revisar_juridico: true, // consequências do atraso dependem de definição
-    variaveis: ['contrato.valorTotal', 'pagamento.vencimentoDia', 'pagamento.forma', 'pagamento.encargosAtraso'],
+    // {{contrato.precoDescricao}}: valor fixo OU parcela fixa + variável (serviços
+    // por unidade, ex.: extratos/contas — cobra o realizado no mês). O parágrafo
+    // {{contrato.precoVariavel}} some quando tudo é fixo; {{quadro_precos}} vira a tabela.
+    variaveis: ['contrato.precoDescricao', 'contrato.precoVariavel', 'pagamento.vencimentoDia', 'pagamento.forma', 'pagamento.encargosAtraso'],
     corpo: [
-      { tipo: 'paragrafo', texto:
-        'Pelos serviços contratados, a CONTRATANTE pagará à CONTRATADA o valor total mensal de ' +
-        '{{contrato.valorTotal}}, conforme o quadro de serviços, sem prejuízo dos serviços adicionais ' +
-        'eventualmente contratados na forma deste instrumento.' },
+      { tipo: 'paragrafo', texto: '{{contrato.precoDescricao}}' },
+      { tipo: 'marcador', nome: 'quadro_precos' },
+      { tipo: 'paragrafo', texto: '{{contrato.precoVariavel}}' },
       { tipo: 'paragrafo', texto:
         'O pagamento será realizado até o dia {{pagamento.vencimentoDia}} de cada mês, por meio de ' +
         '{{pagamento.forma}}.' },
@@ -162,13 +164,36 @@ export const CLAUSULAS_SEED = [
   // ═══════════════════════════════════════════════════════════
   {
     chave: 'geral_prazos_entregas',
-    titulo: 'Dos Prazos, das Entregas e das Condições de Execução',
+    titulo: 'Dos Prazos e das Condições de Execução',
     tipo: 'geral',
     obrigatoria: true,
     condicao: { modo: 'sempre' },
     ordem: 68,
     revisar_juridico: false,
-    variaveis: ['entregas.diaRelatorios', 'entregas.prazoRetorno'],
+    variaveis: ['entregas.prazoRetorno'],
+    corpo: [
+      {
+        "tipo": "subtitulo",
+        "texto": "Retorno de dúvidas e inconsistências"
+      },
+      {
+        "tipo": "paragrafo",
+        "texto": "As partes deverão responder uma à outra, pelos canais definidos entre elas, no prazo máximo de {{entregas.prazoRetorno}}, contado do envio da comunicação: a CONTRATANTE, quanto às dúvidas e às inconsistências identificadas e comunicadas pela CONTRATADA; e a CONTRATADA, quanto às dúvidas apresentadas pela CONTRATANTE. O retorno da CONTRATANTE fora desse prazo prorroga, na mesma proporção, os prazos de entrega a cargo da CONTRATADA que dele dependam."
+      }
+    ],
+  },
+
+  // Entrega de DRE e Fluxo de Caixa: só quando há serviço de CONSULTORIA (é
+  // ela que entrega os relatórios). Contrato só de BPO não promete DRE/Fluxo.
+  {
+    chave: 'consultoria_entrega_relatorios',
+    titulo: 'Da Entrega dos Relatórios Gerenciais',
+    tipo: 'servico',
+    obrigatoria: false,
+    condicao: { modo: 'categoria', valor: 'consultoria' },
+    ordem: 69,
+    revisar_juridico: false,
+    variaveis: ['entregas.diaRelatorios'],
     corpo: [
       {
         "tipo": "subtitulo",
@@ -181,14 +206,6 @@ export const CLAUSULAS_SEED = [
       {
         "tipo": "paragrafo",
         "texto": "A entrega dos relatórios de DRE e de Fluxo de Caixa no prazo acima está condicionada à execução prévia, completa e tempestiva, pela equipe da CONTRATANTE, dos trabalhos sob sua responsabilidade, tais como o envio de documentos, os lançamentos, os fechamentos de caixa e o retorno às pendências apontadas. Não executados esses trabalhos no tempo devido, o prazo de entrega fica prorrogado pelo mesmo período do atraso, sem que isso caracterize descumprimento contratual pela CONTRATADA."
-      },
-      {
-        "tipo": "subtitulo",
-        "texto": "Retorno de dúvidas e inconsistências"
-      },
-      {
-        "tipo": "paragrafo",
-        "texto": "As partes deverão responder uma à outra, pelos canais definidos entre elas, no prazo máximo de {{entregas.prazoRetorno}}, contado do envio da comunicação: a CONTRATANTE, quanto às dúvidas e às inconsistências identificadas e comunicadas pela CONTRATADA; e a CONTRATADA, quanto às dúvidas apresentadas pela CONTRATANTE. O retorno da CONTRATANTE fora desse prazo prorroga, na mesma proporção, os prazos de entrega a cargo da CONTRATADA que dele dependam."
       },
       {
         "tipo": "subtitulo",

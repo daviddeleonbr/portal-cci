@@ -7,6 +7,7 @@ import { obterConfigEmpresa } from '../../services/configEmpresaService';
 import { listarClausulas } from '../../services/clausulasService';
 import { listarServicos } from '../../services/servicosOferecidosService';
 import { buscarCliente } from '../../services/clientesService';
+import { mesclarRegras, dataContratoExtenso } from '../../services/contratosService';
 
 export async function montarDocumentoDeContrato(contrato) {
   const [config, clausulas, servicos] = await Promise.all([
@@ -38,12 +39,18 @@ export async function montarDocumentoDeContrato(contrato) {
     cliente_cnpj: contrato.cliente_cnpj,
   };
 
-  const dataExtenso = contrato.conteudo?.geradoEm
-    ? new Date(contrato.conteudo.geradoEm).toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' })
+  const dataExtenso = contrato.conteudo?.geradoEm || contrato.conteudo?.dataContrato
+    ? dataContratoExtenso(contrato)
     : '';
 
-  return montarDocumento({
-    catalogoClausulas: clausulas,
+  // Texto de cláusula editado só neste contrato (conteudo.clausulasEditadas[chave]
+  // = corpo) substitui o do catálogo; o padrão fica guardado para "restaurar".
+  const editadas = contrato.conteudo?.clausulasEditadas || {};
+  const padraoPorChave = new Map(clausulas.map(c => [c.chave, c.corpo || []]));
+  const catalogo = clausulas.map(c => (editadas[c.chave] ? { ...c, corpo: editadas[c.chave] } : c));
+
+  const doc = montarDocumento({
+    catalogoClausulas: catalogo,
     contratada: config,
     contratante,
     contrato: {
@@ -53,7 +60,14 @@ export async function montarDocumentoDeContrato(contrato) {
       tipo: contrato.conteudo?.tipo_contrato || null,   // 'bpo' | 'consultoria' (null = sugerido)
     },
     itens: contrato.conteudo?.itens || [],
-    regras: config.regras || {},
+    // Condições editadas no próprio contrato sobrepõem as regras gerais.
+    regras: mesclarRegras(config.regras || {}, contrato.conteudo?.condicoes),
     servicosMeta,
   });
+  // Para o editor: texto bruto (com {{variáveis}}) e se foi editado.
+  doc.clausulas.forEach(cl => {
+    cl.editada = !!editadas[cl.chave];
+    cl.corpoBruto = editadas[cl.chave] || padraoPorChave.get(cl.chave) || [];
+  });
+  return doc;
 }

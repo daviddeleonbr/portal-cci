@@ -169,6 +169,57 @@ export async function atualizarTipoContrato(id, tipo) {
   return { ...contrato, conteudo };
 }
 
+// Condições DESTE contrato (rascunho): sobrepõem as regras gerais da config da
+// empresa só nos campos preenchidos (vazio = usa o padrão). Grupos iguais aos
+// de config.regras: vigencia, reajuste, rescisao, entregas, pagamento, foro.
+// `data` (YYYY-MM-DD) troca a data do contrato (padrão: data de geração).
+export async function atualizarCondicoesContrato(id, { condicoes = {}, data = null } = {}) {
+  const contrato = await buscarContrato(id);
+  if (contrato.status !== 'rascunho') throw new Error('Só é possível alterar as condições de um contrato em rascunho.');
+  const limpas = {};
+  Object.entries(condicoes || {}).forEach(([grupo, campos]) => {
+    const g = {};
+    Object.entries(campos || {}).forEach(([k, v]) => {
+      if (typeof v === 'boolean') g[k] = v;
+      else if (v != null && String(v).trim() !== '') g[k] = String(v).trim();
+    });
+    if (Object.keys(g).length) limpas[grupo] = g;
+  });
+  const conteudo = { ...(contrato.conteudo || {}), condicoes: limpas, dataContrato: data || null };
+  const { error } = await supabase.from('cci_contratos').update({ conteudo }).eq('id', id);
+  if (error) throw error;
+  return { ...contrato, conteudo };
+}
+
+// Texto de UMA cláusula só neste contrato (rascunho). `corpo` = blocos da
+// cláusula (mesmo formato do catálogo); null = volta ao texto padrão.
+export async function atualizarClausulaContrato(id, chave, corpo) {
+  const contrato = await buscarContrato(id);
+  if (contrato.status !== 'rascunho') throw new Error('Só é possível alterar o texto de um contrato em rascunho.');
+  const editadas = { ...(contrato.conteudo?.clausulasEditadas || {}) };
+  if (corpo) editadas[chave] = corpo; else delete editadas[chave];
+  const conteudo = { ...(contrato.conteudo || {}), clausulasEditadas: editadas };
+  const { error } = await supabase.from('cci_contratos').update({ conteudo }).eq('id', id);
+  if (error) throw error;
+  return { ...contrato, conteudo };
+}
+
+// Regras efetivas = regras gerais da config + condições do contrato por cima.
+export function mesclarRegras(regrasGerais = {}, condicoes = {}) {
+  const out = { ...(regrasGerais || {}) };
+  Object.entries(condicoes || {}).forEach(([grupo, campos]) => {
+    out[grupo] = { ...(out[grupo] || {}), ...(campos || {}) };
+  });
+  return out;
+}
+
+// Data do contrato por extenso: a escolhida no rascunho ou a de geração.
+export function dataContratoExtenso(contrato) {
+  const c = contrato?.conteudo || {};
+  const d = c.dataContrato ? new Date(c.dataContrato + 'T12:00:00') : new Date(c.geradoEm || Date.now());
+  return d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
+}
+
 export async function alterarStatus(id, novoStatus) {
   const update = { status: novoStatus };
   const agora = new Date().toISOString();
