@@ -126,6 +126,16 @@ export async function getAccessTokenAtivo() {
   return await resolverToken(session, key, portal);
 }
 
+// Renova o token da sessão que está em uso AGORA (mesma escolha do
+// getAccessTokenAtivo, inclusive o modo demo → admin). Usado quando o servidor
+// responde "JWT expired": renova e repete a request 1x. null = não deu.
+export async function renovarTokenAtivo() {
+  try { if (window.location.pathname.startsWith('/proposta/')) return null; } catch { /* noop */ }
+  let portal = portalAtivo();
+  if (portal === 'cliente' && lerSessao(CLIENTE_KEY)?._demo) portal = 'admin';
+  return forcarRenovacao(portal);
+}
+
 // Pede um token NOVO ao servidor agora (ignora a validade do atual). Usado quando
 // as permissões do usuário mudam: o auth-refresh relê o usuário no banco e o novo
 // JWT já sai com as permissões atuais (a RLS lê os claims). Retorna o token ou null.

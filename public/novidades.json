@@ -2,6 +2,19 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.30.1",
+      "data": "2026-12-01",
+      "resumo": "Sessão expirada não mostra mais \"JWT expired\".",
+      "itens": [
+        {
+          "tipo": "correcao",
+          "publico": "todos",
+          "titulo": "Sessão renovada automaticamente",
+          "descricao": "Quando o app fica aberto por muito tempo, o acesso agora é renovado sozinho e a tela carrega normalmente. Se não for possível renovar, aparece a mensagem \"Sua sessão expirou. Saia e entre novamente para continuar.\" no lugar do erro técnico."
+        }
+      ]
+    },
+    {
       "versao": "1.30.0",
       "data": "2026-12-01",
       "resumo": "Contratos com serviços cobrados por unidade agora preveem parcela fixa + variável.",
