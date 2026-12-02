@@ -65,7 +65,7 @@ export async function montarDocumentoDeContrato(contrato) {
     servicosMeta,
   });
   // Para o editor: texto bruto (com {{variáveis}}) e se foi editado.
-  doc.clausulas.forEach(cl => {
+  [...doc.clausulas, ...doc.anexoServicos.flatMap(s => s.clausulas)].forEach(cl => {
     cl.editada = !!editadas[cl.chave];
     cl.corpoBruto = editadas[cl.chave] || padraoPorChave.get(cl.chave) || [];
   });

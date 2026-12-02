@@ -16,15 +16,38 @@
 // ── Fallback nome do serviço → chave de cláusula ─────────────
 // Usado quando o serviço ainda não tem `contrato_meta.clausula_chaves`
 // configurado. Mantém o comportamento legado (matching por nome).
+// `exceto` evita falso positivo (ex.: "Faturamento de notas" não é escrituração
+// de notas; "Fluxo de Caixa" não é conciliação de caixas).
 const NOME_PARA_CHAVE = [
-  { termo: 'nota',   chave: 'servico_lancamento_notas' },
-  { termo: 'bancár', chave: 'servico_conciliacao_bancaria' },
-  { termo: 'bancar', chave: 'servico_conciliacao_bancaria' },
+  { re: /fatur|boleto/,          chave: 'servico_faturamento' },
+  { re: /nota/,                  chave: 'servico_lancamento_notas', exceto: /fatur/ },
+  { re: /banc[aá]r/,             chave: 'servico_conciliacao_bancaria' },
+  { re: /caixa/,                 chave: 'servico_conciliacao_caixas', exceto: /fluxo de caixa/ },
+  { re: /estoque|lmc/,           chave: 'servico_estoques_lmc' },
+  { re: /contas a pagar/,        chave: 'servico_contas_pagar' },
+  { re: /frota/,                 chave: 'servico_cartoes_frota' },
 ];
 
 function chavesPorNome(nome) {
   const n = (nome || '').toLowerCase();
-  return NOME_PARA_CHAVE.filter(m => n.includes(m.termo)).map(m => m.chave);
+  return NOME_PARA_CHAVE.filter(m => m.re.test(n) && !(m.exceto && m.exceto.test(n))).map(m => m.chave);
+}
+
+// Chaves de cláusula de serviço ativadas por UM item contratado.
+function chavesDoItem(it, servicosMeta) {
+  const meta =
+    it.contrato_meta ||
+    (servicosMeta && it.servico_id && servicosMeta.get(it.servico_id)?.contrato_meta) ||
+    {};
+  return Array.isArray(meta.clausula_chaves) && meta.clausula_chaves.length
+    ? meta.clausula_chaves
+    : chavesPorNome(it.nome);
+}
+
+// Cláusula de SERVIÇO (condições específicas de um serviço) não vai no corpo do
+// contrato: vai no Anexo I, junto do serviço a que se refere.
+export function clausulaDeAnexo(c) {
+  return c?.tipo === 'servico' && (c.condicao?.modo || 'sempre') === 'servico';
 }
 
 // ── Contexto: o que a contratação "ativa" no motor ──────────
@@ -47,10 +70,7 @@ export function resolverContexto(itens = [], servicosMeta = null) {
 
     if (categoria) categorias.add(String(categoria).toLowerCase());
 
-    const chaves = Array.isArray(meta.clausula_chaves) && meta.clausula_chaves.length
-      ? meta.clausula_chaves
-      : chavesPorNome(it.nome);
-    chaves.forEach(c => servicoChaves.add(c));
+    chavesDoItem(it, servicosMeta).forEach(c => servicoChaves.add(c));
 
     if (meta.envolve_dados_pessoais) flags.add('envolve_dados_pessoais');
   }
@@ -133,7 +153,9 @@ export function construirValores({ contratada = {}, contratante = {}, contrato =
   if (rescisao?.aviso_previo_dias != null && rescisao.aviso_previo_dias !== '')
     set('rescisao.avisoPrevio', `${rescisao.aviso_previo_dias} dias`);
 
-  // Prazos de entrega: padrão dia 10 (relatórios) e 24h (retorno de pendências).
+  // Prazos: padrão dia 5 (envio de documentos do mês), dia 10 (relatórios) e
+  // 24h (retorno de pendências).
+  set('entregas.diaEnvioDocumentos', String(entregas?.dia_envio_documentos || 5));
   set('entregas.diaRelatorios', String(entregas?.dia_relatorios || 10));
   const horas = Number(entregas?.prazo_retorno_horas) || 24;
   set('entregas.prazoRetorno', horas === 24 ? '24 (vinte e quatro) horas' : horas === 48 ? '48 (quarenta e oito) horas' : `${horas} horas`);
@@ -163,19 +185,19 @@ function descreverPreco(itens = [], valorTotal) {
   const adicionais = 'sem prejuízo dos serviços adicionais eventualmente contratados na forma deste instrumento.';
   if (!variaveis.length) {
     if (valorTotal == null) return null;
-    return `Pelos serviços contratados, a CONTRATANTE pagará à CONTRATADA o valor total mensal de ${formatarMoeda(valorTotal)}, conforme o quadro de preços abaixo, ${adicionais}`;
+    return `Pelos serviços contratados, a CONTRATANTE pagará à CONTRATADA o valor total mensal de ${formatarMoeda(valorTotal)}, conforme o Anexo II — Quadro de Preços, ${adicionais}`;
   }
   const fixo = itens.filter(i => !ehUnitario(i)).reduce((s, i) => s + totalItem(i), 0);
   const parcelaFixa = fixo > 0 ? `a parcela fixa de ${formatarMoeda(fixo)}, acrescida da` : 'a';
   return 'Pelos serviços contratados, a CONTRATANTE pagará mensalmente à CONTRATADA ' + parcelaFixa +
     ' parcela variável correspondente à quantidade efetivamente executada no mês de cada ' +
-    'serviço cobrado por unidade, multiplicada pelo respectivo valor unitário, conforme o quadro de preços abaixo, ' + adicionais;
+    'serviço cobrado por unidade, multiplicada pelo respectivo valor unitário, conforme o Anexo II — Quadro de Preços, ' + adicionais;
 }
 
 function descreverPrecoVariavel(itens = [], valorTotal) {
   if (!itens.some(ehUnitario)) return null;
   const est = valorTotal != null ? ` O valor mensal estimado, considerando essas quantidades, é de ${formatarMoeda(valorTotal)}.` : '';
-  return 'As quantidades indicadas no quadro são estimativas de referência e não limitam nem garantem a cobrança.' + est +
+  return 'As quantidades indicadas no Anexo II são estimativas de referência e não limitam nem garantem a cobrança.' + est +
     ' A cobrança de cada mês considerará as quantidades efetivamente executadas no período, apuradas pela CONTRATADA ' +
     'e informadas à CONTRATANTE juntamente com a cobrança.';
 }
@@ -375,9 +397,10 @@ export function montarDocumento({ catalogoClausulas = [], contratada = {}, contr
 
   const faltantesTotais = new Set();
   const quadroPrecos = montarQuadroPrecos(itens, contrato.valorTotal);
-  const clausulas = selecionadas.map(c => {
+  const preencher = (c) => {
     // Blocos condicionais: o parágrafo da parcela variável só existe se houver
-    // serviço por unidade; o marcador {{quadro_precos}} vira a tabela de preços.
+    // serviço por unidade; o marcador {{quadro_precos}} (legado — hoje o quadro
+    // fica no Anexo II) vira a tabela de preços.
     const corpo = (c.corpo || [])
       .filter(b => !(b.tipo === 'paragrafo' && /^\s*\{\{\s*contrato\.precoVariavel\s*\}\}\s*$/.test(b.texto || '') && !valores['contrato.precoVariavel']))
       .map(b => (b.tipo === 'marcador' && b.nome === 'quadro_precos' ? quadroPrecos : b))
@@ -385,6 +408,21 @@ export function montarDocumento({ catalogoClausulas = [], contratada = {}, contr
     const { blocos, faltantes } = preencherBlocos(corpo, valores);
     faltantes.forEach(f => faltantesTotais.add(f));
     return { chave: c.chave, titulo: c.titulo, tipo: c.tipo, revisar_juridico: c.revisar_juridico, blocos };
+  };
+
+  // Corpo do contrato: cláusulas gerais/jurídicas. Condições específicas de
+  // cada serviço vão para o Anexo I, junto do serviço que as ativou (cada
+  // cláusula aparece uma vez só, no primeiro serviço que a ativa).
+  const clausulas = selecionadas.filter(c => !clausulaDeAnexo(c)).map(preencher);
+  const deServico = new Map(selecionadas.filter(clausulaDeAnexo).map(c => [c.condicao?.valor ?? c.chave, c]));
+  const usadas = new Set();
+  const anexoServicos = itens.map(it => {
+    const conds = [];
+    for (const k of chavesDoItem(it, servicosMeta)) {
+      const c = deServico.get(k);
+      if (c && !usadas.has(c.chave)) { usadas.add(c.chave); conds.push(preencher(c)); }
+    }
+    return { nome: it.nome || 'Serviço', descricao: it.descricao || '', clausulas: conds };
   });
 
   const validacao = validarContrato({
@@ -399,6 +437,8 @@ export function montarDocumento({ catalogoClausulas = [], contratada = {}, contr
     titulo: TIPOS_CONTRATO[tipo].titulo,
     preambulo: TIPOS_CONTRATO[tipo].preambulo,
     clausulas,
+    anexoServicos,   // Anexo I — Descrição dos Serviços
+    quadroPrecos,    // Anexo II — Quadro de Preços
     valores,
     contexto: { categorias: [...ctx.categorias], servicoChaves: [...ctx.servicoChaves], flags: [...ctx.flags] },
     validacao,

@@ -27,7 +27,7 @@ function condicaoTexto(c) {
   switch (cond.modo) {
     case 'sempre':    return 'Sempre';
     case 'categoria': return `Categoria = ${cond.valor || '?'}`;
-    case 'servico':   return `Serviço: ${cond.valor || c.chave}`;
+    case 'servico':   return `Serviço: ${cond.valor || c.chave}${c.tipo === 'servico' ? ' · vai no Anexo I' : ''}`;
     case 'flag':      return `Flag: ${cond.valor || '?'}`;
     default:          return '—';
   }

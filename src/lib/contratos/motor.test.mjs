@@ -52,9 +52,12 @@ const gerar = (itens, over = {}) => montarDocumento({
   itens,
   regras: over.regras ?? REGRAS,
 });
-const chaves = (doc) => doc.clausulas.map(c => c.chave);
-const textoDe = (doc, chave) => JSON.stringify(doc.clausulas.find(c => c.chave === chave)?.blocos || []);
-const semPlaceholder = (doc) => !JSON.stringify(doc.clausulas).includes('{{');
+// Corpo + condições de serviço do Anexo I.
+const todas = (doc) => [...doc.clausulas, ...doc.anexoServicos.flatMap(s => s.clausulas)];
+const chaves = (doc) => todas(doc).map(c => c.chave);
+const chavesCorpo = (doc) => doc.clausulas.map(c => c.chave);
+const textoDe = (doc, chave) => JSON.stringify(todas(doc).find(c => c.chave === chave)?.blocos || []);
+const semPlaceholder = (doc) => !JSON.stringify(todas(doc)).includes('{{');
 
 // ── Cenário A: um único serviço ─────────────────────────────
 grupo('Cenário A — cliente contrata apenas UM serviço (notas)');
@@ -153,6 +156,28 @@ grupo('Cenário J — geração de nova versão');
 {
   assert(proximaVersao(1) === 2, 'J: v1 → v2');
   assert(proximaVersao(undefined) === 1, 'J: sem versão → v1');
+}
+
+// ── Cenário K: estrutura de mercado (corpo × anexos) ────────
+grupo('Cenário K — condições de serviço no Anexo I, preço no Anexo II');
+{
+  const doc = gerar([itemNotas, itemConciliacao]);
+  assert(!chavesCorpo(doc).some(k => k.startsWith('servico_')), 'K: nenhuma condição de serviço no corpo');
+  assert(doc.anexoServicos.length === 2, 'K: Anexo I tem um bloco por serviço');
+  assert(doc.anexoServicos[0].clausulas[0]?.chave === 'servico_lancamento_notas', 'K: condição de notas junto do serviço de notas');
+  assert(doc.quadroPrecos?.tipo === 'tabela', 'K: quadro de preços montado (Anexo II)');
+  assert(textoDe(doc, 'geral_preco_pagamento').includes('Anexo II'), 'K: cláusula de preço remete ao Anexo II');
+  assert(!JSON.stringify(doc).includes('Benefícios'), 'K: sem texto comercial (benefícios)');
+  for (const k of ['geral_responsabilidade', 'geral_vinculo', 'geral_acessos', 'geral_comunicacoes', 'geral_disposicoes'])
+    assert(chavesCorpo(doc).includes(k), `K: cláusula ${k} presente`);
+
+  const nomes = (n) => gerar([{ ...itemNotas, nome: n }]).anexoServicos[0].clausulas.map(c => c.chave);
+  assert(nomes('Faturamento de notas').join() === 'servico_faturamento', 'K: "Faturamento de notas" não ativa escrituração de notas');
+  assert(nomes('Validação de Fechamento de Caixa').join() === 'servico_conciliacao_caixas', 'K: caixa → conferência de caixas');
+  assert(nomes('Escrituração de Estoques e LMC').join() === 'servico_estoques_lmc', 'K: estoques/LMC');
+  assert(nomes('Gestão de Contas a Pagar').join() === 'servico_contas_pagar', 'K: contas a pagar');
+  assert(nomes('Gestão de Cartões Frota').join() === 'servico_cartoes_frota', 'K: cartões frota');
+  assert(nomes('Visor360 — Inteligência de Dados').length === 0, 'K: serviço sem condição específica não ativa nada');
 }
 
 // ── resultado ───────────────────────────────────────────────

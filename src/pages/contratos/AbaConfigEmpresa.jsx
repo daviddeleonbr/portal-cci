@@ -177,6 +177,7 @@ export default function AbaConfigEmpresa({ showToast }) {
           <div>
             <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-400">Prazos e entregas</p>
             <div className="grid grid-cols-3 gap-3">
+              <Campo label="Envio dos documentos do mês até o dia" value={r.entregas.dia_envio_documentos} onChange={v => setRegra('entregas', 'dia_envio_documentos', v)} type="number" placeholder="5" />
               <Campo label="Relatórios (DRE/Fluxo) até o dia" value={r.entregas.dia_relatorios} onChange={v => setRegra('entregas', 'dia_relatorios', v)} type="number" placeholder="10" />
               <Campo label="Retorno de pendências (horas)" value={r.entregas.prazo_retorno_horas} onChange={v => setRegra('entregas', 'prazo_retorno_horas', v)} type="number" placeholder="24" />
             </div>

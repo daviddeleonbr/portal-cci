@@ -320,14 +320,10 @@ function RelatorioContrato({ contratoId, showToast, onFechar }) {
         <p>As partes acima qualificadas têm entre si, justo e contratado, o presente {doc.preambulo}, que se regerá pelas cláusulas e condições seguintes.</p>
       </div>,
     );
-    // Cláusulas selecionadas pelo motor (já com variáveis preenchidas).
-    doc.clausulas.forEach((cl, idx) => {
-      const bcs = cl.blocos || [];
-      // Unidade 1: título da cláusula + 1º bloco (o título nunca fica órfão).
-      blocos.push(
-        <div className="mt-5 bloco-keep">
+    // Título de cláusula + ações (editar / restaurar) — corpo e Anexo I.
+    const cabecalho = (cl, rotulo, classe) => (
           <div className="flex items-start gap-2">
-            <p className="flex-1 text-[12px] font-bold text-gray-900">CLÁUSULA {idx + 1}ª — {cl.titulo.toUpperCase()}</p>
+            <p className={`flex-1 ${classe}`}>{rotulo}</p>
             {cl.editada && (
               <span className="no-print shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-amber-700"
                 style={{ fontFamily: 'system-ui, sans-serif' }}>Texto editado</span>
@@ -347,41 +343,107 @@ function RelatorioContrato({ contratoId, showToast, onFechar }) {
               </button>
             )}
           </div>
-          {bcs[0] && renderBloco(bcs[0], 'p0')}
-        </div>,
-      );
-      // Demais blocos: um subtítulo nunca fica sozinho no fim da página —
-      // é agrupado com o bloco seguinte para não quebrar entre eles.
+    );
+    // Demais blocos: um subtítulo nunca fica sozinho no fim da página —
+    // é agrupado com o bloco seguinte para não quebrar entre eles.
+    const restoDosBlocos = (bcs, pfx) => {
       for (let i = 1; i < bcs.length; i++) {
         const b = bcs[i];
         if (b?.tipo === 'subtitulo' && bcs[i + 1]) {
-          blocos.push(<div className="bloco-keep">{renderBloco(b, `s${i}`)}{renderBloco(bcs[i + 1], `sn${i}`)}</div>);
+          blocos.push(<div className="bloco-keep">{renderBloco(b, `${pfx}s${i}`)}{renderBloco(bcs[i + 1], `${pfx}sn${i}`)}</div>);
           i++; // já consumiu o bloco seguinte
         } else {
-          blocos.push(renderBloco(b, `b${i}`));
+          blocos.push(renderBloco(b, `${pfx}b${i}`));
         }
       }
+    };
+    // Cláusulas do corpo (já com variáveis preenchidas).
+    doc.clausulas.forEach((cl, idx) => {
+      const bcs = cl.blocos || [];
+      // Unidade 1: título da cláusula + 1º bloco (o título nunca fica órfão).
+      blocos.push(
+        <div className="mt-5 bloco-keep">
+          {cabecalho(cl, `CLÁUSULA ${idx + 1}ª — ${cl.titulo.toUpperCase()}`, 'text-[12px] font-bold text-gray-900')}
+          {bcs[0] && renderBloco(bcs[0], 'p0')}
+        </div>,
+      );
+      restoDosBlocos(bcs, `c${idx}`);
     });
-    // Fecho + assinaturas
+    // Fecho + assinaturas (+ testemunhas: dão força de título executivo — CPC art. 784, III)
+    const linhaAssinatura = (titulo, linhas) => (
+      <div className="border-t border-gray-500 pt-1">
+        <p className="font-semibold text-gray-900">{titulo}</p>
+        {linhas.filter(Boolean).map((l, i) => <p key={i} className={i ? 'text-gray-500' : ''}>{l}</p>)}
+      </div>
+    );
     blocos.push(
       <div className="mt-12 bloco-keep">
         <p className="text-[11px] text-gray-700">
           {v['foro.comarca'] ? `${v['foro.comarca']}${v['foro.uf'] ? ' - ' + v['foro.uf'] : ''}, ` : ''}{dataExtenso}.
         </p>
         <div className="mt-16 grid grid-cols-2 gap-10 text-center text-[10.5px] text-gray-700">
-          <div className="border-t border-gray-500 pt-1">
-            <p className="font-semibold text-gray-900">{v['contratada.razaoSocial'] || '—'}</p>
-            <p>CONTRATADA{v['contratada.cnpj'] ? ` · CNPJ ${v['contratada.cnpj']}` : ''}</p>
-            {v['contratada.representante'] && <p className="text-gray-500">{v['contratada.representante']}{v['contratada.representanteCargo'] ? ` · ${v['contratada.representanteCargo']}` : ''}</p>}
-          </div>
-          <div className="border-t border-gray-500 pt-1">
-            <p className="font-semibold text-gray-900">{v['contratante.razaoSocial'] || contrato.cliente_nome}</p>
-            <p>CONTRATANTE{v['contratante.cnpj'] ? ` · CNPJ ${v['contratante.cnpj']}` : ''}</p>
-            {v['contratante.representante'] && <p className="text-gray-500">{v['contratante.representante']}{v['contratante.representanteCargo'] ? ` · ${v['contratante.representanteCargo']}` : ''}</p>}
-          </div>
+          {linhaAssinatura(v['contratada.razaoSocial'] || '—', [
+            `CONTRATADA${v['contratada.cnpj'] ? ` · CNPJ ${v['contratada.cnpj']}` : ''}`,
+            v['contratada.representante'] && `${v['contratada.representante']}${v['contratada.representanteCargo'] ? ` · ${v['contratada.representanteCargo']}` : ''}`,
+          ])}
+          {linhaAssinatura(v['contratante.razaoSocial'] || contrato.cliente_nome, [
+            `CONTRATANTE${v['contratante.cnpj'] ? ` · CNPJ ${v['contratante.cnpj']}` : ''}`,
+            v['contratante.representante'] && `${v['contratante.representante']}${v['contratante.representanteCargo'] ? ` · ${v['contratante.representanteCargo']}` : ''}`,
+          ])}
+        </div>
+        <p className="mt-10 text-[10.5px] font-semibold text-gray-900">TESTEMUNHAS:</p>
+        <div className="mt-10 grid grid-cols-2 gap-10 text-[10.5px] text-gray-700">
+          {[1, 2].map(n => (
+            <div key={n} className="border-t border-gray-500 pt-1">
+              <p>{n}. Nome:</p>
+              <p className="mt-1">CPF:</p>
+            </div>
+          ))}
         </div>
       </div>,
     );
+
+    // ── ANEXO I — Descrição dos Serviços (página nova) ──
+    blocos.push(
+      <div className="mt-12 anexo-inicio">
+        <p className="text-center text-[13px] font-bold text-gray-900">ANEXO I — DESCRIÇÃO DOS SERVIÇOS</p>
+        <p className="mt-2 text-[11px] leading-relaxed text-gray-700 text-justify">
+          Este anexo integra o {doc.preambulo} celebrado entre as partes e descreve o escopo de cada serviço
+          contratado e as condições específicas de sua execução.
+        </p>
+      </div>,
+    );
+    doc.anexoServicos.forEach((s, i) => {
+      blocos.push(
+        <div className="mt-4 bloco-keep">
+          <p className="text-[12px] font-bold text-gray-900">{i + 1}. {s.nome.toUpperCase()}</p>
+          {s.descricao
+            ? <DescricaoEstruturada texto={s.descricao} className="mt-1 text-[11px] text-gray-700" corTitulo="#0f766e" corForte="#111827" />
+            : <p className="mt-1 text-[11px] text-gray-500 italic">Escopo conforme a proposta comercial aceita pela CONTRATANTE.</p>}
+        </div>,
+      );
+      s.clausulas.forEach((cl, j) => {
+        const bcs = cl.blocos || [];
+        blocos.push(
+          <div className="mt-2 bloco-keep">
+            {cabecalho(cl, 'Condições específicas', 'text-[11px] font-semibold text-gray-900')}
+            {bcs[0] && renderBloco(bcs[0], 'p0')}
+          </div>,
+        );
+        restoDosBlocos(bcs, `a${i}-${j}`);
+      });
+    });
+
+    // ── ANEXO II — Quadro de Preços (página nova) ──
+    if (doc.quadroPrecos) {
+      blocos.push(
+        <div className="mt-12 anexo-inicio">
+          <p className="text-center text-[13px] font-bold text-gray-900">ANEXO II — QUADRO DE PREÇOS</p>
+          <BlocoClausula bloco={doc.quadroPrecos} />
+          {v['contrato.precoVariavel'] && <p className="mt-2 text-[10.5px] leading-relaxed text-gray-600 text-justify">{v['contrato.precoVariavel']}</p>}
+        </div>,
+      );
+    }
   }
 
   // Paginação é feita pelo CSS na impressão (fluxo contínuo + @page A4).
@@ -397,6 +459,9 @@ function RelatorioContrato({ contratoId, showToast, onFechar }) {
         /* Paginação por CSS: o conteúdo flui e o navegador quebra em A4.
            Blocos .bloco-keep não partem no meio (títulos + 1º parágrafo, subtítulos, assinaturas). */
         #contrato-folha .bloco-keep { break-inside: avoid; }
+        /* Cada anexo começa em página nova; na tela, um separador. */
+        #contrato-folha .anexo-inicio { break-before: page; break-inside: avoid; border-top: 1px dashed #d1d5db; padding-top: 1.5rem; }
+        @media print { #contrato-folha .anexo-inicio { border-top: 0; padding-top: 0; margin-top: 0; } }
         @media print {
           #root { display: none !important; }
           .relatorio-overlay { position: static !important; overflow: visible !important; background: #fff !important; }
@@ -888,6 +953,7 @@ const GRUPOS_CONDICOES = [
     { k: 'aviso_previo_dias', rot: 'Aviso prévio (dias)', tipo: 'number' },
   ] },
   { grupo: 'entregas', titulo: 'Prazos', campos: [
+    { k: 'dia_envio_documentos', rot: 'Envio dos documentos do mês até o dia', tipo: 'number' },
     { k: 'dia_relatorios', rot: 'Relatórios (DRE/Fluxo) até o dia', tipo: 'number' },
     { k: 'prazo_retorno_horas', rot: 'Retorno de pendências (horas)', tipo: 'number' },
   ] },
