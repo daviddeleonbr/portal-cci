@@ -14,7 +14,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle, CalendarClock, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Circle, ListPlus,
   Clock, Landmark, Loader2, Search, Settings2, Tag, Undo2, X,
+  Ban, Copy, FilePlus2, FileText, MessageCircle, Pencil, Printer, UserRound,
 } from 'lucide-react';
+import { createPortal } from 'react-dom';
 import Modal from '../ui/Modal';
 import BarraProgressoFetch from '../ui/BarraProgressoFetch';
 import InputData from '../ui/InputData';
@@ -105,6 +107,10 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
   // Cliente: abre só nas contas marcadas p/ o dia (sem distração); o resto em "Mais informações"
   const [visaoCliente, setVisaoCliente] = useState('dia');
   const [confirmarAut, setConfirmarAut] = useState(null); // cliente: contas a confirmar antes de autorizar
+  // Contas fora do sistema (migração 244): DDA que não será pago / incluída pelo proprietário
+  const [avulsos, setAvulsos] = useState([]);
+  const [editAvulso, setEditAvulso] = useState(null); // {} = novo; linha = editar
+  const [relatorio, setRelatorio] = useState(false);
 
   const idsEmpresas = useMemo(() => (empresas || []).map(e => e.id), [empresas]);
   const chaveIds = idsEmpresas.join(',');
@@ -135,11 +141,17 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
     } catch (e) { setErroStatus(e.message); }
   }, [chaveIds]);
 
+  const carregarAvulsos = useCallback(async () => {
+    try { setAvulsos(await cpService.listarAvulsos(chaveIds ? chaveIds.split(',') : [])); }
+    catch { /* tabela opcional: sem avulsos se falhar */ }
+  }, [chaveIds]);
+
   useEffect(() => {
     let cancelado = false;
     (async () => {
       setCarregando(true);
       setSelecionados(new Set());
+      carregarAvulsos();
       const [erp, , dias] = await Promise.all([ // [títulos, status, dias de pagamento]
         cpService.buscarTitulosErp({ tipo, empresas, redeId, onProgresso: (feitos, total) => !cancelado && setProgresso({ feitos, total }) })
           .catch(e => ({ titulos: [], erros: [e.message] })),
@@ -162,6 +174,12 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
     canal: `bpo-cp-${chaveIds.slice(0, 80)}`,
     tabelas: [{ table: 'bpo_contas_pagar_status' }],
     recarregar: carregarStatus,
+    ativo: !!chaveIds,
+  });
+  useAtualizacaoAutomatica({
+    canal: `bpo-cp-av-${chaveIds.slice(0, 80)}`,
+    tabelas: [{ table: 'bpo_contas_pagar_avulsos' }],
+    recarregar: carregarAvulsos,
     ativo: !!chaveIds,
   });
 
@@ -210,6 +228,20 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
     return filtrada;
   }, [filtrada, aba, diaAtual, diaSel, mes, prazo]);
 
+  // Contas bancárias já usadas (sugestões no campo "Conta bancária")
+  // Contas bancárias do cadastro do cliente (só a CCI escolhe a conta)
+  const [contasCadastro, setContasCadastro] = useState(null); // null = carregando
+  useEffect(() => {
+    if (!ehAdmin) return;
+    let cancelado = false;
+    cpService.listarContasBancariasCadastro({ tipo, empresas, redeId })
+      .then(cs => { if (!cancelado) setContasCadastro(cs); })
+      .catch(() => { if (!cancelado) setContasCadastro([]); });
+    return () => { cancelado = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ehAdmin, tipo, chaveIds, redeId]);
+  const contasSugeridas = contasCadastro || [];
+
   // Quem pode marcar o quê
   const selecionavel = useCallback((t) => ehAdmin || (podeAutorizar && t.situacao !== 'a_incluir'), [ehAdmin, podeAutorizar]);
   const podeSelecionar = ehAdmin || podeAutorizar;
@@ -231,14 +263,14 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
     if (acao === 'autorizar' && !ehAdmin && !extra.confirmado) { setErroAcao(null); setDetalhe(null); setConfirmarAut(ts); return; }
     setSalvando(true); setErroAcao(null);
     try {
-      if (acao === 'incluir') await cpService.marcarIncluidas(ts.map(t => ({ ...t, dataPagamento: extra.datas?.get(t.k) || null })), { usuarioNome });
-      else if (acao === 'reprogramar') await cpService.reprogramarPagamento(ts, extra.data || null);
+      if (acao === 'incluir') await cpService.marcarIncluidas(ts.map(t => ({ ...t, dataPagamento: extra.datas?.get(t.k) || null, contaPagamento: extra.conta === undefined ? t.st?.conta_pagamento : extra.conta })), { usuarioNome });
+      else if (acao === 'reprogramar') await cpService.reprogramarPagamento(ts, extra.data || null, extra.conta);
       else if (acao === 'pagarNoDia') {
-        // novos: inclui no banco já com a data; os já incluídos: só muda a data
+        // novos: inclui no banco já com a data (e a conta); os já incluídos: muda a data (e a conta, se informada)
         const novos = ts.filter(t => t.situacao === 'a_incluir');
         const jaIncluidos = ts.filter(t => t.situacao !== 'a_incluir');
-        if (novos.length) await cpService.marcarIncluidas(novos.map(t => ({ ...t, dataPagamento: extra.dia })), { usuarioNome });
-        if (jaIncluidos.length) await cpService.reprogramarPagamento(jaIncluidos, extra.dia);
+        if (novos.length) await cpService.marcarIncluidas(novos.map(t => ({ ...t, dataPagamento: extra.dia, contaPagamento: extra.conta })), { usuarioNome });
+        if (jaIncluidos.length) await cpService.reprogramarPagamento(jaIncluidos, extra.dia, extra.conta ? extra.conta : undefined);
       }
       else if (acao === 'desfazer') await cpService.desfazerInclusao(ts);
       else if (acao === 'autorizar') await cpService.definirAutorizacao(ts, true, { usuarioNome });
@@ -273,6 +305,32 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
   }
 
   const tituloDia = `${diaAtual === hoje ? 'Hoje · ' : ''}${diaSemana(diaAtual)} · ${dataBR(diaAtual)}`;
+  // Contas fora do sistema do dia + base do relatório do pagamento
+  const nomeEmpresa = new Map((empresas || []).map(e => [e.id, e.nome]));
+  const avulsosDia = avulsos
+    .filter(a => a.dia_pagamento === diaAtual && (!empresaFiltro || a.cliente_id === empresaFiltro))
+    .map(a => ({ ...a, valor: Number(a.valor) || 0, empresaNome: nomeEmpresa.get(a.cliente_id) || '' }));
+  const marcadasDia = lista.filter(t => t.st && t.dia === diaAtual && (!empresaFiltro || t.clienteId === empresaFiltro));
+  const tituloRelatorio = empresaFiltro ? nomeEmpresa.get(empresaFiltro) : (multiEmpresa ? `Rede · ${empresas.length} empresas` : empresas?.[0]?.nome);
+  const salvarAvulso = async (a) => {
+    setSalvando(true); setErroAcao(null);
+    try {
+      await cpService.salvarAvulso(a, { usuarioNome });
+      await carregarAvulsos();
+      setEditAvulso(null);
+    } catch (e) { setErroAcao(e.message); }
+    finally { setSalvando(false); }
+  };
+  const removerAvulso = async (a) => {
+    if (!window.confirm(`Excluir "${a.fornecedor}" das contas fora do sistema?`)) return;
+    setSalvando(true); setErroAcao(null);
+    try {
+      await cpService.excluirAvulso(a.id);
+      await carregarAvulsos();
+      setEditAvulso(null);
+    } catch (e) { setErroAcao(e.message); }
+    finally { setSalvando(false); }
+  };
   // Contas do ciclo do dia ainda fora do banco (aviso p/ a CCI)
   const pendentesCiclo = lista.filter(t => (!empresaFiltro || t.clienteId === empresaFiltro) && t.situacao === 'a_incluir'
     && t.vencimentoEfetivo && t.vencimentoEfetivo <= cicloAte(t, diaAtual));
@@ -312,6 +370,9 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
         <PagamentoDoDiaCliente dia={diaAtual} setDia={setDiaPag} hoje={hoje} diaDoDia={diaDoDia} lista={lista} dias={diasAtivos}
           podeAutorizar={podeAutorizar} salvando={salvando} onAcao={executar}
           listaProps={{ multiEmpresa, celular, podeSelecionar, selecionavel, selecionados, alternar, alternarVarios, onAbrir: setDetalhe, hoje }} />
+      )}
+      {!ehAdmin && visaoCliente === 'dia' && avulsosDia.length > 0 && (
+        <SecaoForaDoSistema avulsos={avulsosDia} multiEmpresa={multiEmpresa} />
       )}
 
       {(ehAdmin || visaoCliente === 'mais') && (<>
@@ -377,7 +438,9 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
         <BarraDia dia={diaAtual} setDia={setDiaPag} hoje={hoje} diaDoDia={diaDoDia} titulos={visiveis}
           dias={diasAtivos} diasDiferentes={diasDiferentes} pendentesCiclo={pendentesCiclo}
           ehAdmin={ehAdmin} onMontar={() => { setErroAcao(null); setMontar(true); }}
-          onConfigurar={() => { setErroAcao(null); setConfigurar(true); }} />
+          onConfigurar={() => { setErroAcao(null); setConfigurar(true); }}
+          onForaDoSistema={() => { setErroAcao(null); setEditAvulso({}); }}
+          onRelatorio={() => setRelatorio(true)} />
       )}
 
       {aba === 'agenda' && (
@@ -385,7 +448,12 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
           diaSel={diaSel} setDiaSel={setDiaSel} celular={celular} />
       )}
 
-      {/* Lista */}
+      {/* Lista (no "Do dia", separada pela conta bancária do pagamento) */}
+      {aba === 'dia' ? (
+        <ListasPorConta titulo={`Pagamento do dia · ${tituloDia}`} titulos={visiveis}
+          vazio={ehAdmin ? 'Nenhuma conta para pagar neste dia. Use "Montar pagamento do dia" para trazer contas de outros dias.' : 'Nenhuma conta para pagar neste dia.'}
+          listaProps={{ multiEmpresa, celular, podeSelecionar, selecionavel, selecionados, alternar, alternarVarios, onAbrir: setDetalhe, hoje }} />
+      ) : (
       <ListaTitulos
         titulo={aba === 'dia' ? `Pagamento do dia · ${tituloDia}` : aba === 'agenda' ? (diaSel ? `${diaSemana(diaSel)} · ${dataBR(diaSel)}` : `${MESES[Number(mes.slice(5)) - 1]} de ${mes.slice(0, 4)}`) : 'Todas as contas em aberto'}
         titulos={visiveis} agruparPorDia={aba !== 'dia' && !(aba === 'agenda' && diaSel)} multiEmpresa={multiEmpresa}
@@ -393,9 +461,27 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
         selecionados={selecionados} alternar={alternar} alternarVarios={alternarVarios} onAbrir={setDetalhe}
         vazio={aba === 'dia' ? (ehAdmin ? 'Nenhuma conta para pagar neste dia. Use "Montar pagamento do dia" para trazer contas de outros dias.' : 'Nenhuma conta para pagar neste dia.') : 'Nenhuma conta encontrada com esses filtros.'}
         hoje={hoje} />
+      )}
+      {aba === 'dia' && (ehAdmin || avulsosDia.length > 0) && (
+        <SecaoForaDoSistema avulsos={avulsosDia} multiEmpresa={multiEmpresa}
+          onNovo={ehAdmin ? () => { setErroAcao(null); setEditAvulso({}); } : null}
+          onEditar={ehAdmin ? (a) => { setErroAcao(null); setEditAvulso(a); } : null} />
+      )}
       </>)}
 
-      {erroAcao && !detalhe && !programar && !montar && !configurar && !confirmarAut && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">Não foi possível salvar: {erroAcao}</p>}
+      {editAvulso && (
+        <ModalAvulso inicial={editAvulso} empresas={empresas} empresaPadrao={empresaFiltro || (empresas?.length === 1 ? empresas[0].id : '')}
+          dia={diaAtual} salvando={salvando} erro={erroAcao} contasSugeridas={contasSugeridas}
+          onFechar={() => { setEditAvulso(null); setErroAcao(null); }}
+          onSalvar={salvarAvulso} onExcluir={removerAvulso} />
+      )}
+
+      {relatorio && (
+        <ModalRelatorioDia dia={diaAtual} titulo={tituloRelatorio} multiEmpresa={multiEmpresa && !empresaFiltro}
+          cci={marcadasDia} avulsos={avulsosDia} onFechar={() => setRelatorio(false)} />
+      )}
+
+      {erroAcao && !detalhe && !programar && !montar && !configurar && !confirmarAut && !editAvulso && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">Não foi possível salvar: {erroAcao}</p>}
 
       {/* Barra de ações da seleção */}
       {selLista.length > 0 && (
@@ -406,7 +492,8 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
         <ModalMontarDia dia={diaAtual} cicloAte={cicloAte} proximoPagamento={proximoDiaPagamento(diaAtual, diasAtivos)} titulos={lista.filter(t => !empresaFiltro || t.clienteId === empresaFiltro)} hoje={hoje}
           multiEmpresa={multiEmpresa} salvando={salvando} erro={erroAcao}
           onFechar={() => { setMontar(false); setErroAcao(null); }}
-          onConfirmar={(ts) => executar('pagarNoDia', ts, { dia: diaAtual })} />
+          contasSugeridas={contasSugeridas}
+          onConfirmar={(ts, conta) => executar('pagarNoDia', ts, { dia: diaAtual, conta })} />
       )}
 
       {confirmarAut && (
@@ -420,7 +507,7 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
           onFechar={() => { setConfigurar(false); setErroAcao(null); }} onSalvar={salvarDias} />
       )}
 
-      <ModalProgramar key={programar ? programar.ts.map(t => t.k).join(',') : 'x'} dados={programar} hoje={hoje} salvando={salvando} erro={erroAcao}
+      <ModalProgramar key={programar ? programar.ts.map(t => t.k).join(',') : 'x'} dados={programar} hoje={hoje} salvando={salvando} erro={erroAcao} contasSugeridas={contasSugeridas}
         onFechar={() => { setProgramar(null); setErroAcao(null); }}
         onConfirmar={(extra) => executar(programar.acao, programar.ts, { ...extra, confirmado: true })} />
 
@@ -546,7 +633,7 @@ function CalendarioMes({ mes, setMes, hoje, titulos, dias, diaSel, setDiaSel, ce
 }
 
 // ─── Lista ───────────────────────────────────────────────────
-function ListaTitulos({ titulo, titulos, agruparPorDia, multiEmpresa, celular, podeSelecionar, selecionavel, selecionados, alternar, alternarVarios, onAbrir, vazio, hoje }) {
+function ListaTitulos({ titulo, titulos, agruparPorDia, multiEmpresa, celular, podeSelecionar, selecionavel, selecionados, alternar, alternarVarios, onAbrir, vazio, hoje, ocultarConta = false, subtitulo = null }) {
   const grupos = useMemo(() => {
     if (!agruparPorDia) return [{ dia: null, ts: titulos }];
     const m = new Map();
@@ -568,7 +655,10 @@ function ListaTitulos({ titulo, titulos, agruparPorDia, multiEmpresa, celular, p
             <input type="checkbox" checked={todosSel} onChange={() => alternarVarios(titulos)} aria-label="Selecionar todos"
               className="h-4 w-4 rounded border-gray-300 text-blue-700 focus:ring-blue-500" />
           )}
-          <h3 className="text-sm font-bold text-gray-900">{titulo}</h3>
+          <div>
+            <h3 className="text-sm font-bold text-gray-900">{titulo}</h3>
+            {subtitulo && <p className="text-xs text-gray-600">{subtitulo}</p>}
+          </div>
         </div>
         <p className="text-sm font-semibold tabular-nums text-gray-900">{titulos.length} título(s) · {formatCurrency(soma(titulos))}</p>
       </div>
@@ -616,6 +706,7 @@ function ListaTitulos({ titulo, titulos, agruparPorDia, multiEmpresa, celular, p
                       <ChipSituacao s={t.situacao} curto />
                       {t.vencida && <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700 ring-1 ring-red-200">Em atraso</span>}
                       <ChipProgramacao t={t} />
+                      {t.st?.conta_pagamento && !ocultarConta && <ChipConta conta={t.st.conta_pagamento} />}
                       {t.mudou && <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700 ring-1 ring-red-200"><AlertTriangle className="h-3 w-3" aria-hidden="true" />Mudou no sistema</span>}
                     </div>
                   </button>
@@ -664,6 +755,7 @@ function ListaTitulos({ titulo, titulos, agruparPorDia, multiEmpresa, celular, p
                       <div className="flex flex-wrap items-center gap-1">
                         <ChipSituacao s={t.situacao} />
                         <ChipProgramacao t={t} curto />
+                        {t.st?.conta_pagamento && !ocultarConta && <ChipConta conta={t.st.conta_pagamento} />}
                         {t.mudou && <span title="Valor ou vencimento mudou no sistema depois da inclusão no banco"><AlertTriangle className="h-4 w-4 text-red-600" aria-label="Mudou no sistema" /></span>}
                       </div>
                     </td>
@@ -708,7 +800,7 @@ function BarraSelecao({ ts, ehAdmin, salvando, onAcao, onLimpar }) {
           )}
           {ehAdmin && comStatus.length > 0 && (
             <button type="button" disabled={salvando} onClick={() => onAcao('reprogramar', comStatus)} className={`${btn} border border-gray-200 bg-white text-gray-700 hover:bg-gray-50`}>
-              <CalendarClock className="h-4 w-4" aria-hidden="true" /> Data de pagamento
+              <CalendarClock className="h-4 w-4" aria-hidden="true" /> Data / conta
             </button>
           )}
           {autorizadas.length > 0 && (
@@ -748,7 +840,7 @@ function ModalTitulo({ t, onFechar, ehAdmin, podeAutorizar, salvando, erro, onAc
           )}
           {ehAdmin && st && (
             <button type="button" disabled={salvando} onClick={() => onAcao('reprogramar', [t])}
-              className={`${btn} border border-gray-200 bg-white text-gray-700 hover:bg-gray-50`}><CalendarClock className="h-4 w-4" aria-hidden="true" /> Data de pagamento</button>
+              className={`${btn} border border-gray-200 bg-white text-gray-700 hover:bg-gray-50`}><CalendarClock className="h-4 w-4" aria-hidden="true" /> Data / conta</button>
           )}
           {(ehAdmin || podeAutorizar) && t.situacao === 'autorizada' && (
             <button type="button" disabled={salvando} onClick={() => onAcao('desautorizar', [t])}
@@ -843,7 +935,7 @@ function ChipProgramacao({ t, curto = false }) {
 }
 
 // ─── Barra do "Do dia": escolher o dia + resumo + montar ─────
-function BarraDia({ dia, setDia, hoje, diaDoDia, titulos, dias, diasDiferentes, pendentesCiclo, ehAdmin, onMontar, onConfigurar }) {
+function BarraDia({ dia, setDia, hoje, diaDoDia, titulos, dias, diasDiferentes, pendentesCiclo, ehAdmin, onMontar, onConfigurar, onForaDoSistema, onRelatorio }) {
   const cont = { vencida: [], antecipada: [], no_dia: [] };
   titulos.forEach(t => {
     const r = relacaoComDia(t, dia);
@@ -881,7 +973,15 @@ function BarraDia({ dia, setDia, hoje, diaDoDia, titulos, dias, diasDiferentes, 
           )}
         </div>
         {ehAdmin && (
-          <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
+            <button type="button" onClick={onRelatorio} title="Texto para WhatsApp ou PDF com as contas deste pagamento"
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-4 text-sm font-semibold text-gray-700 hover:bg-gray-50 sm:h-10">
+              <FileText className="h-4 w-4" aria-hidden="true" /> Relatório do dia
+            </button>
+            <button type="button" onClick={onForaDoSistema} title="Boleto do DDA que não será pago, ou pagamento agendado pelo proprietário"
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-4 text-sm font-semibold text-gray-700 hover:bg-gray-50 sm:h-10">
+              <FilePlus2 className="h-4 w-4" aria-hidden="true" /> Conta fora do sistema
+            </button>
             <button type="button" onClick={onConfigurar}
               className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-4 text-sm font-semibold text-gray-700 hover:bg-gray-50 sm:h-10">
               <Settings2 className="h-4 w-4" aria-hidden="true" /> Dias de pagamento
@@ -912,7 +1012,8 @@ function BarraDia({ dia, setDia, hoje, diaDoDia, titulos, dias, diasDiferentes, 
 // ─── Montar pagamento do dia ─────────────────────────────────
 // Período de VENCIMENTO pra trás ou pra frente → marca o que será pago no dia.
 // Título ainda não incluído: inclui no banco com a data. Já incluído: muda a data.
-function ModalMontarDia({ dia, cicloAte, proximoPagamento, titulos, hoje, multiEmpresa, salvando, erro, onFechar, onConfirmar }) {
+function ModalMontarDia({ dia, cicloAte, proximoPagamento, titulos, hoje, multiEmpresa, salvando, erro, onFechar, onConfirmar, contasSugeridas = [] }) {
+  const [conta, setConta] = useState('');
   // Ciclo: vencidas fora do banco + o que vence até a véspera do próximo dia de
   // pagamento (por empresa). Já vem tudo marcado.
   const doCiclo = (t) => t.situacao === 'a_incluir' && t.vencimentoEfetivo && t.vencimentoEfetivo <= cicloAte(t, dia);
@@ -950,7 +1051,7 @@ function ModalMontarDia({ dia, cicloAte, proximoPagamento, titulos, hoje, multiE
           <p className="text-sm text-gray-700"><strong>{escolhidos.length}</strong> selecionado(s) · <strong className="tabular-nums">{formatCurrency(soma(escolhidos))}</strong></p>
           <div className="flex flex-col-reverse gap-2 sm:flex-row">
             <button type="button" onClick={onFechar} className={`${btn} border border-gray-200 bg-white text-gray-700 hover:bg-gray-50`}>Cancelar</button>
-            <button type="button" disabled={salvando || !escolhidos.length} onClick={() => onConfirmar(escolhidos)}
+            <button type="button" disabled={salvando || !escolhidos.length} onClick={() => onConfirmar(escolhidos, conta.trim())}
               className={`${btn} bg-blue-700 text-white hover:bg-blue-800`}>
               {salvando ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Landmark className="h-4 w-4" aria-hidden="true" />}
               Marcar como pagamento de {dataBR(dia).slice(0, 5)}
@@ -964,6 +1065,8 @@ function ModalMontarDia({ dia, cicloAte, proximoPagamento, titulos, hoje, multiE
           As que ainda não estão no banco ficam como <em>incluídas, aguardando autorização</em>.
           {noDia.length > 0 && <span className="block text-xs text-gray-600">{noDia.length} conta(s) já estão neste dia ({formatCurrency(soma(noDia))}).</span>}
         </p>
+        <CampoConta value={conta} onChange={setConta} sugestoes={contasSugeridas} id="conta-montar"
+          ajuda="Opcional. Vale para todas as contas marcadas; com “Não informar”, as que já estão no banco mantêm a conta atual." />
         <div className="inline-flex w-full rounded-xl bg-gray-100 p-1 sm:w-auto" role="tablist">
           {[['ciclo', 'Ciclo do dia'], ['periodo', 'Escolher período']].map(([k, r]) => (
             <button key={k} type="button" role="tab" aria-selected={modo === k} onClick={() => setModo(k)}
@@ -1052,8 +1155,12 @@ function ModalMontarDia({ dia, cicloAte, proximoPagamento, titulos, hoje, multiE
 // "No vencimento": cada título no seu vencimento (os já vencidos vão para a
 // data escolhida, padrão hoje). "Em outra data": todos na mesma data
 // (antecipa ou paga vencido depois).
-function ModalProgramar({ dados, hoje, salvando, erro, onFechar, onConfirmar }) {
+function ModalProgramar({ dados, hoje, salvando, erro, onFechar, onConfirmar, contasSugeridas = [] }) {
   const ts = dados?.ts || [];
+  // Conta: se todos já têm a mesma, vem preenchida; senão em branco (= mantém a de cada um)
+  const contasAtuais = [...new Set(ts.map(t => t.st?.conta_pagamento || ''))];
+  const contaInicial = contasAtuais.length === 1 ? contasAtuais[0] : '';
+  const [conta, setConta] = useState(contaInicial);
   const vencidos = ts.filter(t => t.vencimentoEfetivo && t.vencimentoEfetivo < hoje);
   const unico = ts.length === 1 ? ts[0] : null;
   const inicial = unico?.dataPag || (ts.length > 0 && vencidos.length === ts.length ? hoje : '');
@@ -1076,9 +1183,11 @@ function ModalProgramar({ dados, hoje, salvando, erro, onFechar, onConfirmar }) 
         if (modo === 'data') datas.set(t.k, data);
         else if (t.vencimentoEfetivo && t.vencimentoEfetivo < hoje) datas.set(t.k, dataVencidos);
       });
-      onConfirmar({ datas });
+      // em branco com contas diferentes = cada título mantém a sua (undefined)
+      onConfirmar({ datas, conta: conta.trim() || (contasAtuais.length > 1 ? undefined : null) });
     } else {
-      onConfirmar({ data: modo === 'data' ? data : null });
+      const c = conta.trim();
+      onConfirmar({ data: modo === 'data' ? data : null, conta: c === contaInicial || (!c && contasAtuais.length > 1) ? undefined : c });
     }
   };
   const opcao = (valor, titulo, desc) => (
@@ -1091,7 +1200,7 @@ function ModalProgramar({ dados, hoje, salvando, erro, onFechar, onConfirmar }) 
   const btn = 'inline-flex h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold disabled:opacity-50 sm:h-10';
 
   return (
-    <Modal open onClose={onFechar} title={incluir ? 'Incluir no banco' : 'Data de pagamento'} size="sm"
+    <Modal open onClose={onFechar} title={incluir ? 'Incluir no banco' : 'Data e conta do pagamento'} size="sm"
       footer={(
         <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button type="button" onClick={onFechar} className={`${btn} border border-gray-200 bg-white text-gray-700 hover:bg-gray-50`}>Cancelar</button>
@@ -1129,6 +1238,8 @@ function ModalProgramar({ dados, hoje, salvando, erro, onFechar, onConfirmar }) 
           </div>
         )}
         {passado && <p className="flex items-center gap-1.5 text-xs text-amber-800"><AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" /> A data escolhida já passou.</p>}
+        <CampoConta value={conta} onChange={setConta} sugestoes={contasSugeridas} id="conta-programar"
+          ajuda={contasAtuais.length > 1 ? 'Os títulos estão em contas diferentes: com “Não informar”, cada um mantém a sua.' : 'Por qual conta o banco vai pagar (opcional).'} />
         {erro && <p className="rounded-lg bg-red-50 p-2 text-sm text-red-700">Não foi possível salvar: {erro}</p>}
       </div>
     </Modal>
@@ -1266,8 +1377,7 @@ function PagamentoDoDiaCliente({ dia, setDia, hoje, diaDoDia, lista, dias, podeA
       </div>
 
       {marcadas.length > 0 ? (
-        <ListaTitulos titulo="Contas deste pagamento" titulos={marcadas} agruparPorDia={false}
-          vazio="" {...listaProps} />
+        <ListasPorConta titulo="Contas deste pagamento" titulos={marcadas} vazio="" listaProps={listaProps} />
       ) : (
         <div className="rounded-2xl border border-gray-200/60 bg-white px-6 py-10 text-center shadow-sm">
           <CalendarDays className="mx-auto mb-2 h-8 w-8 text-gray-400" aria-hidden="true" />
@@ -1323,5 +1433,335 @@ function ModalConfirmarAutorizacao({ ts, multiEmpresa, salvando, erro, onFechar,
         {erro && <p className="rounded-lg bg-red-50 p-2 text-sm text-red-700">Não foi possível salvar: {erro}</p>}
       </div>
     </Modal>
+  );
+}
+
+// ─── Contas fora do sistema (migração 244) ───────────────────
+// Separadas por tipo: pagamentos agendados pelo proprietário (entram no total
+// do dia) e boletos do DDA que NÃO serão pagos (com o motivo, fora do total).
+function SecaoForaDoSistema({ avulsos, multiEmpresa, onNovo = null, onEditar = null }) {
+  const prop = avulsos.filter(a => a.tipo === 'incluida_proprietario');
+  const dda = avulsos.filter(a => a.tipo === 'dda_nao_pagar');
+  const grupo = (titulo, Icone, cls, lista, comMotivo) => lista.length > 0 && (
+    <div>
+      <div className={`flex items-center justify-between gap-2 px-4 py-2 text-xs ${cls}`}>
+        <span className="flex items-center gap-1.5 font-bold"><Icone className="h-3.5 w-3.5" aria-hidden="true" />{titulo}</span>
+        <span className="font-semibold tabular-nums">{lista.length} · {formatCurrency(soma(lista))}</span>
+      </div>
+      <ul className="divide-y divide-gray-100">
+        {lista.map(a => (
+          <li key={a.id} className="flex items-start gap-3 px-4 py-2.5">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-start justify-between gap-2">
+                <p className="truncate text-sm font-semibold text-gray-900">{a.fornecedor}</p>
+                <p className={`shrink-0 text-sm font-bold tabular-nums ${comMotivo ? 'text-gray-500 line-through decoration-gray-400' : 'text-gray-900'}`}>{formatCurrency(a.valor)}</p>
+              </div>
+              <p className="truncate text-xs text-gray-600">
+                {[a.vencimento ? `Venc. ${dataBR(a.vencimento)}` : null, a.documento ? `Doc. ${a.documento}` : null, a.conta_pagamento ? `Conta ${a.conta_pagamento}` : null, multiEmpresa ? a.empresaNome : null].filter(Boolean).join(' · ') || '—'}
+              </p>
+              {a.motivo && <p className={`mt-1 text-xs ${comMotivo ? 'font-medium text-gray-800' : 'text-gray-600'}`}>{comMotivo ? 'Motivo: ' : ''}{a.motivo}</p>}
+            </div>
+            {onEditar && (
+              <button type="button" onClick={() => onEditar(a)} aria-label={`Editar ${a.fornecedor}`}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-blue-700">
+                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+  return (
+    <div className="overflow-hidden rounded-2xl border border-gray-200/60 bg-white shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-4 py-3">
+        <div>
+          <h3 className="text-sm font-bold text-gray-900">Fora do sistema</h3>
+          <p className="text-xs text-gray-600">Contas que apareceram no banco mas não foram lançadas pela CCI.</p>
+        </div>
+        {onNovo && (
+          <button type="button" onClick={onNovo}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-700 hover:bg-gray-50">
+            <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" /> Registrar
+          </button>
+        )}
+      </div>
+      {avulsos.length === 0 ? (
+        <p className="px-4 py-6 text-center text-xs text-gray-600">
+          Nenhuma neste dia. Registre aqui o boleto do DDA que não será pago (com o motivo) ou o pagamento que o proprietário agendou no banco.
+        </p>
+      ) : (
+        <>
+          {grupo('Incluídas no banco pelo proprietário', UserRound, 'bg-violet-50 text-violet-900', prop, false)}
+          {grupo('Boletos no DDA que não serão pagos', Ban, 'bg-gray-100 text-gray-800', dda, true)}
+        </>
+      )}
+    </div>
+  );
+}
+
+// Valor digitado no padrão BR ("1.234,56") ou com ponto decimal ("1234.56").
+const lerValor = (s) => {
+  const t = String(s ?? '').trim();
+  if (!t) return 0;
+  const n = Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t);
+  return Number.isFinite(n) ? n : 0;
+};
+
+function ModalAvulso({ inicial, empresas, empresaPadrao, dia, salvando, erro, onFechar, onSalvar, onExcluir, contasSugeridas = [] }) {
+  const editando = !!inicial?.id;
+  const [f, setF] = useState(() => ({
+    id: inicial?.id || null,
+    tipo: inicial?.tipo || 'dda_nao_pagar',
+    cliente_id: inicial?.cliente_id || empresaPadrao || '',
+    dia_pagamento: inicial?.dia_pagamento || dia,
+    fornecedor: inicial?.fornecedor || '',
+    documento: inicial?.documento || '',
+    vencimento: inicial?.vencimento || '',
+    valor: inicial?.valor != null ? String(inicial.valor).replace('.', ',') : '',
+    motivo: inicial?.motivo || '',
+    conta_pagamento: inicial?.conta_pagamento || '',
+  }));
+  const set = (k, v) => setF(x => ({ ...x, [k]: v }));
+  const ehDda = f.tipo === 'dda_nao_pagar';
+  const faltando = !f.cliente_id ? 'Escolha a empresa.' : !f.fornecedor.trim() ? 'Informe o fornecedor.'
+    : !f.dia_pagamento ? 'Informe o dia de pagamento.' : (ehDda && !f.motivo.trim()) ? 'Informe o motivo de não pagar.' : null;
+  const inp = 'h-10 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100';
+  const rot = 'mb-1 block text-xs font-semibold text-gray-700';
+  const btn = 'inline-flex h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold disabled:opacity-50 sm:h-10';
+  return (
+    <Modal open onClose={salvando ? () => {} : onFechar} title={editando ? 'Conta fora do sistema' : 'Registrar conta fora do sistema'} size="md"
+      footer={(
+        <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-between">
+          <div>
+            {editando && (
+              <button type="button" disabled={salvando} onClick={() => onExcluir(inicial)} className={`${btn} w-full border border-red-200 bg-white text-red-700 hover:bg-red-50 sm:w-auto`}>Excluir</button>
+            )}
+          </div>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row">
+            <button type="button" onClick={onFechar} disabled={salvando} className={`${btn} border border-gray-200 bg-white text-gray-700 hover:bg-gray-50`}>Cancelar</button>
+            <button type="button" disabled={salvando || !!faltando} title={faltando || ''}
+              onClick={() => onSalvar({ ...f, valor: lerValor(f.valor) })} className={`${btn} bg-blue-700 text-white hover:bg-blue-800`}>
+              {salvando && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />} Salvar
+            </button>
+          </div>
+        </div>
+      )}>
+      <div className="space-y-3">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Tipo">
+          {Object.entries(cpService.TIPOS_AVULSO).map(([k, t]) => (
+            <button key={k} type="button" role="radio" aria-checked={f.tipo === k} onClick={() => set('tipo', k)}
+              className={`flex items-start gap-2 rounded-xl border p-3 text-left text-sm transition ${f.tipo === k ? 'border-blue-600 bg-blue-50 ring-2 ring-blue-100' : 'border-gray-200 hover:bg-gray-50'}`}>
+              {k === 'dda_nao_pagar' ? <Ban className="mt-0.5 h-4 w-4 shrink-0 text-gray-700" aria-hidden="true" /> : <UserRound className="mt-0.5 h-4 w-4 shrink-0 text-violet-700" aria-hidden="true" />}
+              <span>
+                <span className="block font-semibold text-gray-900">{t.rotulo}</span>
+                <span className="block text-xs text-gray-600">{k === 'dda_nao_pagar' ? 'Aparece no DDA, mas não tem obrigação de pagamento.' : 'O proprietário agendou direto no banco.'}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+        {empresas.length > 1 && (
+          <label className="block"><span className={rot}>Empresa</span>
+            <select value={f.cliente_id} onChange={e => set('cliente_id', e.target.value)} className={inp}>
+              <option value="">Selecione…</option>
+              {empresas.map(e => <option key={e.id} value={e.id}>{e.nome}</option>)}
+            </select>
+          </label>
+        )}
+        <label className="block"><span className={rot}>Fornecedor / beneficiário</span>
+          <input value={f.fornecedor} onChange={e => set('fornecedor', e.target.value)} maxLength={200} className={inp} placeholder="Ex.: ITEV" />
+        </label>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className="block"><span className={rot}>Valor (R$)</span>
+            <input value={f.valor} onChange={e => set('valor', e.target.value)} inputMode="decimal" className={inp} placeholder="0,00" />
+          </label>
+          <label className="block"><span className={rot}>Documento (opcional)</span>
+            <input value={f.documento} onChange={e => set('documento', e.target.value)} className={inp} />
+          </label>
+          <div><span className={rot}>Vencimento (opcional)</span>
+            <InputData value={f.vencimento} onChange={e => set('vencimento', e.target.value)} titulo="Vencimento" className={inp} />
+          </div>
+          <div><span className={rot}>Dia de pagamento</span>
+            <InputData value={f.dia_pagamento} onChange={e => e.target.value && set('dia_pagamento', e.target.value)} titulo="Dia de pagamento" className={inp} />
+          </div>
+        </div>
+        {!ehDda && <CampoConta value={f.conta_pagamento} onChange={v => set('conta_pagamento', v)} sugestoes={contasSugeridas} id="conta-avulso" ajuda="Conta usada pelo proprietário (opcional)." />}
+        <label className="block"><span className={rot}>{ehDda ? 'Motivo de não pagar' : 'Observação (opcional)'}</span>
+          <textarea value={f.motivo} onChange={e => set('motivo', e.target.value)} maxLength={500} rows={3}
+            className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100"
+            placeholder={ehDda ? 'Ex.: boleto de oferta de serviço enviado a várias empresas, sem obrigação de pagamento.' : ''} />
+        </label>
+        <p className="text-xs text-gray-600">O cliente vê esta conta no pagamento do dia, separada das contas lançadas pela CCI.</p>
+        {erro && <p className="rounded-lg bg-red-50 p-2 text-sm text-red-700">Não foi possível salvar: {erro}</p>}
+      </div>
+    </Modal>
+  );
+}
+
+// ─── Relatório do pagamento do dia: texto p/ WhatsApp + PDF ──
+function ModalRelatorioDia({ dia, titulo, multiEmpresa, cci, avulsos, onFechar }) {
+  const secoes = {
+    cci,
+    proprietario: avulsos.filter(a => a.tipo === 'incluida_proprietario'),
+    dda: avulsos.filter(a => a.tipo === 'dda_nao_pagar'),
+  };
+  const texto = cpService.textoRelatorioWhatsapp({ dia, diaSemana: diaSemana(dia), titulo, secoes, multiEmpresa });
+  const [copiado, setCopiado] = useState(false);
+  const [imprimindo, setImprimindo] = useState(false);
+  const copiar = async () => {
+    try { await navigator.clipboard.writeText(texto); setCopiado(true); setTimeout(() => setCopiado(false), 2000); }
+    catch { /* sem permissão de área de transferência */ }
+  };
+  useEffect(() => {
+    if (!imprimindo) return undefined;
+    const fim = () => setImprimindo(false);
+    window.addEventListener('afterprint', fim);
+    const t = setTimeout(() => window.print(), 50);
+    return () => { clearTimeout(t); window.removeEventListener('afterprint', fim); };
+  }, [imprimindo]);
+  const btn = 'inline-flex h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold sm:h-10';
+  return (
+    <>
+      <Modal open onClose={onFechar} title="Relatório do pagamento" size="lg"
+        footer={(
+          <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button type="button" onClick={() => setImprimindo(true)} className={`${btn} border border-gray-200 bg-white text-gray-700 hover:bg-gray-50`}>
+              <Printer className="h-4 w-4" aria-hidden="true" /> Imprimir / PDF
+            </button>
+            <a href={`https://wa.me/?text=${encodeURIComponent(texto)}`} target="_blank" rel="noopener noreferrer"
+              className={`${btn} border border-gray-200 bg-white text-gray-700 hover:bg-gray-50`}>
+              <MessageCircle className="h-4 w-4" aria-hidden="true" /> Abrir no WhatsApp
+            </a>
+            <button type="button" onClick={copiar} className={`${btn} bg-blue-700 text-white hover:bg-blue-800`}>
+              {copiado ? <CheckCircle2 className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
+              {copiado ? 'Copiado!' : 'Copiar texto'}
+            </button>
+          </div>
+        )}>
+        <p className="mb-2 text-xs text-gray-600">Texto pronto para o WhatsApp (os asteriscos viram negrito lá).</p>
+        <pre className="max-h-[55vh] overflow-auto whitespace-pre-wrap rounded-xl border border-gray-200 bg-gray-50 p-3 font-sans text-sm text-gray-900">{texto}</pre>
+      </Modal>
+      {imprimindo && createPortal(<RelatorioImpressao dia={dia} titulo={titulo} secoes={secoes} multiEmpresa={multiEmpresa} />, document.body)}
+    </>
+  );
+}
+
+// Folha A4 do relatório (só aparece na impressão: o resto da página some).
+function RelatorioImpressao({ dia, titulo, secoes, multiEmpresa }) {
+  const { cci, proprietario, dda } = secoes;
+  const th = { padding: '4px 6px' };
+  const td = { padding: '4px 6px' };
+  const tabela = (lista, { situacao = false, motivo = false } = {}) => (
+    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11, marginTop: 4 }}>
+      <thead>
+        <tr style={{ borderBottom: '1.5px solid #9ca3af', textAlign: 'left', color: '#4b5563', fontSize: 9, textTransform: 'uppercase' }}>
+          <th style={{ ...th, paddingLeft: 0 }}>Fornecedor</th>
+          {multiEmpresa && <th style={th}>Empresa</th>}
+          <th style={th}>Vencimento</th>
+          {situacao && <th style={th}>Situação</th>}
+          {motivo && <th style={th}>Motivo</th>}
+          <th style={{ ...th, paddingRight: 0, textAlign: 'right' }}>Valor</th>
+        </tr>
+      </thead>
+      <tbody>
+        {lista.map((x, i) => (
+          <tr key={x.k || x.id || i} style={{ borderBottom: '1px solid #e5e7eb', verticalAlign: 'top' }}>
+            <td style={{ ...td, paddingLeft: 0 }}>{x.fornecedor}{x.documento ? <span style={{ color: '#6b7280' }}> · {x.documento}</span> : null}</td>
+            {multiEmpresa && <td style={td}>{x.empresaNome}</td>}
+            <td style={{ ...td, whiteSpace: 'nowrap' }}>{dataBR(x.vencimento)}</td>
+            {situacao && <td style={td}>{x.situacao === 'autorizada' ? 'Autorizada' : 'Aguardando autorização'}</td>}
+            {motivo && <td style={td}>{x.motivo}</td>}
+            <td style={{ ...td, paddingRight: 0, textAlign: 'right', whiteSpace: 'nowrap' }}>{formatCurrency(x.valor)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+  const h = { fontSize: 12, fontWeight: 700, margin: '16px 0 2px' };
+  return (
+    <div className="cp-relatorio-print">
+      <style>{`
+        .cp-relatorio-print { display: none; }
+        @media print {
+          body > *:not(.cp-relatorio-print) { display: none !important; }
+          .cp-relatorio-print { display: block; font-family: Arial, Helvetica, sans-serif; color: #111827; }
+          @page { size: A4 portrait; margin: 18mm 15mm; }
+        }
+      `}</style>
+      <p style={{ fontSize: 16, fontWeight: 700 }}>Pagamento de {diaSemana(dia).toLowerCase()}, {dataBR(dia)}</p>
+      {titulo && <p style={{ fontSize: 11, color: '#4b5563' }}>{titulo}</p>}
+      <p style={h}>Contas incluídas pela CCI para autorização · {cci.length} · {formatCurrency(soma(cci))}</p>
+      {cci.length ? (() => {
+        const grupos = cpService.agruparPorConta(cci);
+        if (grupos.length === 1 && !grupos[0].conta) return tabela(cci, { situacao: true });
+        return grupos.map(g => (
+          <div key={g.conta || '-'} style={{ marginTop: 8 }}>
+            <p style={{ fontSize: 11, fontWeight: 700, color: '#1f2937' }}>Conta: {g.conta || 'não informada'} · {g.itens.length} · {formatCurrency(soma(g.itens))}</p>
+            {tabela(g.itens, { situacao: true })}
+          </div>
+        ));
+      })() : <p style={{ fontSize: 11, color: '#6b7280' }}>Nenhuma.</p>}
+      {proprietario.length > 0 && (<>
+        <p style={h}>Incluídas no banco pelo proprietário · {proprietario.length} · {formatCurrency(soma(proprietario))}</p>
+        {tabela(proprietario, { motivo: proprietario.some(a => a.motivo) })}
+      </>)}
+      <p style={{ ...h, fontSize: 13 }}>Total do pagamento: {formatCurrency(soma(cci) + soma(proprietario))}</p>
+      {dda.length > 0 && (<>
+        <p style={h}>Boletos no DDA que não serão pagos · {dda.length} · {formatCurrency(soma(dda))}</p>
+        {tabela(dda, { motivo: true })}
+      </>)}
+    </div>
+  );
+}
+
+// ─── Conta bancária do pagamento ─────────────────────────────
+// Texto livre com sugestões das contas já usadas (ex.: "Sicoob 12345-6").
+// Escolhe entre as contas bancárias do cadastro do cliente. Um valor antigo que
+// não está mais no cadastro continua aparecendo (marcado) para não se perder.
+function CampoConta({ value, onChange, sugestoes = [], id, ajuda }) {
+  const opcoes = value && !sugestoes.includes(value) ? [...sugestoes, value] : sugestoes;
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1 block text-xs font-semibold text-gray-700">Conta bancária do pagamento</label>
+      <select id={id} value={value} onChange={e => onChange(e.target.value)}
+        className="h-10 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100">
+        <option value="">— Não informar —</option>
+        {opcoes.map(c => <option key={c} value={c}>{c}{sugestoes.includes(c) ? '' : ' (fora do cadastro)'}</option>)}
+      </select>
+      {sugestoes.length === 0
+        ? <p className="mt-1 text-[11px] text-amber-800">Nenhuma conta bancária no cadastro deste cliente. Cadastre em Clientes › Contas bancárias.</p>
+        : ajuda && <p className="mt-1 text-[11px] text-gray-500">{ajuda}</p>}
+    </div>
+  );
+}
+
+function ChipConta({ conta }) {
+  return (
+    <span className="inline-flex max-w-full items-center gap-1 truncate rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-800 ring-1 ring-indigo-200" title={`Conta do pagamento: ${conta}`}>
+      <Landmark className="h-3 w-3 shrink-0" aria-hidden="true" /><span className="truncate">{conta}</span>
+    </span>
+  );
+}
+
+// Lista do dia separada pela conta bancária do pagamento. Uma só conta (ou
+// nenhuma informada) = lista única, como antes.
+function ListasPorConta({ titulo, titulos, vazio, listaProps }) {
+  const grupos = cpService.agruparPorConta(titulos);
+  if (grupos.length <= 1) {
+    const conta = grupos[0]?.conta;
+    return <ListaTitulos titulo={titulo} subtitulo={conta ? `Conta do pagamento: ${conta}` : null} titulos={titulos}
+      agruparPorDia={false} vazio={vazio} ocultarConta={!!conta} {...listaProps} />;
+  }
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 px-1">
+        <h3 className="text-sm font-bold text-gray-900">{titulo}</h3>
+        <p className="text-sm font-semibold tabular-nums text-gray-900">{titulos.length} título(s) · {formatCurrency(soma(titulos))} · {grupos.length} contas</p>
+      </div>
+      {grupos.map(g => (
+        <ListaTitulos key={g.conta || '-'} titulo={g.conta ? `Conta ${g.conta}` : 'Conta não informada'} titulos={g.itens}
+          agruparPorDia={false} vazio="" ocultarConta {...listaProps} />
+      ))}
+    </div>
   );
 }

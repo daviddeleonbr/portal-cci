@@ -2,6 +2,31 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.32.0",
+      "data": "2026-12-02",
+      "resumo": "Contas a pagar: conta bancária de cada pagamento, contas fora do sistema e relatório para WhatsApp ou PDF.",
+      "itens": [
+        {
+          "tipo": "novidade",
+          "publico": "todos",
+          "titulo": "Pagamento do dia separado por conta bancária",
+          "descricao": "Ao incluir as contas no banco, a CCI escolhe, entre as contas bancárias do cadastro do cliente, por qual delas cada uma será paga. O pagamento do dia e o relatório mostram as contas para autorização separadas por conta, com o subtotal de cada uma."
+        },
+        {
+          "tipo": "novidade",
+          "publico": "todos",
+          "titulo": "Contas fora do sistema no pagamento do dia",
+          "descricao": "O pagamento do dia passa a mostrar, separados, os boletos que apareceram no DDA mas não serão pagos, com o motivo, e os pagamentos que o proprietário agendou direto no banco."
+        },
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Relatório do pagamento do dia",
+          "descricao": "Em Contas a Pagar → Do dia, o botão \"Relatório do dia\" gera um texto pronto para o WhatsApp, que pode ser copiado ou aberto direto no aplicativo, e também uma versão para imprimir ou salvar em PDF. O relatório separa as contas da CCI, as incluídas pelo proprietário e os boletos do DDA que não serão pagos."
+        }
+      ]
+    },
+    {
       "versao": "1.31.1",
       "data": "2026-12-01",
       "resumo": "Botão \"Atualizar rascunho\" nos contratos.",

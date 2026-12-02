@@ -7,9 +7,10 @@ import { supabase } from '../lib/supabase';
 import * as qualityApi from './qualityApiService';
 import * as mapService from './mapeamentoService';
 import * as autosystemService from './autosystemService';
+import * as contasBancariasService from './clienteContasBancariasService';
 import { vencimentoEfetivoIso } from '../utils/diasUteis';
 
-const COLS = 'id, cliente_id, titulo_chave, status, vencimento, data_pagamento, valor, fornecedor, documento, observacao, incluida_em, incluida_por_nome, autorizada_em, autorizada_por_nome, updated_at';
+const COLS = 'id, cliente_id, titulo_chave, status, vencimento, data_pagamento, conta_pagamento, valor, fornecedor, documento, observacao, incluida_em, incluida_por_nome, autorizada_em, autorizada_por_nome, updated_at';
 
 const num = (v) => {
   if (v === null || v === undefined || v === '') return 0;
@@ -169,6 +170,7 @@ export async function marcarIncluidas(titulos, { usuarioNome = '', observacao = 
       status: 'incluida',
       vencimento: t.vencimento,
       data_pagamento: t.dataPagamento || null,
+      conta_pagamento: limparConta(t.contaPagamento),
       valor: t.valor,
       fornecedor: t.fornecedor,
       documento: t.documento || null,
@@ -180,15 +182,40 @@ export async function marcarIncluidas(titulos, { usuarioNome = '', observacao = 
   return data || [];
 }
 
+// Conta bancária do pagamento: o NOME da conta (até 120), escolhido entre as
+// contas bancárias do cadastro do cliente (listarContasBancariasCadastro).
+export const limparConta = (c) => String(c ?? '').trim().slice(0, 120) || null;
+
+// Contas bancárias do cadastro do cliente (por rede):
+//   Webposto  → Clientes › Contas bancárias (cliente_contas_bancarias, tipo
+//               bancária/aplicação, ativas);
+//   Autosystem → contas caixa/banco da rede (as_rede_conta_caixa_banco).
+// Devolve os nomes, ordenados.
+export async function listarContasBancariasCadastro({ tipo, empresas, redeId = null }) {
+  const nome = (d, cod) => String(d || '').trim() || `Conta ${cod}`;
+  if (tipo === 'autosystem') {
+    const rede = redeId || (empresas || []).find(e => e.as_rede_id)?.as_rede_id;
+    const contas = await autosystemService.listarContasCaixaBancoRede(rede);
+    return [...new Set(contas.map(c => nome(c.nome, c.codigo)))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  }
+  const chaves = [...new Set((empresas || []).map(e => e.chave_api_id).filter(Boolean))];
+  const listas = await Promise.all(chaves.map(id => contasBancariasService.listarPorRede(id)));
+  const contas = listas.flat().filter(c => c.ativo !== false && contasBancariasService.TIPOS_PARA_CONCILIACAO.includes(c.tipo));
+  return [...new Set(contas.map(c => nome(c.descricao, c.conta_codigo)))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+}
+
 // CCI: muda a data de pagamento programada de títulos já incluídos.
 // dataPagamento null = volta a pagar no vencimento.
-export async function reprogramarPagamento(titulos, dataPagamento) {
+// contaPagamento: undefined = mantém a conta de cada título; '' = limpa.
+export async function reprogramarPagamento(titulos, dataPagamento, contaPagamento) {
   const porCliente = agruparPorCliente(titulos);
   const linhas = [];
+  const upd = { data_pagamento: dataPagamento || null };
+  if (contaPagamento !== undefined) upd.conta_pagamento = limparConta(contaPagamento);
   for (const [clienteId, chaves] of porCliente) {
     const { data, error } = await supabase
       .from('bpo_contas_pagar_status')
-      .update({ data_pagamento: dataPagamento || null })
+      .update(upd)
       .eq('cliente_id', clienteId)
       .in('titulo_chave', chaves)
       .select(COLS);
@@ -247,6 +274,109 @@ export async function definirAutorizacao(titulos, autorizada, { usuarioNome = ''
     linhas.push(...(data || []));
   }
   return linhas;
+}
+
+// ─── Contas fora do sistema (migração 244) ───────────────────
+// Registradas pela CCI no dia de pagamento: boleto do DDA que NÃO será pago
+// (com motivo) ou pagamento agendado no banco pelo próprio proprietário.
+export const TIPOS_AVULSO = {
+  incluida_proprietario: { rotulo: 'Incluída no banco pelo proprietário', curto: 'Pelo proprietário' },
+  dda_nao_pagar: { rotulo: 'Boleto no DDA que não será pago', curto: 'DDA · não será pago' },
+};
+const COLS_AVULSO = 'id, cliente_id, tipo, dia_pagamento, conta_pagamento, fornecedor, documento, vencimento, valor, motivo, criado_por_nome, created_at, updated_at';
+
+export async function listarAvulsos(clienteIds) {
+  const ids = (clienteIds || []).filter(Boolean);
+  if (!ids.length) return [];
+  const { data, error } = await supabase
+    .from('bpo_contas_pagar_avulsos')
+    .select(COLS_AVULSO)
+    .in('cliente_id', ids)
+    .order('dia_pagamento')
+    .order('created_at');
+  if (error) throw error;
+  return data || [];
+}
+
+// CCI: cria (sem id) ou altera (com id).
+export async function salvarAvulso(a, { usuarioNome = '' } = {}) {
+  const payload = {
+    cliente_id: a.cliente_id,
+    tipo: a.tipo,
+    dia_pagamento: a.dia_pagamento,
+    fornecedor: String(a.fornecedor || '').trim().slice(0, 200),
+    documento: String(a.documento || '').trim() || null,
+    vencimento: a.vencimento || null,
+    valor: num(a.valor),
+    motivo: String(a.motivo || '').trim().slice(0, 500) || null,
+    conta_pagamento: a.tipo === 'dda_nao_pagar' ? null : limparConta(a.conta_pagamento),
+  };
+  const q = a.id
+    ? supabase.from('bpo_contas_pagar_avulsos').update(payload).eq('id', a.id)
+    : supabase.from('bpo_contas_pagar_avulsos').insert({ ...payload, criado_por_nome: usuarioNome || null });
+  const { data, error } = await q.select(COLS_AVULSO).single();
+  if (error) throw error;
+  return data;
+}
+
+export async function excluirAvulso(id) {
+  const { error } = await supabase.from('bpo_contas_pagar_avulsos').delete().eq('id', id);
+  if (error) throw error;
+}
+
+// ─── Relatório do pagamento do dia (texto p/ WhatsApp) ───────
+// secoes: { cci: [títulos marcados p/ o dia], proprietario: [avulsos], dda: [avulsos] }
+const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const dBR = (s) => (s ? String(s).slice(0, 10).split('-').reverse().join('/') : '');
+const somaV = (l) => l.reduce((s, x) => s + num(x.valor), 0);
+
+// Agrupa títulos pela conta bancária do pagamento (st.conta_pagamento ou
+// conta_pagamento). Sem conta vai por último. [{ conta, itens }]
+export function agruparPorConta(lista) {
+  const m = new Map();
+  (lista || []).forEach(t => {
+    const c = t.st?.conta_pagamento || t.conta_pagamento || '';
+    if (!m.has(c)) m.set(c, []);
+    m.get(c).push(t);
+  });
+  return [...m.entries()]
+    .sort(([a], [b]) => (!a) - (!b) || a.localeCompare(b, 'pt-BR'))
+    .map(([conta, itens]) => ({ conta, itens }));
+}
+
+export function textoRelatorioWhatsapp({ dia, diaSemana, titulo, secoes, multiEmpresa = false }) {
+  const { cci = [], proprietario = [], dda = [] } = secoes || {};
+  const emp = (x) => (multiEmpresa && x.empresaNome ? ` [${x.empresaNome}]` : '');
+  const venc = (x) => (x.vencimento ? ` · venc. ${dBR(x.vencimento).slice(0, 5)}` : '');
+  const L = [];
+  L.push(`*Pagamento de ${diaSemana.toLowerCase()}, ${dBR(dia)}*`);
+  if (titulo) L.push(`_${titulo}_`);
+  L.push('');
+
+  L.push(`*Contas incluídas pela CCI para autorização* (${cci.length} · ${brl(somaV(cci))})`);
+  if (!cci.length) L.push('Nenhuma.');
+  const grupos = agruparPorConta(cci);
+  grupos.forEach(g => {
+    if (grupos.length > 1 || g.conta) L.push(`
+🏦 *${g.conta || 'Conta não informada'}* (${g.itens.length} · ${brl(somaV(g.itens))})`);
+    g.itens.forEach(t => L.push(`• ${t.fornecedor}${emp(t)} — ${brl(t.valor)}${venc(t)}${t.situacao === 'autorizada' ? ' · autorizada' : ' · aguardando autorização'}`));
+  });
+
+  if (proprietario.length) {
+    L.push('');
+    L.push(`*Incluídas no banco pelo proprietário* (${proprietario.length} · ${brl(somaV(proprietario))})`);
+    proprietario.forEach(a => L.push(`• ${a.fornecedor}${emp(a)} — ${brl(a.valor)}${venc(a)}${a.motivo ? `\n  _${a.motivo}_` : ''}`));
+  }
+
+  L.push('');
+  L.push(`*Total do pagamento: ${brl(somaV(cci) + somaV(proprietario))}*`);
+
+  if (dda.length) {
+    L.push('');
+    L.push(`*Boletos no DDA que NÃO serão pagos* (${dda.length} · ${brl(somaV(dda))})`);
+    dda.forEach(a => L.push(`• ${a.fornecedor}${emp(a)} — ${brl(a.valor)}${venc(a)}\n  Motivo: ${a.motivo || '—'}`));
+  }
+  return L.join('\n');
 }
 
 // ─── Dias de pagamento por empresa (migração 216) ────────────
