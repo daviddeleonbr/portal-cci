@@ -2,6 +2,8 @@
 
 import { supabase } from '../lib/supabase';
 import { idClausulaPorNome } from '../data/clausulasContrato';
+import { buscarProposta } from './propostasService';
+import { listarServicos } from './servicosOferecidosService';
 
 export const STATUS_CONTRATO = [
   { key: 'rascunho',  label: 'Rascunho',              cor: 'gray'    },
@@ -62,11 +64,11 @@ export function valorDaProposta(proposta) {
   return { valor: Number(proposta?.valor_total) || 0, periodicidade: 'mensal' };
 }
 
-// Cria UM contrato a partir de uma proposta consolidada (sem separação).
-export async function criarDeProposta(proposta) {
+// Itens do contrato a partir da proposta. Consultiva não tem itens: o
+// investimento vira o item do contrato.
+function itensDaProposta(proposta) {
   const { valor, periodicidade } = valorDaProposta(proposta);
-  // Consultiva não tem itens: o investimento vira o item do contrato.
-  const itens = proposta.modelo === 'consultiva'
+  return proposta.modelo === 'consultiva'
     ? (valor > 0 ? [{
         nome: proposta.titulo || 'Serviços de consultoria',
         descricao: proposta.descricao || null,
@@ -74,6 +76,12 @@ export async function criarDeProposta(proposta) {
         valor_unitario: valor, valor_total: valor,
       }] : [])
     : (proposta.itens || []);
+}
+
+// Cria UM contrato a partir de uma proposta consolidada (sem separação).
+export async function criarDeProposta(proposta) {
+  const { valor } = valorDaProposta(proposta);
+  const itens = itensDaProposta(proposta);
   return criarContrato({
     proposta_id:  proposta.id || null,
     cliente_id:   proposta.cliente_id || null,
@@ -124,6 +132,77 @@ export async function atualizarServicosContrato(id, itens) {
   const { error } = await supabase.from('cci_contratos').update({ conteudo, valor_total }).eq('id', id);
   if (error) throw error;
   return { ...contrato, conteudo, valor_total };
+}
+
+// "Atualizar rascunho": puxa de novo os serviços e valores da PROPOSTA de
+// origem e os parâmetros atuais do CADASTRO de serviços (categoria e
+// detalhamento). Regras:
+//   - nome, quantidades e valores: da proposta (é o que foi vendido);
+//   - categoria: do cadastro (decide, p.ex., a cláusula de DRE/Fluxo);
+//   - detalhamento: o editado só neste contrato (descricao_editada) >
+//     o do cadastro > o da proposta;
+//   - dados da contratante, condições, data, tipo e textos de cláusula
+//     editados no contrato são preservados.
+// Proposta de rede: usa a empresa da proposta que corresponde a este contrato.
+// Sem proposta (ou excluída): só reaplica o cadastro aos itens atuais.
+export async function atualizarRascunho(id) {
+  const contrato = await buscarContrato(id);
+  if (contrato.status !== 'rascunho') throw new Error('Só é possível atualizar um contrato em rascunho.');
+
+  const anteriores = contrato.conteudo?.itens || [];
+  let itens = anteriores;
+  let valor_total = Number(contrato.valor_total) || 0;
+  let daProposta = false;
+
+  if (contrato.proposta_id) {
+    let proposta = null;
+    try { proposta = await buscarProposta(contrato.proposta_id); } catch { /* proposta excluída */ }
+    if (proposta) {
+      const empresas = Array.isArray(proposta.empresas) ? proposta.empresas : [];
+      if (empresas.length) {
+        const so = (s) => String(s || '').replace(/\D/g, '');
+        const emp = empresas.find(e => (contrato.cliente_id && e.cliente_id === contrato.cliente_id)
+          || (so(contrato.cliente_cnpj) && so(e.cnpj) === so(contrato.cliente_cnpj))
+          || String(e.nome || '').trim().toLowerCase() === String(contrato.cliente_nome || '').trim().toLowerCase());
+        if (!emp) throw new Error('Não encontrei esta empresa na proposta de rede de origem.');
+        itens = emp.itens || [];
+        valor_total = Number(emp.total) || 0;
+      } else {
+        itens = itensDaProposta(proposta);
+        valor_total = valorDaProposta(proposta).valor;
+      }
+      daProposta = true;
+    }
+  }
+
+  const catalogo = await listarServicos();
+  const chaveNome = (n) => String(n || '').trim().toLowerCase();
+  const doCatalogo = (it) => catalogo.find(s => (it.servico_id && s.id === it.servico_id)) ||
+    catalogo.find(s => chaveNome(s.nome) === chaveNome(it.nome));
+  const anterior = (it) => anteriores.find(a => (it.servico_id && a.servico_id === it.servico_id)) ||
+    anteriores.find(a => chaveNome(a.nome) === chaveNome(it.nome));
+
+  const novos = itens.map(it => {
+    const s = doCatalogo(it);
+    const a = anterior(it);
+    const editada = a?.descricao_editada;
+    return {
+      ...it,
+      ...(s ? { servico_id: s.id, categoria: s.categoria || null } : {}),
+      descricao: editada ? (a.descricao ?? null) : ((s?.descricao || it.descricao) ?? null),
+      ...(editada ? { descricao_editada: true } : {}),
+    };
+  });
+
+  const clausulaIds = [];
+  novos.forEach(it => {
+    const cid = idClausulaPorNome(it.nome);
+    if (cid && !clausulaIds.includes(cid)) clausulaIds.push(cid);
+  });
+  const conteudo = { ...(contrato.conteudo || {}), itens: novos, clausulaIds };
+  const { error } = await supabase.from('cci_contratos').update({ conteudo, valor_total }).eq('id', id);
+  if (error) throw error;
+  return { contrato: { ...contrato, conteudo, valor_total }, daProposta };
 }
 
 // Dados da CONTRATANTE informados no próprio contrato (rascunho): razão social,

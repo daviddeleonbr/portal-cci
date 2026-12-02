@@ -2,6 +2,19 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.31.1",
+      "data": "2026-12-01",
+      "resumo": "Botão \"Atualizar rascunho\" nos contratos.",
+      "itens": [
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Atualizar rascunho de contrato",
+          "descricao": "No rascunho, o botão \"Atualizar rascunho\" puxa de novo os serviços e valores da proposta e a categoria e o detalhamento do cadastro de serviços. Dados da contratante, dados do contrato e textos editados no próprio contrato são mantidos."
+        }
+      ]
+    },
+    {
       "versao": "1.31.0",
       "data": "2026-12-01",
       "resumo": "Contratos reestruturados no padrão de mercado, com anexos de serviços e de preços.",

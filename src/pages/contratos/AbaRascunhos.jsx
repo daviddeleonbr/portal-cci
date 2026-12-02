@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import {
   FileText, Eye, Send, Trash2, Loader2, Printer, X, AlertTriangle, CheckCircle2, ShieldAlert,
-  Pencil, Plus, Building2, SlidersHorizontal,
+  Pencil, Plus, Building2, SlidersHorizontal, RefreshCw,
 } from 'lucide-react';
 import { TableSkeleton } from '../../components/ui/LoadingSkeleton';
 import { formatCurrency, formatDate } from '../../utils/format';
@@ -257,6 +257,26 @@ function RelatorioContrato({ contratoId, showToast, onFechar }) {
     setDoc(await montarDocumentoDeContrato(c));
   };
 
+  // Puxa de novo a proposta de origem e o cadastro de serviços (categoria,
+  // detalhamento), preservando o que foi editado só neste contrato.
+  const [atualizando, setAtualizando] = useState(false);
+  const atualizarRascunho = async () => {
+    const msg = contrato.proposta_id
+      ? 'Atualizar este rascunho com a proposta e o cadastro de serviços atuais?\n\n'
+        + 'Serviços, quantidades e valores voltam a ser os da proposta; categoria e detalhamento, os do cadastro.\n'
+        + 'Ficam mantidos: dados da contratante, dados do contrato, textos de cláusula e detalhamentos editados neste contrato.'
+      : 'Este rascunho não tem proposta vinculada. Atualizar a categoria e o detalhamento dos serviços com o cadastro atual?\n\n'
+        + 'Detalhamentos editados neste contrato são mantidos.';
+    if (!window.confirm(msg)) return;
+    setAtualizando(true);
+    try {
+      const { contrato: c, daProposta } = await contratosService.atualizarRascunho(contrato.id);
+      await aplicarContrato(c);
+      showToast?.('success', daProposta ? 'Rascunho atualizado com a proposta e o cadastro de serviços' : 'Rascunho atualizado com o cadastro de serviços');
+    } catch (e) { showToast?.('error', 'Erro ao atualizar: ' + e.message); }
+    finally { setAtualizando(false); }
+  };
+
   // Tipo do contrato (BPO | Consultoria): título, preâmbulo e objeto.
   const trocarTipo = async (tipo) => {
     try { await aplicarContrato(await contratosService.atualizarTipoContrato(contrato.id, tipo)); }
@@ -489,6 +509,13 @@ function RelatorioContrato({ contratoId, showToast, onFechar }) {
             </label>
           )}
           {contrato?.status === 'rascunho' && (
+            <button onClick={atualizarRascunho} disabled={carregando || atualizando}
+              title="Puxa de novo os serviços e valores da proposta e a categoria/detalhamento do cadastro de serviços, mantendo as edições feitas neste contrato"
+              className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-50">
+              <RefreshCw className={`h-4 w-4 ${atualizando ? 'animate-spin' : ''}`} /> Atualizar rascunho
+            </button>
+          )}
+          {contrato?.status === 'rascunho' && (
             <button onClick={() => setEditandoContratante(true)} disabled={carregando}
               className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-50">
               <Building2 className="h-4 w-4" /> Dados da contratante
@@ -646,7 +673,7 @@ function EditorServicos({ contrato, showToast, onFechar, onSalvo }) {
         const s = servicoDa(l);
         if (!s) return l;
         const descricao = l.descricao_editada ? (String(l.descricao || '').trim() || null) : (s.descricao || null);
-        return { ...l, servico_id: s.id, nome: s.nome, descricao };
+        return { ...l, servico_id: s.id, nome: s.nome, descricao, categoria: s.categoria || null };
       });
       const c = await contratosService.atualizarServicosContrato(contrato.id, itens);
       showToast?.('success', 'Serviços do contrato atualizados');
