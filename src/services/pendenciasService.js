@@ -1,11 +1,15 @@
 // CRUD de pendências CCI ↔ cliente.
 //
 // Pendência = assunto criado pelo admin que o cliente precisa responder
-// ou tomar ciência. Aparece como notificação no portal do cliente dentro
-// de uma janela de tempo configurada. Fica aberta até o admin marcar como
-// resolvida.
+// ou tomar ciência (ex.: "o que é este PIX no extrato?"). Vai para a rede
+// inteira, uma empresa ou PESSOAS específicas (destinatarios). O cliente é
+// avisado no sino/push (gatilho no banco — migration 246), vê um modal ao
+// abrir o app e responde. Fica aberta até o admin marcar como resolvida.
 
 import { supabase } from '../lib/supabase';
+import { listarUsuariosDaRede } from './usuariosSistemaService';
+
+const ehUuid = (v) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(v || ''));
 
 export const PRIORIDADES = [
   { key: 'alta',  label: 'Alta',  cor: 'rose'    },
@@ -13,10 +17,49 @@ export const PRIORIDADES = [
   { key: 'baixa', label: 'Baixa', cor: 'emerald' },
 ];
 
+// ─── Admin: destinos (redes, empresas e pessoas) ─────────────
+
+// Redes dos dois ERPs + empresas ativas, para o "Direcionar para".
+export async function listarDestinos() {
+  const [wp, as, cli] = await Promise.all([
+    supabase.from('chaves_api').select('id, nome').is('excluida_em', null).order('nome'),
+    supabase.from('as_rede').select('id, nome').order('nome'),
+    supabase.from('clientes').select('id, nome, chave_api_id, as_rede_id').eq('status', 'ativo').order('nome'),
+  ]);
+  const erro = wp.error || as.error || cli.error;
+  if (erro) throw erro;
+  return {
+    redes: [
+      ...(wp.data || []).map(r => ({ tipo: 'webposto',   id: r.id, nome: r.nome })),
+      ...(as.data || []).map(r => ({ tipo: 'autosystem', id: r.id, nome: r.nome })),
+    ],
+    clientes: cli.data || [],
+  };
+}
+
+// Usuários ATIVOS do cliente naquela rede (quem pode receber a pendência).
+// Com `clienteId`, só quem enxerga aquela empresa (empresas_permitidas).
+export async function listarPessoasDaRede({ chaveApiId = null, asRedeId = null, clienteId = null } = {}) {
+  const usuarios = await listarUsuariosDaRede({ chave_api_id: chaveApiId, as_rede_id: asRedeId });
+  return usuarios
+    .filter(u => u.status === 'ativo')
+    .filter(u => !clienteId || !u.empresas_permitidas?.length || u.empresas_permitidas.includes(clienteId))
+    .map(u => ({
+      id: u.id,
+      nome: u.nome,
+      email: u.email,
+      // quem administra os usuários da rede (em geral o proprietário/gestor) —
+      // hoje nenhum usuário de cliente usa is_master, então a pista é a permissão
+      gestor: !!u.is_master || (u.permissoes || []).includes('gerenciar_usuarios'),
+      // sem a página Pendências a pessoa só vê (e responde) pelo aviso ao abrir o app
+      temPagina: !!u.is_master || (u.permissoes || []).includes('pendencias'),
+    }))
+    .sort((a, b) => (Number(b.gestor) - Number(a.gestor)) || String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
+}
+
 // ─── Admin: CRUD ─────────────────────────────────────────────
 
-// Conta pendências abertas (status='aberta'). Usado pelo badge da
-// sidebar — admin vê todas; cliente filtra por escopo (rede/cliente).
+// Conta pendências abertas (status='aberta'). Usado pelo badge da sidebar.
 export async function contarAbertasAdmin() {
   const { count, error } = await supabase
     .from('cci_pendencias')
@@ -26,36 +69,44 @@ export async function contarAbertasAdmin() {
   return count || 0;
 }
 
-// Versão pro cliente: usa a mesma regra de visibilidade do modal de login
-// (escopo + janela + recorrência), mas só retorna count.
-export async function contarAbertasCliente({ clienteId, clientesIds, chaveApiId }) {
-  const lista = await pendenciasAtivasParaCliente({ clienteId, clientesIds, chaveApiId });
-  return lista.length;
-}
-
-export async function listarPendencias({ status = null, chaveApiId = null, clienteId = null } = {}) {
+export async function listarPendencias({ status = null, chaveApiId = null, asRedeId = null, clienteId = null } = {}) {
   let q = supabase
     .from('cci_pendencias')
     .select(`
       *,
       chave_api:chaves_api!cci_pendencias_chave_api_id_fkey ( id, nome ),
-      cliente:clientes!cci_pendencias_cliente_id_fkey       ( id, nome ),
+      as_rede:as_rede!cci_pendencias_as_rede_id_fkey        ( id, nome ),
+      cliente:clientes!cci_pendencias_cliente_id_fkey       ( id, nome, chave_api_id, as_rede_id ),
       criada_por_usuario:cci_usuarios_sistema!cci_pendencias_criada_por_fkey   ( id, nome ),
       resolvida_por_usuario:cci_usuarios_sistema!cci_pendencias_resolvida_por_fkey ( id, nome )
     `)
     .order('criada_em', { ascending: false });
   if (status)     q = q.eq('status', status);
   if (chaveApiId) q = q.eq('chave_api_id', chaveApiId);
+  if (asRedeId)   q = q.eq('as_rede_id', asRedeId);
   if (clienteId)  q = q.eq('cliente_id', clienteId);
   const { data, error } = await q;
   if (error) throw error;
-  return data || [];
+  const lista = data || [];
+
+  // Nomes dos destinatários (uuid[] não tem embed no PostgREST)
+  const ids = [...new Set(lista.flatMap(p => p.destinatarios || []))];
+  if (ids.length > 0) {
+    const { data: us, error: errUs } = await supabase
+      .from('cci_usuarios_sistema').select('id, nome').in('id', ids);
+    if (errUs) throw errUs;
+    const nomes = new Map((us || []).map(u => [u.id, u.nome]));
+    lista.forEach(p => {
+      p.destinatarios_usuarios = (p.destinatarios || []).map(id => ({ id, nome: nomes.get(id) || 'usuário excluído' }));
+    });
+  }
+  return lista;
 }
 
 export async function criarPendencia(payload) {
-  const { titulo, descricao, prioridade, chaveApiId, clienteId, mostrarApos, mostrarAte, recorrencia, criadaPor } = payload;
+  const { titulo, descricao, prioridade, chaveApiId, asRedeId, clienteId, destinatarios, mostrarApos, mostrarAte, recorrencia, criadaPor } = payload;
   if (!titulo)      throw new Error('Título obrigatório.');
-  if (!chaveApiId && !clienteId) throw new Error('Selecione uma rede OU um cliente.');
+  if (!chaveApiId && !asRedeId && !clienteId) throw new Error('Selecione a rede ou a empresa.');
   if (!['alta', 'media', 'baixa'].includes(prioridade)) throw new Error('Prioridade inválida.');
 
   const { data, error } = await supabase
@@ -64,12 +115,15 @@ export async function criarPendencia(payload) {
       titulo,
       descricao:    descricao || null,
       prioridade,
-      chave_api_id: chaveApiId || null,
+      // empresa específica já define a rede; senão vai a rede (um dos dois ERPs)
+      chave_api_id: clienteId ? null : (chaveApiId || null),
+      as_rede_id:   clienteId ? null : (asRedeId   || null),
       cliente_id:   clienteId  || null,
+      destinatarios: destinatarios?.length ? destinatarios : null, // null = todos do escopo
       mostrar_apos: mostrarApos || null,
       mostrar_ate:  mostrarAte  || null,
       recorrencia:  recorrencia || null,
-      criada_por:   criadaPor   || null,
+      criada_por:   criadaPor   || null, // o banco carimba pelo JWT
     })
     .select()
     .single();
@@ -85,6 +139,8 @@ export async function atualizarPendencia(id, payload) {
   if (payload.mostrarApos !== undefined) update.mostrar_apos = payload.mostrarApos || null;
   if (payload.mostrarAte  !== undefined) update.mostrar_ate  = payload.mostrarAte  || null;
   if (payload.recorrencia !== undefined) update.recorrencia  = payload.recorrencia || null;
+  // quem entra na lista é avisado pelo banco; null = todos do escopo
+  if (payload.destinatarios !== undefined) update.destinatarios = payload.destinatarios?.length ? payload.destinatarios : null;
   const { data, error } = await supabase
     .from('cci_pendencias')
     .update(update)
@@ -145,6 +201,8 @@ export async function listarRespostas(pendenciaId) {
   return data || [];
 }
 
+// autor_tipo/autor_id/autor_nome são carimbados pelo banco a partir do JWT
+// (migration 246) — o que vai daqui é só o valor inicial.
 export async function adicionarResposta({ pendenciaId, autorTipo, autorId, autorNome, texto }) {
   if (!pendenciaId) throw new Error('Pendência obrigatória.');
   if (!texto)       throw new Error('Texto obrigatório.');
@@ -153,7 +211,7 @@ export async function adicionarResposta({ pendenciaId, autorTipo, autorId, autor
     .insert({
       pendencia_id: pendenciaId,
       autor_tipo:   autorTipo,
-      autor_id:     autorId   || null,
+      autor_id:     ehUuid(autorId) ? autorId : null,
       autor_nome:   autorNome || null,
       texto,
     })
@@ -166,8 +224,8 @@ export async function adicionarResposta({ pendenciaId, autorTipo, autorId, autor
 // ─── Helpers de recorrência ──────────────────────────────────
 
 export const RECORRENCIA_OPCOES = [
-  { key: 'nenhuma',     label: 'Sem recorrência',     hint: 'Aparece 1x por sessão até ser resolvida' },
-  { key: 'diaria',      label: 'Todos os dias',       hint: 'Reaparece todo dia que o cliente logar' },
+  { key: 'nenhuma',     label: 'Sem recorrência',     hint: 'Aparece ao abrir o app até o cliente responder' },
+  { key: 'diaria',      label: 'Todos os dias',       hint: 'Reaparece todo dia que o cliente abrir o app' },
   { key: 'dias_semana', label: 'Em dias da semana',   hint: 'Escolha quais dias (seg, ter, qua...)' },
   { key: 'intervalo',   label: 'A cada N dias',       hint: 'Reaparece N dias após a última exibição' },
 ];
@@ -178,13 +236,13 @@ export const DIAS_SEMANA = [
   { v: 6, label: 'Sáb' },
 ];
 
-// Decide se a pendência DEVE aparecer agora dado seu padrão de recorrência
-// e a data da última exibição pra esse cliente. `agora` = Date opcional.
-function deveMostrar(pendencia, ultimaVisualizacaoIso, agora = new Date()) {
+// Decide se a pendência DEVE aparecer no modal agora dado seu padrão de
+// recorrência e a data da última exibição pra esse cliente.
+export function deveMostrar(pendencia, ultimaVisualizacaoIso, agora = new Date()) {
   const rec = pendencia.recorrencia;
   if (!rec || rec.tipo === 'nenhuma') {
-    // Sem recorrência: aparece se nunca foi visualizada nessa sessão
-    // (controle é via sessionStorage no front, não via BD)
+    // Sem recorrência: aparece (controle de 1x por sessão é via
+    // sessionStorage no front, não via BD)
     return true;
   }
   const ultima = ultimaVisualizacaoIso ? new Date(ultimaVisualizacaoIso) : null;
@@ -222,61 +280,89 @@ export function resumirRecorrencia(rec) {
   return null;
 }
 
-// ─── Cliente: lista pendências ATIVAS pra ele agora ─────────
-//
-// Critérios:
-//   - status = 'aberta'
-//   - escopo: chave_api_id = rede do cliente OU cliente_id = cliente
-//   - mostrar_apos é null OU <= agora
-//   - mostrar_ate  é null OU >= agora
-//   - se recorrencia definida, aplica regra de "deve mostrar" baseada
-//     na última visualização daquele cliente
+export function fmtDataHora(iso) {
+  if (!iso) return '—';
+  try { return new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }); }
+  catch { return iso; }
+}
 
-// `clientesIds` é a LISTA COMPLETA de empresas vinculadas ao usuário
-// cliente (= session.clientesRede.map(c => c.id)). Aceita também `clienteId`
-// único (legado) — convertido pra array internamente.
-export async function pendenciasAtivasParaCliente({ clienteId, clientesIds, chaveApiId }) {
-  // Normaliza pra array (compat com chamadas antigas usando clienteId único)
-  const idsClientes = Array.isArray(clientesIds) && clientesIds.length > 0
-    ? clientesIds
-    : (clienteId ? [clienteId] : []);
-  if (idsClientes.length === 0 && !chaveApiId) return [];
+// A bola está com o cliente? (ninguém respondeu ainda, ou a CCI falou por último)
+export const aguardandoCliente = (p) => p?.status === 'aberta' && p?.ultima_resposta_tipo !== 'cliente';
+
+// ─── Cliente ─────────────────────────────────────────────────
+
+// Escopo do usuário cliente logado, a partir da sessão.
+// clientesIds = TODAS as empresas vinculadas a ele (não só a ativa).
+export function escopoDaSessao(session) {
+  return {
+    usuarioId:   session?.usuario?.id || null,
+    chaveApiId:  session?.chaveApi?.id || null,
+    asRedeId:    session?.asRede?.id || null,
+    clientesIds: (session?.clientesRede || []).map(c => c.id),
+  };
+}
+
+// Pendências ABERTAS para esse usuário agora (página e badge do menu):
+//   - status = 'aberta'
+//   - escopo: rede dele (Webposto ou Autosystem) OU uma das empresas dele
+//   - destinada a ele (sem lista = todos) — a RLS já garante; o filtro daqui
+//     vale para o modo demo, em que o token é de admin
+//   - dentro da janela mostrar_apos / mostrar_ate
+export async function listarAbertasCliente({ usuarioId, chaveApiId, asRedeId, clientesIds = [] }) {
+  if (clientesIds.length === 0 && !chaveApiId && !asRedeId) return [];
 
   const agora = new Date().toISOString();
   const condEscopo = [];
-  if (chaveApiId)            condEscopo.push(`chave_api_id.eq.${chaveApiId}`);
-  if (idsClientes.length > 0) condEscopo.push(`cliente_id.in.(${idsClientes.join(',')})`);
+  if (chaveApiId)             condEscopo.push(`chave_api_id.eq.${chaveApiId}`);
+  if (asRedeId)               condEscopo.push(`as_rede_id.eq.${asRedeId}`);
+  if (clientesIds.length > 0) condEscopo.push(`cliente_id.in.(${clientesIds.join(',')})`);
 
-  const { data, error } = await supabase
+  let q = supabase
     .from('cci_pendencias')
     .select('*')
     .eq('status', 'aberta')
     .or(condEscopo.join(','))
     .or(`mostrar_apos.is.null,mostrar_apos.lte.${agora}`)
     .or(`mostrar_ate.is.null,mostrar_ate.gte.${agora}`);
+  // modo demo: o id é "demo-<uuid>" (não é uuid) → só as sem destinatário
+  q = ehUuid(usuarioId)
+    ? q.or(`destinatarios.is.null,destinatarios.cs.{${usuarioId}}`)
+    : q.is('destinatarios', null);
+  const { data, error } = await q;
   if (error) throw error;
-  let lista = data || [];
 
-  // Filtra por recorrência (precisa da última visualização)
-  // Usa o PRIMEIRO cliente da lista como "identidade" pra rastreamento —
-  // representa o usuário cliente logado. Pendências direcionadas a outras
-  // empresas da mesma rede compartilham esse rastreio (1 view/cliente).
-  const clienteIdRastreio = idsClientes[0] || null;
-  if (clienteIdRastreio && lista.length > 0) {
-    const ids = lista.map(p => p.id);
+  const ord = { alta: 0, media: 1, baixa: 2 };
+  return (data || []).sort((a, b) =>
+    ((ord[a.prioridade] ?? 99) - (ord[b.prioridade] ?? 99))
+    || String(b.criada_em).localeCompare(String(a.criada_em)));
+}
+
+export async function contarAbertasCliente(escopo) {
+  return (await listarAbertasCliente(escopo)).length;
+}
+
+export const temRecorrencia = (p) => !!p?.recorrencia && p.recorrencia.tipo !== 'nenhuma';
+
+// Pendências que o MODAL de abertura do app deve mostrar:
+//   - sem recorrência: enquanto a bola está com o cliente (depois que ele
+//     responde, só volta se a CCI responder de novo);
+//   - com recorrência (lembrete): quando está "na vez" de reaparecer, pela
+//     última visualização — independente de já ter resposta.
+export async function pendenciasParaModal(escopo) {
+  const abertas = await listarAbertasCliente(escopo);
+  // Rastreio por (pendência, 1ª empresa do usuário) — como sempre foi
+  const clienteIdRastreio = escopo.clientesIds?.[0] || null;
+  const recorrentes = abertas.filter(temRecorrencia);
+  let mapaUltima = new Map();
+  if (clienteIdRastreio && recorrentes.length > 0) {
     const { data: visualizacoes } = await supabase
       .from('cci_pendencia_visualizacao')
       .select('pendencia_id, visualizada_em')
       .eq('cliente_id', clienteIdRastreio)
-      .in('pendencia_id', ids);
-    const mapaUltima = new Map((visualizacoes || []).map(v => [v.pendencia_id, v.visualizada_em]));
-    lista = lista.filter(p => deveMostrar(p, mapaUltima.get(p.id)));
-  } else {
-    lista = lista.filter(p => deveMostrar(p, null));
+      .in('pendencia_id', recorrentes.map(p => p.id));
+    mapaUltima = new Map((visualizacoes || []).map(v => [v.pendencia_id, v.visualizada_em]));
   }
-
-  const ord = { alta: 0, media: 1, baixa: 2 };
-  return lista.sort((a, b) => (ord[a.prioridade] || 99) - (ord[b.prioridade] || 99));
+  return abertas.filter(p => (temRecorrencia(p) ? deveMostrar(p, mapaUltima.get(p.id)) : aguardandoCliente(p)));
 }
 
 // Marca pendência como visualizada pelo cliente AGORA. Usado quando o

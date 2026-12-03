@@ -19,7 +19,7 @@ export const MODULOS_ADMIN = [
 const META_CLIENTE = {
   dashboard:                  { modulo: 'Principal', acao: 'ver', desc: 'Painel inicial com os indicadores da empresa.' },
   tarefas:                    { modulo: 'Principal', acao: 'editar', desc: 'Rotinas definidas pela CCI; também permite ser responsável por tarefas.' },
-  pendencias:                 { modulo: 'Principal', acao: 'ver', desc: 'Pendências abertas pela CCI.' },
+  pendencias:                 { modulo: 'Principal', acao: 'ver', desc: 'Página Pendências: ver e responder o que a CCI perguntou.' },
   dre:                        { modulo: 'Relatórios e indicadores', acao: 'ver', desc: 'Demonstração do resultado.' },
   fluxo_caixa:                { modulo: 'Relatórios e indicadores', acao: 'ver', desc: 'Entradas e saídas realizadas e projetadas.' },
   relatorios_bi:              { modulo: 'Relatórios e indicadores', acao: 'ver', desc: 'Painéis do Power BI.' },
@@ -60,7 +60,7 @@ const META_ADMIN = {
   contas_pagar:         { modulo: 'Financeiro da CCI', acao: 'editar', desc: 'Financeiro da CCI: contas a pagar, a receber e boletos.' },
   contas_receber:       { modulo: 'Financeiro da CCI', acao: 'ver', desc: 'Cobranças do Banco Inter.' },
   portal_demo:          { modulo: 'Gestão interna', acao: 'ver', desc: 'Ver o portal do cliente como demonstração.' },
-  pendencias:           { modulo: 'Consultoria', acao: 'editar', desc: 'Abrir e acompanhar pendências com os clientes.' },
+  pendencias:           { modulo: 'Operacional (BPO)', acao: 'editar', desc: 'Abrir pendências para os clientes (rede, empresa ou pessoas) e acompanhar as respostas.' },
   contratos:            { modulo: 'Gestão interna', acao: 'editar', desc: 'Contratos ativos, propostas e catálogo de serviços.' },
   banco_inter:          { modulo: 'Financeiro da CCI', acao: 'aprovar', desc: 'Extrato e saldo do Banco Inter da CCI.', restrita: true, depende: ['contas_pagar'] },
   relatorios_cliente:   { modulo: 'Relatórios e indicadores', acao: 'ver', desc: 'DRE, fluxo de caixa e análise de lançamentos dos clientes.' },

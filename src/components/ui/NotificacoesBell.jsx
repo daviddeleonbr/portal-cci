@@ -7,7 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Bell, BellRing, Check, CheckCheck, Info, AlertTriangle, CircleAlert, CircleCheck, Loader2, Smartphone, X,
-  ArrowUpRight, ArrowDownLeft, FileText, Receipt, ListChecks, Coins, ClipboardCheck, Megaphone } from 'lucide-react';
+  ArrowUpRight, ArrowDownLeft, FileText, Receipt, ListChecks, Coins, ClipboardCheck, Megaphone, MessageSquareWarning } from 'lucide-react';
 import { useEhCelular } from '../../hooks/useEhCelular';
 import * as notificacoesService from '../../services/notificacoesService';
 import * as pushService from '../../services/pushService';
@@ -29,6 +29,7 @@ const ORIGENS = [
   { key: 'notas', label: 'Notas fiscais', Icon: FileText, re: /\/notas-fiscais|\/fiscal\/manifestacao/ },
   { key: 'outras_contas', label: 'Outras contas', Icon: Receipt, re: /\/outras-contas/ },
   { key: 'tarefas', label: 'Tarefas', Icon: ListChecks, re: /\/tarefas/ },
+  { key: 'pendencias', label: 'Pendências', Icon: MessageSquareWarning, re: /\/pendencias/ },
   { key: 'sangrias', label: 'Sangrias', Icon: Coins, re: /\/sangrias/ },
   { key: 'fechamento_caixa', label: 'Fechamento de caixa', Icon: ClipboardCheck, re: /\/fechamento-caixa|\/conferencia-recebimentos/ },
 ];

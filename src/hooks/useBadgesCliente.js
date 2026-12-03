@@ -4,28 +4,25 @@ import { useClienteSession } from './useAuth';
 import * as pendenciasService from '../services/pendenciasService';
 
 // Contadores do menu do cliente (chave = `badgeKey` do item). Hoje só
-// "Pendências" — ATIVAS p/ esse cliente (escopo de rede/cliente + janela +
-// recorrência). Reconta a cada troca de página.
+// "Pendências" — ABERTAS p/ esse usuário (escopo de rede/empresa + destinatário
+// + janela). Reconta a cada troca de página.
 export function useBadgesCliente() {
   const location = useLocation();
   const session = useClienteSession();
-  const chaveApiId = session?.chaveApi?.id;
-  const clientesIds = useMemo(
-    () => (session?.clientesRede || []).map(c => c.id),
-    [session?.clientesRede],
-  );
+  const escopo = useMemo(() => pendenciasService.escopoDaSessao(session),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [session?.usuario?.id, session?.chaveApi?.id, session?.asRede?.id, (session?.clientesRede || []).map(c => c.id).join(',')]);
   const [badges, setBadges] = useState({});
   useEffect(() => {
-    if (!chaveApiId && clientesIds.length === 0) return;
+    if (!escopo.chaveApiId && !escopo.asRedeId && escopo.clientesIds.length === 0) return;
     let cancelado = false;
     (async () => {
       try {
-        const n = await pendenciasService.contarAbertasCliente({ clientesIds, chaveApiId });
+        const n = await pendenciasService.contarAbertasCliente(escopo);
         if (!cancelado) setBadges({ pendencias: n });
       } catch { /* silencioso */ }
     })();
     return () => { cancelado = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chaveApiId, clientesIds.join(','), location.pathname]);
+  }, [escopo, location.pathname]);
   return badges;
 }

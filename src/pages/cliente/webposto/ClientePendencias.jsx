@@ -1,15 +1,19 @@
-// Página cliente: lista de pendências CCI → cliente.
-// Mostra todas as pendências ativas (abertas, dentro da janela de tempo).
-// Cliente pode responder em cada uma. Histórico fica visível.
+// Página cliente: lista de pendências CCI → cliente (Webposto e Autosystem).
+// Mostra todas as pendências abertas para esse usuário (dentro da janela de
+// tempo). Cliente pode responder em cada uma. Histórico fica visível.
+// `?pendencia=<id>` (link da notificação) já abre a pendência.
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
-  Loader2, AlertCircle, AlertTriangle, MessageSquare, Send,
+  Loader2, AlertCircle, MessageSquare, Send,
   ChevronDown, ChevronRight, CheckCircle2, Calendar,
 } from 'lucide-react';
 import PageHeader from '../../../components/ui/PageHeader';
 import Toast from '../../../components/ui/Toast';
+import ConversaPendencia from '../../../components/pendencias/ConversaPendencia';
 import { useClienteSession } from '../../../hooks/useAuth';
+import { useAtualizacaoAutomatica } from '../../../hooks/useAtualizacaoAutomatica';
 import * as svc from '../../../services/pendenciasService';
 
 const COR_PRIO = {
@@ -19,20 +23,17 @@ const COR_PRIO = {
 };
 const PRIO_LABEL = { alta: 'Alta', media: 'Média', baixa: 'Baixa' };
 
-function fmtDataHora(iso) {
-  if (!iso) return '—';
-  try { return new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }); }
-  catch { return iso; }
-}
-
 export default function ClientePendencias() {
   const session = useClienteSession();
-  const cliente = session?.cliente;
-  const chaveApiId = session?.chaveApi?.id;
   const usuarioCliente = session?.usuario;
-  // TODAS as empresas vinculadas ao usuário cliente — pendências
-  // direcionadas a qualquer uma delas devem aparecer.
-  const clientesIds = (session?.clientesRede || []).map(c => c.id);
+  // Rede (Webposto ou Autosystem) + TODAS as empresas vinculadas ao usuário —
+  // pendências direcionadas a qualquer uma delas devem aparecer.
+  const escopo = useMemo(() => svc.escopoDaSessao(session),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [session?.usuario?.id, session?.chaveApi?.id, session?.asRede?.id, (session?.clientesRede || []).map(c => c.id).join(',')]);
+  const temEscopo = !!(escopo.chaveApiId || escopo.asRedeId || escopo.clientesIds.length);
+  const [params, setParams] = useSearchParams();
+  const pendenciaLink = params.get('pendencia');
 
   const [pendencias, setPendencias] = useState([]);
   const [respostasPorPend, setRespostasPorPend] = useState({}); // pendId → array
@@ -43,26 +44,51 @@ export default function ClientePendencias() {
   const [textosResposta, setTextosResposta] = useState({}); // pendId → string
   const [enviando, setEnviando] = useState(null);
 
-  const carregar = async () => {
-    if (clientesIds.length === 0 && !chaveApiId) return;
-    setLoading(true); setErro(null);
+  useEffect(() => {
+    if (!toast) return undefined;
+    const t = setTimeout(() => setToast(null), 4000);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  // silencioso = recarga do tempo real (sem trocar a lista pelo "Carregando")
+  const carregar = useCallback(async ({ silencioso = false } = {}) => {
+    if (!temEscopo) { setLoading(false); return; }
+    if (!silencioso) { setLoading(true); setErro(null); }
     try {
-      const lista = await svc.pendenciasAtivasParaCliente({
-        clientesIds, chaveApiId,
-      });
-      setPendencias(lista);
+      const lista = await svc.listarAbertasCliente(escopo);
       // Pré-carrega respostas pra contar/listar
       const respostas = {};
       await Promise.all(lista.map(async p => {
         try { respostas[p.id] = await svc.listarRespostas(p.id); }
         catch { respostas[p.id] = []; }
       }));
+      setPendencias(lista);
       setRespostasPorPend(respostas);
-    } catch (err) { setErro(err.message); }
-    finally { setLoading(false); }
-  };
+    } catch (err) { if (!silencioso) setErro(err.message); }
+    finally { if (!silencioso) setLoading(false); }
+  }, [escopo, temEscopo]);
 
-  useEffect(() => { carregar(); /* eslint-disable-next-line */ }, [cliente?.id, chaveApiId]);
+  useEffect(() => { carregar(); }, [carregar]);
+
+  // Tempo real: pendência nova ou resposta da CCI aparecem sem recarregar
+  const recarregarSilencioso = useCallback(() => carregar({ silencioso: true }), [carregar]);
+  useAtualizacaoAutomatica({
+    canal: `pendencias-cliente:${escopo.usuarioId || 'x'}`,
+    tabelas: [{ table: 'cci_pendencias' }, { table: 'cci_pendencia_resposta' }],
+    recarregar: recarregarSilencioso,
+    ativo: temEscopo,
+  });
+
+  // Veio do link da notificação: abre a pendência e rola até ela
+  useEffect(() => {
+    if (!pendenciaLink || loading) return;
+    if (pendencias.some(p => p.id === pendenciaLink)) {
+      setExpandidas(prev => new Set(prev).add(pendenciaLink));
+      setTimeout(() => document.getElementById(`pendencia-${pendenciaLink}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
+    }
+    setParams(p => { p.delete('pendencia'); return p; }, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendenciaLink, loading]);
 
   const contadores = useMemo(() => ({
     total: pendencias.length,
@@ -90,8 +116,9 @@ export default function ClientePendencias() {
       const rs = await svc.listarRespostas(pendencia.id);
       setRespostasPorPend(prev => ({ ...prev, [pendencia.id]: rs }));
       setTextosResposta(prev => ({ ...prev, [pendencia.id]: '' }));
-      setToast({ tipo: 'success', mensagem: 'Resposta enviada' });
-    } catch (err) { setToast({ tipo: 'error', mensagem: err.message }); }
+      setPendencias(prev => prev.map(x => x.id === pendencia.id ? { ...x, ultima_resposta_tipo: 'cliente' } : x));
+      setToast({ type: 'success', message: 'Resposta enviada. A CCI foi avisada.' });
+    } catch (err) { setToast({ type: 'error', message: err.message }); }
     finally { setEnviando(null); }
   };
 
@@ -129,8 +156,9 @@ export default function ClientePendencias() {
             const cor = COR_PRIO[p.prioridade] || COR_PRIO.media;
             const expandida = expandidas.has(p.id);
             const respostas = respostasPorPend[p.id] || [];
+            const aguardaVoce = svc.aguardandoCliente(p);
             return (
-              <div key={p.id} className={`bg-white rounded-2xl border ${cor.border} overflow-hidden`}>
+              <div key={p.id} id={`pendencia-${p.id}`} className={`bg-white rounded-2xl border ${cor.border} overflow-hidden`}>
                 <button onClick={() => toggle(p.id)}
                   className="w-full p-4 text-left flex items-start gap-3 hover:bg-gray-50/50 transition-colors">
                   <span className={`h-2 w-2 rounded-full ${cor.chip} flex-shrink-0 mt-2`} />
@@ -147,15 +175,19 @@ export default function ClientePendencias() {
                       </p>
                     )}
                     <div className="flex items-center gap-2 text-[10.5px] text-gray-500 mt-2 flex-wrap">
+                      <span className={`inline-flex items-center font-semibold px-1.5 py-0.5 rounded ${aguardaVoce ? 'bg-amber-100 text-amber-800' : 'bg-emerald-50 text-emerald-700'}`}>
+                        {aguardaVoce ? 'Aguardando sua resposta' : 'Respondida · aguardando a CCI'}
+                      </span>
+                      <span className="text-gray-300">·</span>
                       <span className="inline-flex items-center gap-1" title="Criada em">
                         <Calendar className="h-3 w-3" />
-                        criada {fmtDataHora(p.criada_em)}
+                        criada {svc.fmtDataHora(p.criada_em)}
                       </span>
                       {p.mostrar_ate && (
                         <>
                           <span className="text-gray-300">·</span>
                           <span className="inline-flex items-center gap-1 text-amber-700">
-                            ⏳ resolver até {fmtDataHora(p.mostrar_ate)}
+                            ⏳ resolver até {svc.fmtDataHora(p.mostrar_ate)}
                           </span>
                         </>
                       )}
@@ -178,21 +210,8 @@ export default function ClientePendencias() {
                 {expandida && (
                   <div className="border-t border-gray-100 bg-gray-50/30">
                     {respostas.length > 0 && (
-                      <div className="p-4 space-y-2.5 max-h-80 overflow-y-auto">
-                        {respostas.map(r => (
-                          <div key={r.id} className={`flex ${r.autor_tipo === 'cliente' ? 'justify-end' : 'justify-start'}`}>
-                            <div className={`max-w-[78%] rounded-2xl px-3 py-2 ${
-                              r.autor_tipo === 'cliente'
-                                ? 'bg-blue-600 text-white'
-                                : 'bg-white border border-gray-200 text-gray-800'
-                            }`}>
-                              <p className={`text-[10px] mb-0.5 ${r.autor_tipo === 'cliente' ? 'text-blue-100' : 'text-gray-500'}`}>
-                                {r.autor_nome || (r.autor_tipo === 'cliente' ? 'Você' : 'CCI')} · {fmtDataHora(r.criada_em)}
-                              </p>
-                              <p className="text-[12.5px] whitespace-pre-wrap break-words">{r.texto}</p>
-                            </div>
-                          </div>
-                        ))}
+                      <div className="p-4 max-h-80 overflow-y-auto">
+                        <ConversaPendencia respostas={respostas} lado="cliente" />
                       </div>
                     )}
                     <div className="p-3 border-t border-gray-100 flex gap-2">
@@ -217,7 +236,7 @@ export default function ClientePendencias() {
         </div>
       )}
 
-      {toast && <Toast tipo={toast.tipo} mensagem={toast.mensagem} onClose={() => setToast(null)} />}
+      <Toast show={!!toast} type={toast?.type} message={toast?.message} onClose={() => setToast(null)} />
     </div>
   );
 }

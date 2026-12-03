@@ -70,6 +70,7 @@ const navigationAll = [
       { name: 'LMC', href: '/admin/bpo/lmc', icon: Fuel, permissao: 'lmc' },
       { name: 'Manifestação de Notas', href: '/admin/fiscal/manifestacao', icon: FileSpreadsheet, permissao: 'notas_fiscais' },
       { name: 'Outras Contas a Pagar', href: '/admin/bpo/outras-contas', icon: Receipt, permissao: 'outras_contas' },
+      { name: 'Pendências', href: '/admin/pendencias', icon: AlertTriangle, badgeKey: 'pendencias', permissao: 'pendencias' },
       { name: 'Acessos', href: '/admin/acessos', icon: KeyRound, permissao: 'acessos' },
     ],
   },
@@ -77,12 +78,6 @@ const navigationAll = [
     section: 'Ferramentas',
     items: [
       { name: 'Exportação Contábil', href: '/admin/ferramentas/exportacao-contabil', icon: FileDown, nivelMinimo: 3 },
-    ],
-  },
-  {
-    section: 'Comunicações',
-    items: [
-      { name: 'Pendências', href: '/admin/pendencias', icon: AlertTriangle, badgeKey: 'pendencias', permissao: 'pendencias' },
     ],
   },
   {

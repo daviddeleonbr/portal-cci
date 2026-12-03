@@ -2,6 +2,37 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.33.0",
+      "data": "2026-12-02",
+      "resumo": "Pendências: a CCI escolhe quem recebe, a pessoa é avisada e responde direto no aviso.",
+      "itens": [
+        {
+          "tipo": "novidade",
+          "publico": "cliente",
+          "titulo": "Responda as dúvidas da CCI direto no aviso",
+          "descricao": "Quando a CCI tiver uma dúvida para você, por exemplo um lançamento do extrato que ela não identificou, chega uma notificação e, ao abrir o app, aparece um aviso com a pergunta. Dá para responder ali mesmo. Depois de responder, o aviso só volta se a CCI escrever de novo."
+        },
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Pendências para pessoas específicas",
+          "descricao": "Pendências agora fica no menu BPO. Ao criar, escolha a rede (Webposto ou Autosystem), a empresa se quiser, e marque quem vai ver. Só as pessoas marcadas recebem a notificação e o aviso ao abrir o app. Na próxima pendência da mesma rede, as mesmas pessoas já vêm marcadas."
+        },
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Aviso quando o cliente responde",
+          "descricao": "Quem abriu a pendência recebe uma notificação quando o cliente responde, e a lista ganha o filtro \"Cliente respondeu\". A conversa atualiza sozinha, sem recarregar a página."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "cliente",
+          "titulo": "Página Pendências mostra tudo que está em aberto",
+          "descricao": "A página passa a listar todas as pendências em aberto, indicando quais aguardam a sua resposta e quais já foram respondidas e aguardam a CCI."
+        }
+      ]
+    },
+    {
       "versao": "1.32.0",
       "data": "2026-12-02",
       "resumo": "Contas a pagar: conta bancária de cada pagamento, contas fora do sistema e relatório para WhatsApp ou PDF.",

@@ -1,20 +1,25 @@
-// Admin · Comunicações · Pendências
+// Admin · BPO · Pendências
 //
-// CRUD de pendências CCI → clientes. Cada pendência pode ser direcionada
-// a uma rede inteira (chave_api_id) ou a um cliente específico. Tem
-// prioridade (alta/média/baixa) e janela de exibição (mostrar_apos /
-// mostrar_ate). Fica visível na lista até admin marcar como resolvida.
+// CRUD de pendências CCI → clientes. Cada pendência vai para uma rede inteira
+// (Webposto ou Autosystem) ou para uma empresa, e pode ser direcionada a
+// PESSOAS específicas (ex.: só o proprietário). O cliente é avisado no sino/push,
+// vê um modal ao abrir o app e responde; a resposta volta como notificação aqui.
+// Tem prioridade (alta/média/baixa) e, opcionalmente, janela de exibição e
+// repetição. Fica visível na lista até o admin marcar como resolvida.
+// `?pendencia=<id>` (link da notificação) já abre a conversa.
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Loader2, AlertCircle, Plus, X, CheckCircle2, RefreshCw, Trash2,
-  AlertTriangle, MessageSquare, Calendar, Network, Building2, Edit2,
+  MessageSquare, Calendar, Network, Building2, Edit2, Users, ChevronDown, UserCog,
 } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
 import Toast from '../components/ui/Toast';
+import ConversaPendencia from '../components/pendencias/ConversaPendencia';
 import { useAdminSession } from '../hooks/useAuth';
+import { useAtualizacaoAutomatica } from '../hooks/useAtualizacaoAutomatica';
 import * as svc from '../services/pendenciasService';
-import { supabase } from '../lib/supabase';
 
 const COR_PRIORIDADE = {
   alta:  { bg: 'bg-rose-50',    border: 'border-rose-200',    text: 'text-rose-700',    badge: 'bg-rose-500'    },
@@ -22,21 +27,24 @@ const COR_PRIORIDADE = {
   baixa: { bg: 'bg-emerald-50', border: 'border-emerald-200', text: 'text-emerald-700', badge: 'bg-emerald-500' },
 };
 
-function fmtDataHora(iso) {
-  if (!iso) return '—';
-  try {
-    return new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
-  } catch { return iso; }
+// Rede da pendência como chave única dos dois ERPs: "wp:<id>" | "as:<id>"
+const chaveRede = (tipo, id) => (id ? `${tipo === 'autosystem' ? 'as' : 'wp'}:${id}` : '');
+function redeDaPendencia(p) {
+  const wp = p.chave_api_id || p.cliente?.chave_api_id;
+  const as = p.as_rede_id || p.cliente?.as_rede_id;
+  return wp ? `wp:${wp}` : as ? `as:${as}` : '';
 }
+const clienteRespondeu = (p) => p.status === 'aberta' && p.ultima_resposta_tipo === 'cliente';
 
 export default function AdminPendencias() {
   const session = useAdminSession();
   const usuarioId = session?.usuario?.id;
   const usuarioNome = session?.usuario?.nome;
+  const [params, setParams] = useSearchParams();
+  const pendenciaLink = params.get('pendencia');
 
   const [pendencias, setPendencias] = useState([]);
-  const [redes, setRedes] = useState([]);
-  const [clientes, setClientes] = useState([]);
+  const [destinos, setDestinos] = useState({ redes: [], clientes: [] });
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState(null);
   const [toast, setToast] = useState(null);
@@ -44,6 +52,7 @@ export default function AdminPendencias() {
   // Filtros
   const [filtroStatus, setFiltroStatus] = useState('aberta');
   const [filtroPrioridade, setFiltroPrioridade] = useState('todas');
+  const [filtroRede, setFiltroRede] = useState('');
   const [busca, setBusca] = useState('');
 
   // Modal de criar/editar
@@ -54,71 +63,110 @@ export default function AdminPendencias() {
   const [respostas, setRespostas] = useState([]);
   const [respostaTexto, setRespostaTexto] = useState('');
   const [enviando, setEnviando] = useState(false);
+  const conversaIdRef = useRef(null);
+  useEffect(() => { conversaIdRef.current = respostasAbertas?.id || null; }, [respostasAbertas]);
 
-  const carregar = async () => {
-    setLoading(true); setErro(null);
+  useEffect(() => {
+    if (!toast) return undefined;
+    const t = setTimeout(() => setToast(null), 4000);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  // silencioso = recarga do tempo real (sem trocar a lista pelo "Carregando")
+  const carregar = useCallback(async ({ silencioso = false } = {}) => {
+    if (!silencioso) { setLoading(true); setErro(null); }
     try {
-      const [pends, redesData, clientesData] = await Promise.all([
-        svc.listarPendencias({}),
-        supabase.from('chaves_api').select('id, nome').order('nome'),
-        supabase.from('clientes').select('id, nome, chave_api_id').eq('status', 'ativo').order('nome'),
-      ]);
+      const [pends, dest] = await Promise.all([svc.listarPendencias({}), svc.listarDestinos()]);
       setPendencias(pends);
-      setRedes(redesData.data || []);
-      setClientes(clientesData.data || []);
-    } catch (err) { setErro(err.message); }
-    finally { setLoading(false); }
-  };
+      setDestinos(dest);
+      // conversa aberta: traz as mensagens novas
+      const idConversa = conversaIdRef.current;
+      if (idConversa) {
+        const rs = await svc.listarRespostas(idConversa);
+        if (conversaIdRef.current === idConversa) setRespostas(rs);
+      }
+    } catch (err) { if (!silencioso) setErro(err.message); }
+    finally { if (!silencioso) setLoading(false); }
+  }, []);
 
-  useEffect(() => { carregar(); }, []);
+  useEffect(() => { carregar(); }, [carregar]);
+
+  // Tempo real: resposta do cliente aparece sem recarregar
+  const recarregarSilencioso = useCallback(() => carregar({ silencioso: true }), [carregar]);
+  useAtualizacaoAutomatica({
+    canal: 'pendencias-admin',
+    tabelas: [{ table: 'cci_pendencias' }, { table: 'cci_pendencia_resposta' }],
+    recarregar: recarregarSilencioso,
+  });
 
   const filtradas = useMemo(() => {
     const q = busca.trim().toLowerCase();
     return pendencias
-      .filter(p => filtroStatus === 'todas' || p.status === filtroStatus)
+      .filter(p => filtroStatus === 'todas'
+        || (filtroStatus === 'respondeu' ? clienteRespondeu(p) : p.status === filtroStatus))
       .filter(p => filtroPrioridade === 'todas' || p.prioridade === filtroPrioridade)
+      .filter(p => !filtroRede || redeDaPendencia(p) === filtroRede)
       .filter(p => !q || (p.titulo || '').toLowerCase().includes(q) || (p.descricao || '').toLowerCase().includes(q));
-  }, [pendencias, filtroStatus, filtroPrioridade, busca]);
+  }, [pendencias, filtroStatus, filtroPrioridade, filtroRede, busca]);
 
   const contadores = useMemo(() => ({
     todas:     pendencias.length,
     abertas:   pendencias.filter(p => p.status === 'aberta').length,
+    respondeu: pendencias.filter(clienteRespondeu).length,
     resolvidas:pendencias.filter(p => p.status === 'resolvida').length,
   }), [pendencias]);
+
+  const avisar = (type, message) => setToast({ type, message });
 
   const resolver = async (p) => {
     if (!confirm(`Marcar "${p.titulo}" como resolvida?`)) return;
     try {
       await svc.resolverPendencia(p.id, usuarioId);
-      setToast({ tipo: 'success', mensagem: 'Pendência resolvida' });
-      await carregar();
-    } catch (err) { setToast({ tipo: 'error', mensagem: err.message }); }
+      avisar('success', 'Pendência resolvida');
+      if (respostasAbertas?.id === p.id) fecharRespostas();
+      await carregar({ silencioso: true });
+    } catch (err) { avisar('error', err.message); }
   };
 
   const reabrir = async (p) => {
     try {
       await svc.reabrirPendencia(p.id);
-      setToast({ tipo: 'success', mensagem: 'Pendência reaberta' });
-      await carregar();
-    } catch (err) { setToast({ tipo: 'error', mensagem: err.message }); }
+      avisar('success', 'Pendência reaberta');
+      await carregar({ silencioso: true });
+    } catch (err) { avisar('error', err.message); }
   };
 
   const excluir = async (p) => {
     if (!confirm(`Excluir permanentemente "${p.titulo}"? Não há como desfazer.`)) return;
     try {
       await svc.excluirPendencia(p.id);
-      setToast({ tipo: 'success', mensagem: 'Pendência excluída' });
-      await carregar();
-    } catch (err) { setToast({ tipo: 'error', mensagem: err.message }); }
+      avisar('success', 'Pendência excluída');
+      await carregar({ silencioso: true });
+    } catch (err) { avisar('error', err.message); }
   };
 
-  const abrirRespostas = async (p) => {
+  const abrirRespostas = useCallback(async (p) => {
     setRespostasAbertas(p);
+    setRespostas([]);
     try {
       const rs = await svc.listarRespostas(p.id);
       setRespostas(rs);
-    } catch (err) { setToast({ tipo: 'error', mensagem: err.message }); }
-  };
+    } catch (err) { setToast({ type: 'error', message: err.message }); }
+  }, []);
+
+  const fecharRespostas = () => { setRespostasAbertas(null); setRespostas([]); setRespostaTexto(''); };
+
+  // Veio do link da notificação ("cliente respondeu"): abre a conversa
+  useEffect(() => {
+    if (!pendenciaLink || loading) return;
+    const alvo = pendencias.find(p => p.id === pendenciaLink);
+    if (alvo) {
+      if (alvo.status !== 'aberta') setFiltroStatus('todas');
+      abrirRespostas(alvo);
+    }
+    setParams(p => { p.delete('pendencia'); return p; }, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendenciaLink, loading]);
 
   const enviarResposta = async () => {
     if (!respostaTexto.trim()) return;
@@ -134,14 +182,20 @@ export default function AdminPendencias() {
       const rs = await svc.listarRespostas(respostasAbertas.id);
       setRespostas(rs);
       setRespostaTexto('');
-    } catch (err) { setToast({ tipo: 'error', mensagem: err.message }); }
+      carregar({ silencioso: true });
+    } catch (err) { avisar('error', err.message); }
     finally { setEnviando(false); }
   };
 
+  // a conversa aberta acompanha a lista (status / quem respondeu por último)
+  const pendenciaConversa = respostasAbertas
+    ? (pendencias.find(p => p.id === respostasAbertas.id) || respostasAbertas)
+    : null;
+
   return (
     <div>
-      <PageHeader title="Pendências" description="Assuntos pendentes de resposta do cliente">
-        <button onClick={carregar} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 transition-colors">
+      <PageHeader title="Pendências" description="Dúvidas e assuntos que dependem da resposta do cliente">
+        <button onClick={() => carregar()} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 transition-colors">
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
           Atualizar
         </button>
@@ -153,21 +207,28 @@ export default function AdminPendencias() {
       </PageHeader>
 
       {/* Resumo */}
-      <div className="grid grid-cols-3 gap-3 mb-4">
-        <CardKpi cor="rose"    label="Abertas"    valor={contadores.abertas}   />
-        <CardKpi cor="emerald" label="Resolvidas" valor={contadores.resolvidas} />
-        <CardKpi cor="gray"    label="Total"      valor={contadores.todas}     />
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+        <CardKpi cor="rose"    label="Abertas"           valor={contadores.abertas}   />
+        <CardKpi cor="blue"    label="Cliente respondeu" valor={contadores.respondeu} />
+        <CardKpi cor="emerald" label="Resolvidas"        valor={contadores.resolvidas} />
+        <CardKpi cor="gray"    label="Total"             valor={contadores.todas}     />
       </div>
 
       {/* Filtros */}
       <div className="bg-white rounded-xl border border-gray-200 p-3 mb-4 flex flex-wrap items-center gap-2">
         <Tabs value={filtroStatus} onChange={setFiltroStatus} options={[
-          { value: 'aberta',    label: 'Abertas',    badge: contadores.abertas },
-          { value: 'resolvida', label: 'Resolvidas', badge: contadores.resolvidas },
-          { value: 'todas',     label: 'Todas',      badge: contadores.todas },
+          { value: 'aberta',    label: 'Abertas',           badge: contadores.abertas },
+          { value: 'respondeu', label: 'Cliente respondeu', badge: contadores.respondeu },
+          { value: 'resolvida', label: 'Resolvidas',        badge: contadores.resolvidas },
+          { value: 'todas',     label: 'Todas',             badge: contadores.todas },
         ]} />
         <span className="text-gray-300">·</span>
-        <select value={filtroPrioridade} onChange={e => setFiltroPrioridade(e.target.value)}
+        <select value={filtroRede} onChange={e => setFiltroRede(e.target.value)} aria-label="Filtrar por rede"
+          className="h-8 max-w-[14rem] rounded-md border border-gray-200 bg-white px-2 text-[12px]">
+          <option value="">Todas as redes</option>
+          {destinos.redes.map(r => <option key={chaveRede(r.tipo, r.id)} value={chaveRede(r.tipo, r.id)}>{r.nome}</option>)}
+        </select>
+        <select value={filtroPrioridade} onChange={e => setFiltroPrioridade(e.target.value)} aria-label="Filtrar por prioridade"
           className="h-8 rounded-md border border-gray-200 bg-white px-2 text-[12px]">
           <option value="todas">Todas prioridades</option>
           <option value="alta">Alta</option>
@@ -192,7 +253,7 @@ export default function AdminPendencias() {
         </div>
       ) : filtradas.length === 0 ? (
         <div className="bg-white border border-gray-200 rounded-xl p-12 text-center text-sm text-gray-500">
-          Nenhuma pendência {filtroStatus !== 'todas' && `${filtroStatus}`} encontrada.
+          Nenhuma pendência encontrada{filtroStatus !== 'todas' || filtroRede || busca ? ' com esses filtros' : ''}.
         </div>
       ) : (
         <div className="space-y-2">
@@ -211,37 +272,36 @@ export default function AdminPendencias() {
       {editando && (
         <ModalPendencia
           pendencia={editando === 'novo' ? null : editando}
-          redes={redes}
-          clientes={clientes}
+          destinos={destinos}
+          pendencias={pendencias}
           onSalvar={async (payload) => {
-            try {
-              if (editando === 'novo') {
-                await svc.criarPendencia({ ...payload, criadaPor: usuarioId });
-                setToast({ tipo: 'success', mensagem: 'Pendência criada' });
-              } else {
-                await svc.atualizarPendencia(editando.id, payload);
-                setToast({ tipo: 'success', mensagem: 'Pendência atualizada' });
-              }
-              setEditando(null);
-              await carregar();
-            } catch (err) { setToast({ tipo: 'error', mensagem: err.message }); }
+            if (editando === 'novo') {
+              await svc.criarPendencia({ ...payload, criadaPor: usuarioId });
+              avisar('success', 'Pendência enviada. O cliente foi avisado.');
+            } else {
+              await svc.atualizarPendencia(editando.id, payload);
+              avisar('success', 'Pendência atualizada');
+            }
+            setEditando(null);
+            await carregar({ silencioso: true });
           }}
           onFechar={() => setEditando(null)} />
       )}
 
       {/* Modal respostas */}
-      {respostasAbertas && (
+      {pendenciaConversa && (
         <ModalRespostas
-          pendencia={respostasAbertas}
+          pendencia={pendenciaConversa}
           respostas={respostas}
           texto={respostaTexto}
           setTexto={setRespostaTexto}
           enviando={enviando}
           onEnviar={enviarResposta}
-          onFechar={() => { setRespostasAbertas(null); setRespostas([]); setRespostaTexto(''); }} />
+          onResolver={() => resolver(pendenciaConversa)}
+          onFechar={fecharRespostas} />
       )}
 
-      {toast && <Toast tipo={toast.tipo} mensagem={toast.mensagem} onClose={() => setToast(null)} />}
+      <Toast show={!!toast} type={toast?.type} message={toast?.message} onClose={() => setToast(null)} />
     </div>
   );
 }
@@ -251,6 +311,7 @@ export default function AdminPendencias() {
 function CardKpi({ cor, label, valor }) {
   const cores = {
     rose:    { bg: 'bg-rose-50',    text: 'text-rose-700'    },
+    blue:    { bg: 'bg-blue-50',    text: 'text-blue-700'    },
     emerald: { bg: 'bg-emerald-50', text: 'text-emerald-700' },
     gray:    { bg: 'bg-gray-50',    text: 'text-gray-700'    },
   };
@@ -265,7 +326,7 @@ function CardKpi({ cor, label, valor }) {
 
 function Tabs({ value, onChange, options }) {
   return (
-    <div className="inline-flex items-center gap-0.5 rounded-md bg-gray-100 p-0.5">
+    <div className="inline-flex items-center gap-0.5 rounded-md bg-gray-100 p-0.5 flex-wrap">
       {options.map(o => (
         <button key={o.value} onClick={() => onChange(o.value)}
           className={`px-3 h-7 rounded text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition-colors ${
@@ -283,18 +344,42 @@ function Tabs({ value, onChange, options }) {
   );
 }
 
+function escopoDe(p) {
+  if (p.cliente_id) return { icone: Building2, label: p.cliente?.nome || '—', sublabel: 'empresa' };
+  return { icone: Network, label: (p.chave_api || p.as_rede)?.nome || '—', sublabel: 'rede inteira' };
+}
+
+// "Para: Fulano, Beltrano" | "todos com acesso a Pendências"
+function resumoDestinatarios(p) {
+  const us = p.destinatarios_usuarios || [];
+  if (us.length === 0) return 'todos com acesso a Pendências';
+  const nomes = us.slice(0, 3).map(u => u.nome).join(', ');
+  return us.length > 3 ? `${nomes} +${us.length - 3}` : nomes;
+}
+
+function ChipSituacao({ pendencia: p }) {
+  if (p.status !== 'aberta') return null;
+  return clienteRespondeu(p) ? (
+    <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-blue-600 text-white flex-shrink-0">
+      <MessageSquare className="h-3 w-3" /> Cliente respondeu
+    </span>
+  ) : (
+    <span className="inline-flex items-center text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-gray-100 text-gray-500 flex-shrink-0">
+      Aguardando cliente
+    </span>
+  );
+}
+
 function ItemPendencia({ pendencia: p, onResolver, onReabrir, onExcluir, onEditar, onAbrirRespostas }) {
   const cor = COR_PRIORIDADE[p.prioridade] || COR_PRIORIDADE.media;
-  const escopo = p.chave_api_id
-    ? { icone: Network, label: p.chave_api?.nome || '—', sublabel: 'rede inteira' }
-    : { icone: Building2, label: p.cliente?.nome || '—', sublabel: 'cliente específico' };
+  const escopo = escopoDe(p);
   const Escopo = escopo.icone;
   const resolvida = p.status === 'resolvida';
 
   return (
     <div className={`bg-white rounded-xl border ${cor.border} overflow-hidden ${resolvida ? 'opacity-60' : ''}`}>
-      <div className="p-3.5 flex items-start gap-3">
-        <div className={`h-1 w-1.5 rounded-full ${cor.badge} mt-2 flex-shrink-0`} title={p.prioridade} />
+      <div className="p-3.5 flex items-start gap-3 flex-wrap sm:flex-nowrap">
+        <div className={`h-1.5 w-1.5 rounded-full ${cor.badge} mt-2 flex-shrink-0`} title={p.prioridade} />
         <div className="min-w-0 flex-1">
           <div className="flex items-start gap-2 flex-wrap">
             <div className="min-w-0 flex-1">
@@ -303,6 +388,7 @@ function ItemPendencia({ pendencia: p, onResolver, onReabrir, onExcluir, onEdita
                 <p className="text-[12px] text-gray-600 mt-0.5 whitespace-pre-wrap line-clamp-2">{p.descricao}</p>
               )}
             </div>
+            <ChipSituacao pendencia={p} />
             <span className={`inline-flex items-center text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${cor.bg} ${cor.text} flex-shrink-0`}>
               {p.prioridade}
             </span>
@@ -314,12 +400,17 @@ function ItemPendencia({ pendencia: p, onResolver, onReabrir, onExcluir, onEdita
               <span className="font-medium">{escopo.label}</span>
               <span className="text-gray-400">· {escopo.sublabel}</span>
             </span>
+            <span className="text-gray-300">·</span>
+            <span className="inline-flex items-center gap-1" title="Quem vê esta pendência no portal do cliente">
+              <Users className="h-3 w-3" />
+              para <span className="font-medium">{resumoDestinatarios(p)}</span>
+            </span>
             {p.mostrar_apos && (
               <>
                 <span className="text-gray-300">·</span>
                 <span className="inline-flex items-center gap-1" title="Aparece a partir de">
                   <Calendar className="h-3 w-3" />
-                  desde {fmtDataHora(p.mostrar_apos)}
+                  desde {svc.fmtDataHora(p.mostrar_apos)}
                 </span>
               </>
             )}
@@ -328,7 +419,7 @@ function ItemPendencia({ pendencia: p, onResolver, onReabrir, onExcluir, onEdita
                 <span className="text-gray-300">·</span>
                 <span className="inline-flex items-center gap-1" title="Aparece até">
                   <Calendar className="h-3 w-3" />
-                  até {fmtDataHora(p.mostrar_ate)}
+                  até {svc.fmtDataHora(p.mostrar_ate)}
                 </span>
               </>
             )}
@@ -345,13 +436,21 @@ function ItemPendencia({ pendencia: p, onResolver, onReabrir, onExcluir, onEdita
               );
             })()}
             <span className="text-gray-300">·</span>
-            <span title="Criada em">criada {fmtDataHora(p.criada_em)}</span>
+            <span title="Criada em">
+              criada {svc.fmtDataHora(p.criada_em)}{p.criada_por_usuario?.nome ? ` por ${p.criada_por_usuario.nome}` : ''}
+            </span>
+            {p.ultima_resposta_em && !resolvida && (
+              <>
+                <span className="text-gray-300">·</span>
+                <span>última mensagem {svc.fmtDataHora(p.ultima_resposta_em)}</span>
+              </>
+            )}
             {resolvida && (
               <>
                 <span className="text-gray-300">·</span>
                 <span className="inline-flex items-center gap-1 text-emerald-700">
                   <CheckCircle2 className="h-3 w-3" />
-                  resolvida {fmtDataHora(p.resolvida_em)}
+                  resolvida {svc.fmtDataHora(p.resolvida_em)}
                 </span>
               </>
             )}
@@ -361,7 +460,9 @@ function ItemPendencia({ pendencia: p, onResolver, onReabrir, onExcluir, onEdita
         <div className="flex items-center gap-1 flex-shrink-0">
           <button onClick={onAbrirRespostas}
             title="Ver/responder mensagens"
-            className="inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white hover:bg-gray-50 px-2 py-1 text-[11px] font-medium text-gray-700">
+            className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium ${
+              clienteRespondeu(p) ? 'border-blue-300 bg-blue-50 text-blue-700 hover:bg-blue-100' : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+            }`}>
             <MessageSquare className="h-3 w-3" />
             Conversa
           </button>
@@ -396,15 +497,33 @@ function ItemPendencia({ pendencia: p, onResolver, onReabrir, onExcluir, onEdita
   );
 }
 
-function ModalPendencia({ pendencia, redes, clientes, onSalvar, onFechar }) {
+function toLocalInput(iso) {
+  const d = new Date(iso);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+const CLS_INPUT = 'w-full h-10 rounded-lg border border-gray-200 px-3 text-sm bg-white focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:bg-gray-50 disabled:text-gray-500';
+
+function ModalPendencia({ pendencia, destinos, pendencias, onSalvar, onFechar }) {
+  const editar = !!pendencia;
   const [titulo, setTitulo] = useState(pendencia?.titulo || '');
   const [descricao, setDescricao] = useState(pendencia?.descricao || '');
   const [prioridade, setPrioridade] = useState(pendencia?.prioridade || 'media');
-  const [tipoEscopo, setTipoEscopo] = useState(
-    pendencia?.cliente_id ? 'cliente' : 'rede'
-  );
-  const [chaveApiId, setChaveApiId] = useState(pendencia?.chave_api_id || '');
-  const [clienteId,  setClienteId]  = useState(pendencia?.cliente_id  || '');
+  // Destino: rede (obrigatória) + empresa (opcional). Na edição fica travado.
+  const [redeKey, setRedeKey] = useState(() => {
+    if (!pendencia) return '';
+    const emp = pendencia.cliente_id ? destinos.clientes.find(c => c.id === pendencia.cliente_id) : null;
+    return redeDaPendencia({ ...pendencia, cliente: emp || pendencia.cliente });
+  });
+  const [clienteId, setClienteId] = useState(pendencia?.cliente_id || '');
+  // Quem vê: todos com acesso a Pendências OU pessoas escolhidas
+  const [modoDest, setModoDest] = useState(pendencia && !pendencia.destinatarios?.length ? 'todos' : 'pessoas');
+  const [selecionados, setSelecionados] = useState(() => new Set(pendencia?.destinatarios || []));
+  const [pessoas, setPessoas] = useState(null); // null = carregando | array
+  const [erroPessoas, setErroPessoas] = useState(null);
+  const mexeuNaSelecao = useRef(editar);
+
   const [mostrarApos, setMostrarApos] = useState(
     pendencia?.mostrar_apos ? toLocalInput(pendencia.mostrar_apos) : ''
   );
@@ -419,20 +538,49 @@ function ModalPendencia({ pendencia, redes, clientes, onSalvar, onFechar }) {
   const [recIntervalo, setRecIntervalo] = useState(
     pendencia?.recorrencia?.tipo === 'intervalo' ? (pendencia.recorrencia.dias || 7) : 7
   );
+  const [avancado, setAvancado] = useState(
+    !!(pendencia?.mostrar_apos || pendencia?.mostrar_ate || svc.temRecorrencia(pendencia))
+  );
   const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState(null);
 
-  function toLocalInput(iso) {
-    const d = new Date(iso);
-    const pad = (n) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  }
+  const [redeTipo, redeId] = redeKey ? redeKey.split(':') : ['', ''];
+  const empresasDaRede = useMemo(() => destinos.clientes.filter(c =>
+    redeTipo === 'wp' ? c.chave_api_id === redeId : redeTipo === 'as' ? c.as_rede_id === redeId : false,
+  ), [destinos.clientes, redeTipo, redeId]);
 
-  const clientesFiltrados = useMemo(() => {
-    if (tipoEscopo !== 'cliente') return clientes;
-    return chaveApiId
-      ? clientes.filter(c => c.chave_api_id === chaveApiId)
-      : clientes;
-  }, [clientes, tipoEscopo, chaveApiId]);
+  // Pessoas da rede (e da empresa, se escolhida)
+  useEffect(() => {
+    if (!redeId) { setPessoas([]); return undefined; }
+    let vivo = true;
+    setPessoas(null); setErroPessoas(null);
+    svc.listarPessoasDaRede({
+      chaveApiId: redeTipo === 'wp' ? redeId : null,
+      asRedeId:   redeTipo === 'as' ? redeId : null,
+      clienteId:  clienteId || null,
+    }).then(lista => {
+      if (!vivo) return;
+      setPessoas(lista);
+      const ids = new Set(lista.map(u => u.id));
+      setSelecionados(prev => {
+        if (mexeuNaSelecao.current) return new Set([...prev].filter(id => ids.has(id))); // quem saiu da lista sai da seleção
+        // pendência nova: sugere as mesmas pessoas da última pendência enviada a
+        // essa rede; rede com uma pessoa só já vem com ela. Senão, ninguém —
+        // não dá para adivinhar quem é o proprietário (não há esse campo).
+        const ultima = (pendencias || []).find(p => p.destinatarios?.length && redeDaPendencia(p) === `${redeTipo}:${redeId}`);
+        const sugestao = (ultima?.destinatarios || []).filter(id => ids.has(id));
+        if (sugestao.length) return new Set(sugestao);
+        return new Set(lista.length === 1 ? [lista[0].id] : []);
+      });
+    }).catch(e => { if (vivo) { setPessoas([]); setErroPessoas(e.message); } });
+    return () => { vivo = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [redeTipo, redeId, clienteId]);
+
+  const togglePessoa = (id) => {
+    mexeuNaSelecao.current = true;
+    setSelecionados(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  };
 
   // Monta objeto recorrencia a partir do form
   const montarRecorrencia = () => {
@@ -449,8 +597,15 @@ function ModalPendencia({ pendencia, redes, clientes, onSalvar, onFechar }) {
 
   const submit = async (e) => {
     e?.preventDefault();
+    setErro(null);
+    if (!redeId) { setErro('Selecione a rede.'); return; }
+    if (modoDest === 'pessoas' && selecionados.size === 0) {
+      setErro('Marque pelo menos uma pessoa, ou escolha "Todos com acesso a Pendências".');
+      return;
+    }
     if (recTipo === 'dias_semana' && recDias.length === 0) {
-      alert('Selecione pelo menos 1 dia da semana.');
+      setAvancado(true);
+      setErro('Selecione pelo menos 1 dia da semana.');
       return;
     }
     setSalvando(true);
@@ -459,14 +614,22 @@ function ModalPendencia({ pendencia, redes, clientes, onSalvar, onFechar }) {
         titulo: titulo.trim(),
         descricao: descricao.trim() || null,
         prioridade,
-        chaveApiId: tipoEscopo === 'rede' ? chaveApiId : null,
-        clienteId:  tipoEscopo === 'cliente' ? clienteId : null,
+        chaveApiId: redeTipo === 'wp' ? redeId : null,
+        asRedeId:   redeTipo === 'as' ? redeId : null,
+        clienteId:  clienteId || null,
+        destinatarios: modoDest === 'pessoas' ? [...selecionados] : null,
         mostrarApos: mostrarApos ? new Date(mostrarApos).toISOString() : null,
         mostrarAte:  mostrarAte  ? new Date(mostrarAte).toISOString()  : null,
         recorrencia: montarRecorrencia(),
       });
+    } catch (err) {
+      setErro(err.message || 'Não foi possível salvar.');
     } finally { setSalvando(false); }
   };
+
+  const redesWp = destinos.redes.filter(r => r.tipo === 'webposto');
+  const redesAs = destinos.redes.filter(r => r.tipo === 'autosystem');
+  const semPagina = (pessoas || []).filter(u => selecionados.has(u.id) && !u.temPagina).length;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4" onClick={onFechar}>
@@ -474,7 +637,7 @@ function ModalPendencia({ pendencia, redes, clientes, onSalvar, onFechar }) {
         className="bg-white rounded-2xl shadow-2xl border border-gray-200 w-full max-w-xl max-h-[90vh] overflow-hidden flex flex-col">
         <div className="px-5 py-3 border-b border-gray-100 flex items-center justify-between gap-3">
           <h2 className="text-[14px] font-bold text-gray-900">
-            {pendencia ? 'Editar pendência' : 'Nova pendência'}
+            {editar ? 'Editar pendência' : 'Nova pendência'}
           </h2>
           <button type="button" onClick={onFechar} className="text-gray-400 hover:text-gray-700 p-1 rounded hover:bg-gray-100">
             <X className="h-4 w-4" />
@@ -483,14 +646,14 @@ function ModalPendencia({ pendencia, redes, clientes, onSalvar, onFechar }) {
 
         <div className="p-5 space-y-3 overflow-y-auto">
           <Campo label="Título *">
-            <input type="text" required value={titulo} onChange={e => setTitulo(e.target.value)}
-              placeholder="Ex: Pendência fiscal de janeiro"
-              className="w-full h-10 rounded-lg border border-gray-200 px-3 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100" />
+            <input type="text" required value={titulo} onChange={e => setTitulo(e.target.value)} autoFocus={!editar}
+              placeholder="Ex: PIX de R$ 1.500,00 em 28/11 no Sicoob — o que é?"
+              className={CLS_INPUT} />
           </Campo>
 
           <Campo label="Descrição">
             <textarea value={descricao} onChange={e => setDescricao(e.target.value)}
-              placeholder="Explique o que precisa ser feito pelo cliente..."
+              placeholder="Explique o que você precisa saber ou o que o cliente precisa fazer..."
               rows={4}
               className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100" />
           </Campo>
@@ -510,57 +673,134 @@ function ModalPendencia({ pendencia, redes, clientes, onSalvar, onFechar }) {
             </div>
           </Campo>
 
-          <Campo label="Direcionar para *">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Campo label="Rede *" hint={editar ? 'não muda depois de criada' : null}>
+              <select required value={redeKey} disabled={editar}
+                onChange={e => { setRedeKey(e.target.value); setClienteId(''); }}
+                className={CLS_INPUT}>
+                <option value="">Selecione a rede...</option>
+                {redesWp.length > 0 && (
+                  <optgroup label="Webposto">
+                    {redesWp.map(r => <option key={r.id} value={chaveRede(r.tipo, r.id)}>{r.nome}</option>)}
+                  </optgroup>
+                )}
+                {redesAs.length > 0 && (
+                  <optgroup label="Autosystem">
+                    {redesAs.map(r => <option key={r.id} value={chaveRede(r.tipo, r.id)}>{r.nome}</option>)}
+                  </optgroup>
+                )}
+              </select>
+            </Campo>
+            <Campo label="Empresa">
+              <select value={clienteId} disabled={editar || !redeId}
+                onChange={e => setClienteId(e.target.value)}
+                className={CLS_INPUT}>
+                <option value="">Toda a rede</option>
+                {empresasDaRede.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
+              </select>
+            </Campo>
+          </div>
+
+          <Campo label="Quem vai ver e responder *">
             <div className="inline-flex rounded-lg overflow-hidden border border-gray-200 mb-2">
-              <button type="button" onClick={() => setTipoEscopo('rede')}
-                className={`px-3 py-1.5 text-[12px] font-semibold inline-flex items-center gap-1 ${tipoEscopo === 'rede' ? 'bg-blue-50 text-blue-700' : 'bg-white text-gray-500 hover:bg-gray-50'}`}>
-                <Network className="h-3 w-3" /> Rede inteira
+              <button type="button" onClick={() => setModoDest('pessoas')}
+                className={`px-3 py-1.5 text-[12px] font-semibold inline-flex items-center gap-1 ${modoDest === 'pessoas' ? 'bg-blue-50 text-blue-700' : 'bg-white text-gray-500 hover:bg-gray-50'}`}>
+                <Users className="h-3 w-3" /> Pessoas específicas
               </button>
-              <button type="button" onClick={() => setTipoEscopo('cliente')}
-                className={`px-3 py-1.5 text-[12px] font-semibold inline-flex items-center gap-1 ${tipoEscopo === 'cliente' ? 'bg-blue-50 text-blue-700' : 'bg-white text-gray-500 hover:bg-gray-50'}`}>
-                <Building2 className="h-3 w-3" /> Cliente específico
+              <button type="button" onClick={() => setModoDest('todos')}
+                className={`px-3 py-1.5 text-[12px] font-semibold inline-flex items-center gap-1 ${modoDest === 'todos' ? 'bg-blue-50 text-blue-700' : 'bg-white text-gray-500 hover:bg-gray-50'}`}>
+                <Network className="h-3 w-3" /> Todos com acesso a Pendências
               </button>
             </div>
-            {tipoEscopo === 'rede' ? (
-              <select required value={chaveApiId} onChange={e => setChaveApiId(e.target.value)}
-                className="w-full h-10 rounded-lg border border-gray-200 px-3 text-sm bg-white focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100">
-                <option value="">Selecione uma rede...</option>
-                {redes.map(r => <option key={r.id} value={r.id}>{r.nome}</option>)}
-              </select>
+
+            {modoDest === 'todos' ? (
+              <p className="text-[11.5px] text-gray-500">
+                Todos os usuários {clienteId ? 'dessa empresa' : 'da rede'} que têm a página Pendências liberada são avisados e podem responder.
+              </p>
+            ) : !redeId ? (
+              <p className="text-[11.5px] text-gray-500">Escolha a rede para ver as pessoas.</p>
+            ) : pessoas === null ? (
+              <p className="text-[11.5px] text-gray-500 inline-flex items-center gap-1.5">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando pessoas...
+              </p>
+            ) : erroPessoas ? (
+              <p className="text-[11.5px] text-red-600">{erroPessoas}</p>
+            ) : pessoas.length === 0 ? (
+              <p className="text-[11.5px] text-amber-700">
+                Nenhum usuário ativo {clienteId ? 'com acesso a essa empresa' : 'nessa rede'}. Cadastre em Cadastros › Usuários.
+              </p>
             ) : (
               <>
-                <select value={chaveApiId} onChange={e => setChaveApiId(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-gray-200 px-3 text-sm bg-white mb-2">
-                  <option value="">Filtrar por rede (opcional)</option>
-                  {redes.map(r => <option key={r.id} value={r.id}>{r.nome}</option>)}
-                </select>
-                <select required value={clienteId} onChange={e => setClienteId(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-gray-200 px-3 text-sm bg-white focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100">
-                  <option value="">Selecione um cliente...</option>
-                  {clientesFiltrados.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
-                </select>
+                <div className="rounded-lg border border-gray-200 divide-y divide-gray-100 max-h-48 overflow-y-auto">
+                  {pessoas.map(u => (
+                    <label key={u.id} className="flex items-center gap-2.5 px-3 py-2 cursor-pointer hover:bg-gray-50">
+                      <input type="checkbox" checked={selecionados.has(u.id)} onChange={() => togglePessoa(u.id)}
+                        className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[12.5px] font-medium text-gray-900 truncate">{u.nome}</span>
+                        <span className="block text-[10.5px] text-gray-500 truncate">{u.email}</span>
+                      </span>
+                      {u.gestor && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 flex-shrink-0" title="Pode gerenciar os usuários da rede">
+                          <UserCog className="h-3 w-3" /> Gestor da rede
+                        </span>
+                      )}
+                      {!u.temPagina && (
+                        <span className="text-[10px] text-gray-400 flex-shrink-0" title="Sem a página Pendências liberada: vê e responde só pelo aviso ao abrir o app">
+                          só pelo aviso
+                        </span>
+                      )}
+                    </label>
+                  ))}
+                </div>
+                <p className="text-[11px] text-gray-500 mt-1.5">
+                  Só as pessoas marcadas veem a pendência: recebem a notificação e o aviso ao abrir o app.
+                  {semPagina > 0 && ' Quem está "só pelo aviso" não tem a página Pendências liberada — responde pelo aviso.'}
+                </p>
               </>
             )}
           </Campo>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Campo label="Aparecer a partir de" hint="opcional · vazio = imediato">
-              <input type="datetime-local" value={mostrarApos} onChange={e => setMostrarApos(e.target.value)}
-                className="w-full h-10 rounded-lg border border-gray-200 px-3 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100" />
-            </Campo>
-            <Campo label="Aparecer até" hint="opcional · vazio = sem prazo">
-              <input type="datetime-local" value={mostrarAte} onChange={e => setMostrarAte(e.target.value)}
-                className="w-full h-10 rounded-lg border border-gray-200 px-3 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100" />
-            </Campo>
+          {/* Agendar / repetir: opcional, recolhido */}
+          <div className="rounded-xl border border-gray-200">
+            <button type="button" onClick={() => setAvancado(v => !v)} aria-expanded={avancado}
+              className="w-full px-3 py-2 flex items-center gap-2 text-left">
+              <Calendar className="h-3.5 w-3.5 text-gray-500" />
+              <span className="text-[12px] font-semibold text-gray-700 flex-1">Agendar ou repetir o aviso</span>
+              <span className="text-[10.5px] text-gray-400">opcional</span>
+              <ChevronDown className={`h-4 w-4 text-gray-400 transition-transform ${avancado ? 'rotate-180' : ''}`} />
+            </button>
+            {avancado && (
+              <div className="px-3 pb-3 space-y-3 border-t border-gray-100 pt-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <Campo label="Aparecer a partir de" hint="vazio = imediato">
+                    <input type="datetime-local" value={mostrarApos} onChange={e => setMostrarApos(e.target.value)}
+                      className={CLS_INPUT} />
+                  </Campo>
+                  <Campo label="Aparecer até" hint="vazio = sem prazo">
+                    <input type="datetime-local" value={mostrarAte} onChange={e => setMostrarAte(e.target.value)}
+                      className={CLS_INPUT} />
+                  </Campo>
+                </div>
+                {mostrarApos && new Date(mostrarApos) > new Date() && (
+                  <p className="text-[11px] text-amber-700">
+                    Agendada: a notificação não é enviada agora — o cliente vê o aviso ao abrir o app a partir dessa data.
+                  </p>
+                )}
+                <Campo label="Frequência de exibição" hint="passo a passo">
+                  <WizardRecorrencia
+                    tipo={recTipo} setTipo={setRecTipo}
+                    dias={recDias} toggleDia={toggleDiaSemana}
+                    intervalo={recIntervalo} setIntervalo={setRecIntervalo}
+                  />
+                </Campo>
+              </div>
+            )}
           </div>
 
-          <Campo label="Frequência de exibição" hint="passo a passo">
-            <WizardRecorrencia
-              tipo={recTipo} setTipo={setRecTipo}
-              dias={recDias} toggleDia={toggleDiaSemana}
-              intervalo={recIntervalo} setIntervalo={setRecIntervalo}
-            />
-          </Campo>
+          {erro && (
+            <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-700" role="alert">{erro}</p>
+          )}
         </div>
 
         <div className="px-5 py-3 border-t border-gray-100 bg-gray-50/40 flex items-center justify-end gap-2">
@@ -571,7 +811,7 @@ function ModalPendencia({ pendencia, redes, clientes, onSalvar, onFechar }) {
           <button type="submit" disabled={salvando}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-xs font-semibold text-white">
             {salvando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-            {pendencia ? 'Salvar alterações' : 'Criar pendência'}
+            {editar ? 'Salvar alterações' : 'Enviar pendência'}
           </button>
         </div>
       </form>
@@ -591,42 +831,48 @@ function Campo({ label, hint, children }) {
   );
 }
 
-function ModalRespostas({ pendencia, respostas, texto, setTexto, enviando, onEnviar, onFechar }) {
+function ModalRespostas({ pendencia, respostas, texto, setTexto, enviando, onEnviar, onResolver, onFechar }) {
+  const fimRef = useRef(null);
+  useEffect(() => { fimRef.current?.scrollIntoView({ block: 'nearest' }); }, [respostas]);
+  const escopo = escopoDe(pendencia);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4" onClick={onFechar}>
       <div onClick={e => e.stopPropagation()}
         className="bg-white rounded-2xl shadow-2xl border border-gray-200 w-full max-w-2xl max-h-[85vh] overflow-hidden flex flex-col">
         <div className="px-5 py-3 border-b border-gray-100 flex items-center gap-3">
-          <MessageSquare className="h-4 w-4 text-blue-500" />
+          <MessageSquare className="h-4 w-4 text-blue-500 flex-shrink-0" />
           <div className="min-w-0 flex-1">
             <h2 className="text-[13.5px] font-bold text-gray-900 truncate">{pendencia.titulo}</h2>
-            <p className="text-[10.5px] text-gray-500">Conversa com o cliente</p>
+            <p className="text-[10.5px] text-gray-500 truncate">
+              {escopo.label} · para {resumoDestinatarios(pendencia)}
+            </p>
           </div>
-          <button onClick={onFechar} className="text-gray-400 hover:text-gray-700 p-1 rounded hover:bg-gray-100">
+          <ChipSituacao pendencia={pendencia} />
+          {pendencia.status === 'aberta' && (
+            <button onClick={onResolver}
+              className="inline-flex items-center gap-1 rounded-md bg-emerald-600 hover:bg-emerald-700 px-2 py-1 text-[11px] font-semibold text-white flex-shrink-0">
+              <CheckCircle2 className="h-3 w-3" />
+              Resolver
+            </button>
+          )}
+          <button onClick={onFechar} className="text-gray-400 hover:text-gray-700 p-1 rounded hover:bg-gray-100 flex-shrink-0">
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="p-4 overflow-y-auto flex-1 bg-gray-50/40 space-y-2.5">
-          {respostas.length === 0 ? (
-            <p className="text-center text-[12px] text-gray-400 py-8">Nenhuma mensagem ainda.</p>
-          ) : respostas.map(r => (
-            <div key={r.id} className={`flex ${r.autor_tipo === 'admin' ? 'justify-end' : 'justify-start'}`}>
-              <div className={`max-w-[78%] rounded-2xl px-3 py-2 ${
-                r.autor_tipo === 'admin' ? 'bg-blue-600 text-white' : 'bg-white border border-gray-200 text-gray-800'
-              }`}>
-                <p className={`text-[10px] mb-0.5 ${r.autor_tipo === 'admin' ? 'text-blue-100' : 'text-gray-500'}`}>
-                  {r.autor_nome || (r.autor_tipo === 'admin' ? 'CCI' : 'Cliente')} · {fmtDataHora(r.criada_em)}
-                </p>
-                <p className="text-[12.5px] whitespace-pre-wrap break-words">{r.texto}</p>
-              </div>
-            </div>
-          ))}
+        <div className="p-4 overflow-y-auto flex-1 bg-gray-50/40">
+          {pendencia.descricao && (
+            <p className="mb-3 rounded-lg border border-gray-200 bg-white px-3 py-2 text-[12px] text-gray-700 whitespace-pre-wrap break-words">
+              {pendencia.descricao}
+            </p>
+          )}
+          <ConversaPendencia respostas={respostas} lado="admin" vazio="Nenhuma mensagem ainda. O cliente responde pelo portal." />
+          <div ref={fimRef} />
         </div>
 
         <div className="p-3 border-t border-gray-100 flex gap-2">
           <textarea value={texto} onChange={e => setTexto(e.target.value)}
-            placeholder="Escreva sua mensagem..."
+            placeholder="Escreva sua mensagem... (Ctrl+Enter envia)"
             rows={2}
             onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) onEnviar(); }}
             className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 resize-none" />
