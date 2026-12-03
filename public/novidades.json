@@ -2,6 +2,19 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.33.2",
+      "data": "2026-12-02",
+      "resumo": "Aviso de pendências aparece sempre que você entra, também no computador.",
+      "itens": [
+        {
+          "tipo": "correcao",
+          "publico": "cliente",
+          "titulo": "Aviso de pendências no computador",
+          "descricao": "No computador, o aviso de pendências não voltava depois de sair e entrar de novo ou de recarregar a página. Agora ele aparece a cada entrada no portal e a cada vez que a página é aberta ou recarregada, como já acontecia no celular."
+        }
+      ]
+    },
+    {
       "versao": "1.33.1",
       "data": "2026-12-02",
       "resumo": "Aviso de pendências mais simples: um toque leva para a página Pendências.",

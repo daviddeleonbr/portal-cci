@@ -1,8 +1,13 @@
-// Aviso que aparece ao ABRIR o app (1x por sessão de aba) quando a CCI tem
-// pendências esperando esse usuário. É só um chamado: diz que há pendências que
-// merecem atenção e, ao clicar, leva para a página Pendências — é lá que ele lê
-// e responde. "Agora não" fecha; volta na próxima vez que abrir o app, enquanto
-// houver pendência esperando por ele (regra em pendenciasParaModal).
+// Aviso que aparece ao ABRIR o app quando a CCI tem pendências esperando esse
+// usuário. É só um chamado: diz que há pendências que merecem atenção e, ao
+// clicar, leva para a página Pendências — é lá que ele lê e responde.
+// "Agora não" fecha; volta na próxima vez que abrir o app, enquanto houver
+// pendência esperando por ele (regra em pendenciasParaModal).
+//
+// "Abrir o app" = cada carregamento da página (abrir, recarregar) e cada login.
+// O "já mostrei" fica só na memória (por usuário + login): navegar entre as
+// páginas não repete o aviso. Antes ficava no sessionStorage, que no computador
+// sobrevive a sair/entrar, ao F5 e até a reabrir a aba — o aviso não voltava.
 
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -10,7 +15,7 @@ import { X, AlertTriangle, ArrowRight } from 'lucide-react';
 import { useClienteSession } from '../../../hooks/useAuth';
 import * as svc from '../../../services/pendenciasService';
 
-const FLAG_KEY = 'cci-pendencias-mostradas-v2';
+let avisoMostradoPara = null; // `${usuarioId}|${loggedAt}` do último aviso mostrado neste carregamento
 
 export default function ModalPendenciasLogin() {
   const session = useClienteSession();
@@ -20,22 +25,20 @@ export default function ModalPendenciasLogin() {
   const escopo = useMemo(() => svc.escopoDaSessao(session),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [session?.usuario?.id, session?.chaveApi?.id, session?.asRede?.id, (session?.clientesRede || []).map(c => c.id).join(',')]);
-  const chaveSessao = String(escopo.usuarioId || escopo.chaveApiId || escopo.asRedeId || '');
+  const idSessao = String(escopo.usuarioId || escopo.chaveApiId || escopo.asRedeId || '');
+  const chaveSessao = idSessao ? `${idSessao}|${session?.loggedAt || ''}` : '';
   const paginaPendencias = `/cliente/${tipoCliente === 'autosystem' ? 'autosystem' : 'webposto'}/pendencias`;
 
   const [total, setTotal] = useState(0);
   const [fechado, setFechado] = useState(false);
 
-  const marcarMostrado = () => {
-    try { sessionStorage.setItem(FLAG_KEY, chaveSessao); } catch { /* noop */ }
-  };
+  const marcarMostrado = () => { avisoMostradoPara = chaveSessao; };
 
   useEffect(() => {
     if (!chaveSessao) return undefined;
-    // Se já foi mostrado nessa sessão pra esse usuário, não mostra de novo
-    try {
-      if (sessionStorage.getItem(FLAG_KEY) === chaveSessao) { setFechado(true); return undefined; }
-    } catch { /* noop */ }
+    // Já mostrado neste carregamento pra esse login: não repete ao navegar
+    if (avisoMostradoPara === chaveSessao) { setFechado(true); return undefined; }
+    setFechado(false); setTotal(0); // outro login na mesma página: avalia de novo
     let vivo = true;
     (async () => {
       try {
@@ -56,7 +59,7 @@ export default function ModalPendenciasLogin() {
     })();
     return () => { vivo = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chaveSessao]);
+  }, [chaveSessao, escopo.clientesIds.join(',')]);
 
   // Já está na página Pendências (ex.: veio pela notificação): o aviso não
   // tem o que dizer — conta como mostrado nessa sessão.
