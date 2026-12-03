@@ -2,6 +2,19 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.33.4",
+      "data": "2026-12-03",
+      "resumo": "Editar usuário de cliente volta a salvar sem erro.",
+      "itens": [
+        {
+          "tipo": "correcao",
+          "publico": "admin",
+          "titulo": "Salvar usuário de cliente",
+          "descricao": "Ao editar um usuário de cliente em Usuários do Sistema, aparecia o erro \"Redes e empresas por admin valem só para usuários admin\" e a janela não fechava. Agora salva normalmente."
+        }
+      ]
+    },
+    {
       "versao": "1.33.3",
       "data": "2026-12-03",
       "resumo": "Ao excluir a última empresa de uma rede, o sistema oferece excluir a rede também.",

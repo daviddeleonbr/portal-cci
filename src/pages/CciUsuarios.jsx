@@ -90,7 +90,10 @@ export default function CciUsuarios({ embedded = false }) {
   const salvar = async (form) => {
     try {
       if (form.id) {
-        await usuariosService.atualizarUsuario(form.id, form);
+        // O modal não edita redes do admin N1 (isso é no painel de acessos) —
+        // não reenvia o acesso_redes que veio carregado junto com o usuário.
+        const { acesso_redes: _ignorado, ...dados } = form;
+        await usuariosService.atualizarUsuario(form.id, dados);
         showToast('success', 'Usuário atualizado');
       } else {
         await usuariosService.criarUsuario(form);

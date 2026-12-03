@@ -255,8 +255,9 @@ export async function atualizarUsuario(id, campos) {
   const { error } = await supabase.rpc('cci_gerir_atualizar_usuario', { p_id: id, p_dados: payload });
   if (error) throw error;
 
-  // Redes/empresas do admin N1 (migration 238) — só quando o painel mexeu.
-  if ('acesso_redes' in campos) await definirAcessoRedes(id, campos.acesso_redes);
+  // Redes/empresas do admin N1 (migration 238) — só quando o painel mexeu e
+  // só p/ admin (a RPC recusa usuário cliente: "valem só para usuários admin").
+  if ('acesso_redes' in campos && payload.tipo === 'admin') await definirAcessoRedes(id, campos.acesso_redes);
 
   // Troca de senha (se informada) — com HASH server-side.
   if (senha) {
