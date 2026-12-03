@@ -57,7 +57,6 @@ const navigationAll = [
       { name: 'Análise de Lançamentos', href: '/admin/consultoria/analise-lancamentos', icon: FlaskConical, permissao: 'relatorios_cliente' },
       { name: 'Análise de Cartões', href: '/admin/consultoria/analise-cartoes', icon: CreditCard, nivelMinimo: 3 }, // em teste: só admin N3 por enquanto
       { name: 'Relatórios BI', href: '/admin/relatorios-bi', icon: PieChart, permissao: 'relatorios_bi' },
-      { name: 'Caixa Administrativo', href: '/admin/bpo/caixa-administrativo', icon: WalletCards, permissao: 'caixa_administrativo' },
     ],
   },
   {
@@ -65,6 +64,7 @@ const navigationAll = [
     items: [
       { name: 'Tarefas', href: '/admin/tarefas', icon: ListChecks, permissao: 'tarefas' },
       { name: 'Conciliação de Caixas', href: '/admin/bpo/conciliacao-caixas', icon: Coins, permissao: 'conciliacao_caixas' },
+      { name: 'Caixa Administrativo', href: '/admin/bpo/caixa-administrativo', icon: WalletCards, permissao: 'caixa_administrativo' },
       { name: 'Contas a Pagar', href: '/admin/bpo/contas-pagar', icon: ArrowUpRight, permissao: 'bpo_contas_pagar' },
       { name: 'Contas a Receber', href: '/admin/bpo/contas-receber', icon: ArrowDownLeft, permissao: 'bpo_contas_receber' },
       { name: 'LMC', href: '/admin/bpo/lmc', icon: Fuel, permissao: 'lmc' },

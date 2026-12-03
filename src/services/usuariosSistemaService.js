@@ -90,7 +90,7 @@ export const PERMISSOES_ADMIN = [
   { key: 'analise_ia', label: 'Análise com IA (Claude)', grupo: 'Consultoria' },
   { key: 'conciliacao_caixas', label: 'Conciliação de Caixas', grupo: 'BPO' },
   { key: 'lmc', label: 'LMC · Livro de Movimentação de Combustíveis (Webposto)', grupo: 'BPO' },
-  { key: 'caixa_administrativo', label: 'Caixa Administrativo', grupo: 'Consultoria' },
+  { key: 'caixa_administrativo', label: 'Caixa Administrativo', grupo: 'BPO' },
   { key: 'uso_portal', label: 'Uso do Portal (analytics)', grupo: 'Comunicação' },
   { key: 'pendencias', label: 'Pendências (dúvidas enviadas aos clientes e respostas)', grupo: 'BPO' },
   { key: 'portal_demo', label: 'Portal cliente · Demo', grupo: 'Configurações' },
