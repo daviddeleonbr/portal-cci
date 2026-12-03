@@ -254,8 +254,11 @@ export default function App() {
           <Route path="/cliente/webposto/tarefas" element={<RequirePermissaoCliente permissao="tarefas"><ClienteTarefas /></RequirePermissaoCliente>} />
           <Route path="/cliente/webposto/acessos" element={<RequirePermissaoCliente permissao="acessos"><ClienteAcessos /></RequirePermissaoCliente>} />
           <Route path="/cliente/webposto/lmc" element={<RequirePermissaoCliente permissao="lmc"><WpLmc /></RequirePermissaoCliente>} />
-          <Route path="/cliente/webposto/pendencias" element={<RequirePermissaoCliente permissao="pendencias"><WpPendencias /></RequirePermissaoCliente>} />
-          <Route path="/cliente/autosystem/pendencias" element={<RequirePermissaoCliente permissao="pendencias"><WpPendencias /></RequirePermissaoCliente>} />
+          {/* Sem guarda de permissão: quem a CCI escolheu como destinatário chega aqui pelo
+              aviso/notificação mesmo sem "Pendências" no menu — e aí só vê as destinadas a ele
+              (pendenciasService.listarAbertasCliente). A permissão controla o item do menu. */}
+          <Route path="/cliente/webposto/pendencias" element={<WpPendencias />} />
+          <Route path="/cliente/autosystem/pendencias" element={<WpPendencias />} />
           <Route path="/cliente/webposto/usuarios" element={<RequirePermissaoCliente permissao="gerenciar_usuarios"><WpUsuarios /></RequirePermissaoCliente>} />
           <Route path="/cliente/webposto/comercial" element={<Navigate to="/cliente/webposto/comercial/vendas" replace />} />
           <Route path="/cliente/webposto/comercial/vendas" element={<RequirePermissaoCliente permissao="comercial_vendas"><ErrorBoundary><WpComercialVendas /></ErrorBoundary></RequirePermissaoCliente>} />

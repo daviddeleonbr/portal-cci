@@ -2,6 +2,31 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.33.1",
+      "data": "2026-12-02",
+      "resumo": "Aviso de pendências mais simples: um toque leva para a página Pendências.",
+      "itens": [
+        {
+          "tipo": "melhoria",
+          "publico": "cliente",
+          "titulo": "Aviso de pendências mais simples",
+          "descricao": "Ao abrir o app, um único aviso informa que a CCI tem pendências para você. Toque nele para ir à página Pendências, onde você lê e responde cada uma."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "admin",
+          "titulo": "Pendências para quem não tem a página no menu",
+          "descricao": "Quem for marcado como destinatário abre a página Pendências pelo aviso ou pela notificação, mesmo sem ter Pendências no menu, e vê só o que foi enviado para ele."
+        },
+        {
+          "tipo": "correcao",
+          "publico": "admin",
+          "titulo": "Pendência agendada avisa na hora marcada",
+          "descricao": "Pendência com \"Aparecer a partir de\" no futuro não enviava notificação. Agora a notificação sai quando o horário chega, em até 5 minutos, ou na hora, se você editar e tirar a data."
+        }
+      ]
+    },
+    {
       "versao": "1.33.0",
       "data": "2026-12-02",
       "resumo": "Pendências: a CCI escolhe quem recebe, a pessoa é avisada e responde direto no aviso.",

@@ -3,8 +3,9 @@
 // Pendência = assunto criado pelo admin que o cliente precisa responder
 // ou tomar ciência (ex.: "o que é este PIX no extrato?"). Vai para a rede
 // inteira, uma empresa ou PESSOAS específicas (destinatarios). O cliente é
-// avisado no sino/push (gatilho no banco — migration 246), vê um modal ao
-// abrir o app e responde. Fica aberta até o admin marcar como resolvida.
+// avisado no sino/push (gatilho no banco — migration 246), vê um aviso ao
+// abrir o app que leva à página Pendências e responde por lá. Fica aberta até
+// o admin marcar como resolvida.
 
 import { supabase } from '../lib/supabase';
 import { listarUsuariosDaRede } from './usuariosSistemaService';
@@ -51,7 +52,7 @@ export async function listarPessoasDaRede({ chaveApiId = null, asRedeId = null, 
       // quem administra os usuários da rede (em geral o proprietário/gestor) —
       // hoje nenhum usuário de cliente usa is_master, então a pista é a permissão
       gestor: !!u.is_master || (u.permissoes || []).includes('gerenciar_usuarios'),
-      // sem a página Pendências a pessoa só vê (e responde) pelo aviso ao abrir o app
+      // sem "Pendências" no menu a pessoa chega pelo aviso ou pela notificação
       temPagina: !!u.is_master || (u.permissoes || []).includes('pendencias'),
     }))
     .sort((a, b) => (Number(b.gestor) - Number(a.gestor)) || String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
@@ -296,6 +297,8 @@ export const aguardandoCliente = (p) => p?.status === 'aberta' && p?.ultima_resp
 export function escopoDaSessao(session) {
   return {
     usuarioId:   session?.usuario?.id || null,
+    // tem "Pendências" no menu? Sem a permissão, só enxerga as destinadas a ele
+    temPagina:   (session?.usuario?.permissoes || []).includes('pendencias'),
     chaveApiId:  session?.chaveApi?.id || null,
     asRedeId:    session?.asRede?.id || null,
     clientesIds: (session?.clientesRede || []).map(c => c.id),
@@ -305,11 +308,15 @@ export function escopoDaSessao(session) {
 // Pendências ABERTAS para esse usuário agora (página e badge do menu):
 //   - status = 'aberta'
 //   - escopo: rede dele (Webposto ou Autosystem) OU uma das empresas dele
-//   - destinada a ele (sem lista = todos) — a RLS já garante; o filtro daqui
-//     vale para o modo demo, em que o token é de admin
+//   - destinada a ele: escolhido como destinatário OU, se tem a permissão
+//     `pendencias`, também as enviadas a "todos" (sem lista). Quem NÃO tem a
+//     permissão só vê as que a CCI mandou para ele (aviso, notificação e página
+//     seguem a mesma regra). No modo demo (id não é uuid) não aparece nenhuma
+//     com destinatário.
 //   - dentro da janela mostrar_apos / mostrar_ate
-export async function listarAbertasCliente({ usuarioId, chaveApiId, asRedeId, clientesIds = [] }) {
+export async function listarAbertasCliente({ usuarioId, temPagina = true, chaveApiId, asRedeId, clientesIds = [] }) {
   if (clientesIds.length === 0 && !chaveApiId && !asRedeId) return [];
+  if (!temPagina && !ehUuid(usuarioId)) return [];
 
   const agora = new Date().toISOString();
   const condEscopo = [];
@@ -324,10 +331,9 @@ export async function listarAbertasCliente({ usuarioId, chaveApiId, asRedeId, cl
     .or(condEscopo.join(','))
     .or(`mostrar_apos.is.null,mostrar_apos.lte.${agora}`)
     .or(`mostrar_ate.is.null,mostrar_ate.gte.${agora}`);
-  // modo demo: o id é "demo-<uuid>" (não é uuid) → só as sem destinatário
-  q = ehUuid(usuarioId)
-    ? q.or(`destinatarios.is.null,destinatarios.cs.{${usuarioId}}`)
-    : q.is('destinatarios', null);
+  if (!temPagina)             q = q.contains('destinatarios', [usuarioId]);
+  else if (ehUuid(usuarioId)) q = q.or(`destinatarios.is.null,destinatarios.cs.{${usuarioId}}`);
+  else                        q = q.is('destinatarios', null);
   const { data, error } = await q;
   if (error) throw error;
 

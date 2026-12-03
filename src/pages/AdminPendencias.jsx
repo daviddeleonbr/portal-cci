@@ -3,7 +3,8 @@
 // CRUD de pendências CCI → clientes. Cada pendência vai para uma rede inteira
 // (Webposto ou Autosystem) ou para uma empresa, e pode ser direcionada a
 // PESSOAS específicas (ex.: só o proprietário). O cliente é avisado no sino/push,
-// vê um modal ao abrir o app e responde; a resposta volta como notificação aqui.
+// vê um aviso ao abrir o app que leva à página Pendências, e responde por lá; a
+// resposta volta como notificação aqui.
 // Tem prioridade (alta/média/baixa) e, opcionalmente, janela de exibição e
 // repetição. Fica visível na lista até o admin marcar como resolvida.
 // `?pendencia=<id>` (link da notificação) já abre a conversa.
@@ -746,8 +747,8 @@ function ModalPendencia({ pendencia, destinos, pendencias, onSalvar, onFechar })
                         </span>
                       )}
                       {!u.temPagina && (
-                        <span className="text-[10px] text-gray-400 flex-shrink-0" title="Sem a página Pendências liberada: vê e responde só pelo aviso ao abrir o app">
-                          só pelo aviso
+                        <span className="text-[10px] text-gray-400 flex-shrink-0" title="Sem Pendências no menu: abre a página pelo aviso ou pela notificação e vê só o que foi enviado para ela">
+                          sem menu
                         </span>
                       )}
                     </label>
@@ -755,7 +756,7 @@ function ModalPendencia({ pendencia, destinos, pendencias, onSalvar, onFechar })
                 </div>
                 <p className="text-[11px] text-gray-500 mt-1.5">
                   Só as pessoas marcadas veem a pendência: recebem a notificação e o aviso ao abrir o app.
-                  {semPagina > 0 && ' Quem está "só pelo aviso" não tem a página Pendências liberada — responde pelo aviso.'}
+                  {semPagina > 0 && ' Quem está "sem menu" não tem Pendências no menu: abre a página pelo aviso ou pela notificação e vê só o que foi enviado para ela.'}
                 </p>
               </>
             )}
@@ -784,7 +785,7 @@ function ModalPendencia({ pendencia, destinos, pendencias, onSalvar, onFechar })
                 </div>
                 {mostrarApos && new Date(mostrarApos) > new Date() && (
                   <p className="text-[11px] text-amber-700">
-                    Agendada: a notificação não é enviada agora — o cliente vê o aviso ao abrir o app a partir dessa data.
+                    Agendada: a notificação e o aviso só saem a partir dessa data (a notificação vai em até 5 minutos depois do horário).
                   </p>
                 )}
                 <Campo label="Frequência de exibição" hint="passo a passo">
