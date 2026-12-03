@@ -47,24 +47,12 @@ Deno.serve(async (req) => {
       return json({ primeiroAcesso });
     }
 
+    // "definir" foi desativado em 03/12/2026: deixava qualquer pessoa que
+    // soubesse o e-mail de um cliente sem senha definir a senha dele. O
+    // primeiro acesso agora é por link enviado ao e-mail (auth-reset,
+    // action "solicitar" com primeiroAcesso: true).
     if (action === "definir") {
-      if (!emailNorm) return json({ ok: false, error: "Informe o e-mail." }, 400);
-      if (!novaSenha || String(novaSenha).length < 6) {
-        return json({ ok: false, error: "A senha precisa ter ao menos 6 caracteres." }, 400);
-      }
-      const { data: usuario } = await supabase
-        .from("cci_usuarios_sistema")
-        .select("id, senha_hash, tipo, status")
-        .eq("email", emailNorm)
-        .maybeSingle();
-      if (!usuario || usuario.tipo !== "cliente" || usuario.status !== "ativo") {
-        return json({ ok: false, error: "Usuário inválido." }, 400);
-      }
-      if (usuario.senha_hash !== null && usuario.senha_hash !== "") {
-        return json({ ok: false, error: "Este e-mail já tem senha cadastrada. Use a tela de login." }, 400);
-      }
-      await supabase.rpc("cci_definir_senha", { p_usuario_id: usuario.id, p_senha: novaSenha });
-      return json({ ok: true });
+      return json({ ok: false, error: "Use o link enviado para o seu e-mail para criar a senha." }, 410);
     }
 
     return json({ error: "Ação inválida." }, 400);

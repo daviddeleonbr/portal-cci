@@ -1,13 +1,16 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Eye, EyeOff, ArrowRight, KeyRound, AlertCircle, ArrowLeft, Loader2, CheckCircle2 } from 'lucide-react';
+import { ArrowRight, KeyRound, AlertCircle, ArrowLeft, Loader2, CheckCircle2, MailCheck } from 'lucide-react';
 import { getClienteSession } from '../../lib/auth';
 import LogoCCI from '../../components/ui/LogoCCI';
-import {
-  verificarPrimeiroAcesso,
-  definirSenhaPrimeiroAcesso,
-} from '../../services/userImportService';
+import { verificarPrimeiroAcesso } from '../../services/userImportService';
+import { solicitarPrimeiroAcesso } from '../../services/authResetService';
+
+// Primeiro acesso por link no e-mail: antes esta tela deixava definir a senha
+// direto, e qualquer pessoa que soubesse o e-mail de um cliente sem senha podia
+// criar a senha dele. Agora ela só pede o envio do link; a senha é criada na
+// tela de /redefinir-senha, que só quem tem acesso à caixa de e-mail abre.
 
 export default function ClienteCriarSenha() {
   const navigate = useNavigate();
@@ -16,10 +19,7 @@ export default function ClienteCriarSenha() {
 
   const [verificando, setVerificando] = useState(true);
   const [elegivel, setElegivel] = useState(false);
-  const [senha, setSenha] = useState('');
-  const [confirmacao, setConfirmacao] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
+  const [enviado, setEnviado] = useState(false);
   const [loading, setLoading] = useState(false);
   const [erro, setErro] = useState('');
 
@@ -46,20 +46,17 @@ export default function ClienteCriarSenha() {
     return () => { cancel = true; };
   }, [email]);
 
-  const valido = senha.length >= 6 && senha === confirmacao;
-
-  const submit = async (e) => {
+  const enviarLink = async (e) => {
     e.preventDefault();
     setErro('');
-    if (senha.length < 6) { setErro('A senha precisa ter ao menos 6 caracteres.'); return; }
-    if (senha !== confirmacao) { setErro('A confirmação não bate com a senha.'); return; }
-
     setLoading(true);
     try {
-      const session = await definirSenhaPrimeiroAcesso(email, senha);
-      navigate(`/cliente/${session.tipoCliente || 'webposto'}/dashboard`, { replace: true });
+      const r = await solicitarPrimeiroAcesso(email);
+      if (r.ok) { setEnviado(true); return; }
+      if (r.motivo === 'nao_elegivel') { setElegivel(false); return; }
+      setErro('Não conseguimos enviar o e-mail agora. Tente novamente em alguns minutos ou fale com a CCI.');
     } catch (err) {
-      setErro(err.message || 'Falha ao criar a senha.');
+      setErro(err.message || 'Falha ao enviar o link.');
     } finally {
       setLoading(false);
     }
@@ -106,7 +103,7 @@ export default function ClienteCriarSenha() {
             Crie sua senha
           </h1>
           <p className="text-slate-400 mb-8 text-[14px] leading-relaxed">
-            Identificamos que este é seu primeiro acesso. Defina uma senha para entrar.
+            Identificamos que este é seu primeiro acesso. Para sua segurança, vamos enviar um link para o seu e-mail — por ele você cria a senha.
           </p>
 
           {verificando ? (
@@ -126,7 +123,14 @@ export default function ClienteCriarSenha() {
               corpo={<>Use a tela de login com sua senha atual. Esqueceu? Clique em <em>“Esqueceu a senha?”</em> no login.</>}
             />
           ) : (
-            <form onSubmit={submit} className="space-y-5">
+            enviado ? (
+              <MensagemBloqueio
+                icone={<MailCheck className="h-5 w-5 text-emerald-300" />}
+                titulo="Link enviado"
+                corpo={<>Enviamos para <strong className="text-slate-200">{email}</strong> um link para criar sua senha (válido por 48 horas). Abra o e-mail e clique em <em>“Criar minha senha”</em>. Não chegou? Veja a caixa de spam.</>}
+              />
+            ) : (
+            <form onSubmit={enviarLink} className="space-y-5">
               {erro && (
                 <motion.div
                   initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }}
@@ -143,52 +147,20 @@ export default function ClienteCriarSenha() {
                   className="w-full h-11 rounded-xl border border-white/10 bg-white/[0.02] px-4 text-sm text-slate-400 cursor-not-allowed" />
               </div>
 
-              <div>
-                <label className="block text-[12px] font-medium text-slate-300 mb-1.5 uppercase tracking-wider">Nova senha</label>
-                <div className="relative">
-                  <input type={showPassword ? 'text' : 'password'} required autoFocus
-                    value={senha} onChange={(e) => setSenha(e.target.value)}
-                    minLength={6}
-                    className="w-full h-11 rounded-xl border border-white/10 bg-white/[0.03] px-4 pr-11 text-sm text-white placeholder:text-slate-500 focus:border-blue-400/60 focus:bg-white/[0.05] focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-all backdrop-blur"
-                    placeholder="Mínimo 6 caracteres" />
-                  <button type="button" onClick={() => setShowPassword(s => !s)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition-colors">
-                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[12px] font-medium text-slate-300 mb-1.5 uppercase tracking-wider">Confirme a senha</label>
-                <div className="relative">
-                  <input type={showConfirm ? 'text' : 'password'} required
-                    value={confirmacao} onChange={(e) => setConfirmacao(e.target.value)}
-                    minLength={6}
-                    className="w-full h-11 rounded-xl border border-white/10 bg-white/[0.03] px-4 pr-11 text-sm text-white placeholder:text-slate-500 focus:border-blue-400/60 focus:bg-white/[0.05] focus:outline-none focus:ring-2 focus:ring-blue-500/20 transition-all backdrop-blur"
-                    placeholder="Repita a senha" />
-                  <button type="button" onClick={() => setShowConfirm(s => !s)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition-colors">
-                    {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                </div>
-                {confirmacao && senha !== confirmacao && (
-                  <p className="mt-1.5 text-[11px] text-amber-300">As senhas não batem.</p>
-                )}
-              </div>
-
-              <button type="submit" disabled={loading || !valido}
+              <button type="submit" disabled={loading}
                 className="group relative w-full h-12 flex items-center justify-center gap-2 rounded-xl bg-blue-500 text-sm font-semibold text-white shadow-xl shadow-blue-500/30 hover:bg-blue-400 hover:shadow-blue-400/50 hover:scale-[1.01] focus:outline-none focus:ring-2 focus:ring-blue-400 focus:ring-offset-2 focus:ring-offset-[#070912] disabled:opacity-50 disabled:hover:scale-100 disabled:cursor-not-allowed transition-all">
                 <span className="absolute inset-0 rounded-xl bg-blue-400 opacity-0 group-hover:opacity-100 blur-md transition-opacity -z-10" />
                 {loading ? (
                   <div className="h-5 w-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                 ) : (
                   <>
-                    Criar senha e entrar
+                    Enviar link para meu e-mail
                     <ArrowRight className="h-4 w-4 group-hover:translate-x-0.5 transition-transform" />
                   </>
                 )}
               </button>
             </form>
+            )
           )}
 
           <div className="mt-8 pt-6 border-t border-white/10 text-center">

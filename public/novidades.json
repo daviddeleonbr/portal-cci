@@ -2,6 +2,31 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.33.6",
+      "data": "2026-12-03",
+      "resumo": "Primeiro acesso e recuperação de senha agora só por link no e-mail.",
+      "itens": [
+        {
+          "tipo": "melhoria",
+          "publico": "cliente",
+          "titulo": "Primeiro acesso por e-mail",
+          "descricao": "No primeiro acesso, você recebe no seu e-mail um link para criar a senha (válido por 48 horas). Assim só você, dono do e-mail, consegue criar a senha da sua conta."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "todos",
+          "titulo": "Recuperação de senha só pelo e-mail",
+          "descricao": "O link de \"Esqueceu a senha?\" agora chega sempre por e-mail e não aparece mais na tela. Se o e-mail não chegar, veja a caixa de spam ou peça à CCI um reset de senha."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "admin",
+          "titulo": "Nova pendência não fecha sem querer",
+          "descricao": "A janela de criar ou editar pendência não fecha mais ao clicar fora dela — só pelo X ou por Cancelar. Assim você não perde o que já digitou."
+        }
+      ]
+    },
+    {
       "versao": "1.33.5",
       "data": "2026-12-03",
       "resumo": "Mais segurança: senha temporária aleatória no reset e chave da IA guardada só no servidor.",

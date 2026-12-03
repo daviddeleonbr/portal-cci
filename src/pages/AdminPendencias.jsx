@@ -633,8 +633,10 @@ function ModalPendencia({ pendencia, destinos, pendencias, onSalvar, onFechar })
   const semPagina = (pessoas || []).filter(u => selecionados.has(u.id) && !u.temPagina).length;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4" onClick={onFechar}>
-      <form onClick={e => e.stopPropagation()} onSubmit={submit}
+    // Sem fechar ao clicar fora: um clique sem querer perdia o que já foi
+    // digitado. Fecha só pelo X ou por Cancelar.
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
+      <form onSubmit={submit}
         className="bg-white rounded-2xl shadow-2xl border border-gray-200 w-full max-w-xl max-h-[90vh] overflow-hidden flex flex-col">
         <div className="px-5 py-3 border-b border-gray-100 flex items-center justify-between gap-3">
           <h2 className="text-[14px] font-bold text-gray-900">

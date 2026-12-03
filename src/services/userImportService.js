@@ -2,12 +2,10 @@
 // userImportService — fluxo de "primeiro acesso" (usuários
 // cadastrados sem senha → criar senha no primeiro login).
 //
-// A verificação e a definição da senha rodam na Edge Function
+// A verificação roda na Edge Function
 // `auth-primeiro-acesso` (service_role) — o navegador não lê/escreve
 // `cci_usuarios_sistema` direto. Primeiro acesso = senha_hash IS NULL.
 // ============================================================
-
-import { loginCliente } from '../lib/auth';
 
 const URL = import.meta.env.VITE_SUPABASE_URL;
 const ANON = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -41,15 +39,6 @@ export async function verificarPrimeiroAcesso(email) {
   }
 }
 
-// Define a senha do primeiro acesso (hash, server-side) e já autentica.
-// Falha se o usuário já tem senha (proteção contra reescrita).
-export async function definirSenhaPrimeiroAcesso(email, novaSenha) {
-  const emailNorm = (email || '').trim().toLowerCase();
-  if (!emailNorm) throw new Error('Informe o e-mail.');
-  if (!novaSenha || novaSenha.length < 6) throw new Error('A senha precisa ter ao menos 6 caracteres.');
-
-  const data = await chamar('definir', { email: emailNorm, novaSenha });
-  if (!data.ok) throw new Error(data.error || 'Falha ao salvar a senha.');
-
-  return loginCliente(emailNorm, novaSenha);
-}
+// A senha do primeiro acesso não é mais definida aqui: o cliente recebe um link
+// por e-mail (authResetService.solicitarPrimeiroAcesso) e cria a senha na tela
+// de /redefinir-senha. Assim só quem tem acesso à caixa de e-mail cria a senha.

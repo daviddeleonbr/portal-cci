@@ -4,7 +4,16 @@
 // que `password_reset_tokens` e `cci_usuarios_sistema` possam ser travados
 // contra a anon key. Roda PRÉ-LOGIN → deployar com --no-verify-jwt.
 //
-// Body: { action: 'solicitar'|'validar'|'redefinir', email?, token?, novaSenha? }
+// Body: { action: 'solicitar'|'validar'|'redefinir', email?, token?, novaSenha?,
+//         primeiroAcesso? }
+//
+// Segurança (03/12/2026):
+//   - o token NUNCA volta na resposta (antes, se o e-mail falhasse, a função
+//     devolvia o token a quem pediu — bastava saber o e-mail de alguém, admin
+//     inclusive, para tomar a conta). Só o dono da caixa de e-mail recebe o link.
+//   - `primeiroAcesso: true` = link "crie sua senha" para cliente ativo ainda
+//     sem senha (substitui o antigo auth-primeiro-acesso/definir, que deixava
+//     qualquer um que soubesse o e-mail definir a senha).
 // ============================================================
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { sha256Hex } from "../_shared/auth-jwt.ts";
@@ -28,7 +37,33 @@ function usuarioValido(u: { status?: string; tipo?: string } | null): boolean {
   return !!u && u.status !== "inativo" && (u.tipo === "cliente" || u.tipo === "admin");
 }
 
-function htmlEmailReset(link: string, logoUrl: string): string {
+const TTL_HORAS_PRIMEIRO_ACESSO = 48;
+
+// Textos do e-mail: redefinição (padrão) ou primeiro acesso.
+function textosEmail(primeiro: boolean) {
+  return primeiro
+    ? {
+        assunto: "Crie sua senha — Portal CCI",
+        titulo: "Bem-vindo ao Portal CCI",
+        p1: "Seu acesso ao Portal CCI foi criado. Falta só definir a sua senha.",
+        p2: `Clique no botão abaixo para criar a senha. O link é válido por <strong>${TTL_HORAS_PRIMEIRO_ACESSO} horas</strong>.`,
+        botao: "Criar minha senha",
+        rodape: "Se você não esperava este e-mail, ignore-o — nenhuma senha será criada.",
+        texto: (link: string) => `Seu acesso ao Portal CCI foi criado. Para criar sua senha, abra o link abaixo (válido por ${TTL_HORAS_PRIMEIRO_ACESSO} horas):\n${link}\n\nSe você não esperava este e-mail, ignore-o.`,
+      }
+    : {
+        assunto: "Redefinição de senha — Portal CCI",
+        titulo: "Redefinição de senha",
+        p1: "Recebemos um pedido para redefinir a senha da sua conta no Portal CCI.",
+        p2: "Clique no botão abaixo para escolher uma nova senha. O link é válido por <strong>1 hora</strong>.",
+        botao: "Redefinir senha",
+        rodape: "Se você não solicitou esta redefinição, ignore este e-mail — sua senha continua a mesma.",
+        texto: (link: string) => `Recebemos um pedido para redefinir sua senha no Portal CCI.\n\nAbra o link abaixo (válido por 1 hora):\n${link}\n\nSe você não solicitou, ignore este e-mail.`,
+      };
+}
+
+function htmlEmailReset(link: string, logoUrl: string, primeiro = false): string {
+  const tx = textosEmail(primeiro);
   // Geist via Google Fonts (renderiza em clientes que suportam webfont — Apple
   // Mail/iOS; Gmail/Outlook caem no stack de sistema). Estilos inline por e-mail.
   const fonte = "'Geist',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
@@ -45,13 +80,13 @@ function htmlEmailReset(link: string, logoUrl: string): string {
         <img src="${logoUrl}" alt="CCI" height="34" style="height:34px;width:auto;display:block;border:0;outline:none;text-decoration:none">
       </td></tr>
       <tr><td style="padding:24px;font-family:${fonte}">
-        <h1 style="margin:0 0 12px;font-size:17px;font-weight:600;color:#0f172a;font-family:${fonte}">Redefinição de senha</h1>
-        <p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#334155">Recebemos um pedido para redefinir a senha da sua conta no Portal CCI.</p>
-        <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#334155">Clique no botão abaixo para escolher uma nova senha. O link é válido por <strong>1 hora</strong>.</p>
-        <p style="margin:0 0 20px"><a href="${link}" style="display:inline-block;background:#0f766e;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-size:14px;font-weight:600;font-family:${fonte}">Redefinir senha</a></p>
+        <h1 style="margin:0 0 12px;font-size:17px;font-weight:600;color:#0f172a;font-family:${fonte}">${tx.titulo}</h1>
+        <p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#334155">${tx.p1}</p>
+        <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#334155">${tx.p2}</p>
+        <p style="margin:0 0 20px"><a href="${link}" style="display:inline-block;background:#0f766e;color:#fff;text-decoration:none;padding:12px 22px;border-radius:10px;font-size:14px;font-weight:600;font-family:${fonte}">${tx.botao}</a></p>
         <p style="margin:0 0 6px;font-size:12px;color:#64748b">Se o botão não funcionar, copie e cole este endereço no navegador:</p>
         <p style="margin:0 0 20px;font-size:12px;color:#0f766e;word-break:break-all">${link}</p>
-        <p style="margin:0;font-size:12px;color:#94a3b8;line-height:1.6">Se você não solicitou esta redefinição, ignore este e-mail — sua senha continua a mesma.</p>
+        <p style="margin:0;font-size:12px;color:#94a3b8;line-height:1.6">${tx.rodape}</p>
       </td></tr>
     </table>
   </td></tr></table>
@@ -78,12 +113,12 @@ function baseDaOrigem(origem: Origem): string {
   return (Deno.env.get("PWA_BASE_URL") || baseWeb()).replace(/\/+$/, "");
 }
 
-// Envia o link de redefinição por e-mail (Resend). Retorna true só se enviou.
-// Sem RESEND_API_KEY (ou falha) => false, e o chamador cai no fallback (devolve
-// o token pra CCI repassar o link manualmente).
-async function enviarEmailReset(email: string, token: string, origem: Origem): Promise<boolean> {
+// Envia o link por e-mail (Resend). Retorna true só se enviou. Sem
+// RESEND_API_KEY ou com falha => false (e o link NÃO é devolvido a ninguém).
+async function enviarEmailReset(email: string, token: string, origem: Origem, primeiro = false): Promise<boolean> {
   const key = Deno.env.get("RESEND_API_KEY");
-  if (!key) { console.warn("[auth-reset] RESEND_API_KEY ausente — usando fallback (link on-screen)"); return false; }
+  if (!key) { console.error("[auth-reset] RESEND_API_KEY ausente — e-mail não enviado"); return false; }
+  const tx = textosEmail(primeiro);
   const base = baseDaOrigem(origem);
   const from = Deno.env.get("RESET_EMAIL_FROM") || "CCI <nao-responda@cci.app.br>";
   const link = `${base}/redefinir-senha?token=${token}`;
@@ -94,10 +129,10 @@ async function enviarEmailReset(email: string, token: string, origem: Origem): P
       body: JSON.stringify({
         from,
         to: [email],
-        subject: "Redefinição de senha — Portal CCI",
+        subject: tx.assunto,
         // Logo sempre do portal web: é o host que serve esse asset (o PWA não).
-        html: htmlEmailReset(link, `${baseWeb()}/logo-cci-landing.png`),
-        text: `Recebemos um pedido para redefinir sua senha no Portal CCI.\n\nAbra o link abaixo (válido por 1 hora):\n${link}\n\nSe você não solicitou, ignore este e-mail.`,
+        html: htmlEmailReset(link, `${baseWeb()}/logo-cci-landing.png`, primeiro),
+        text: tx.texto(link),
       }),
     });
     if (!r.ok) { console.error("[auth-reset] Resend falhou:", r.status, await r.text().catch(() => "")); return false; }
@@ -118,34 +153,41 @@ Deno.serve(async (req) => {
   );
 
   try {
-    const { action, email, token, novaSenha, origem } = await req.json().catch(() => ({}));
+    const { action, email, token, novaSenha, origem, primeiroAcesso } = await req.json().catch(() => ({}));
     // Qualquer valor fora de 'pwa' cai no portal web (default).
     const origemLink: Origem = origem === "pwa" ? "pwa" : "web";
 
     if (action === "solicitar") {
+      const primeiro = primeiroAcesso === true;
       const emailNorm = String(email || "").trim().toLowerCase();
       if (!emailNorm) return json({ ok: false, motivo: "email_vazio" });
       const { data: usuario } = await supabase
         .from("cci_usuarios_sistema")
-        .select("id, email, tipo, status")
+        .select("id, email, tipo, status, senha_hash")
         .ilike("email", emailNorm)
         .limit(1)
         .maybeSingle();
       if (!usuarioValido(usuario)) return json({ ok: false, motivo: "usuario_invalido" });
+      // Primeiro acesso: só cliente ativo que ainda não tem senha. Quem já tem
+      // senha usa o "Esqueceu a senha?" normal.
+      if (primeiro) {
+        const semSenha = !usuario!.senha_hash;
+        if (usuario!.tipo !== "cliente" || usuario!.status !== "ativo" || !semSenha) {
+          return json({ ok: false, motivo: "nao_elegivel" });
+        }
+      }
       const tok = gerarToken();
-      const expiresAt = new Date(Date.now() + TTL_HORAS * 3600 * 1000).toISOString();
+      const ttl = primeiro ? TTL_HORAS_PRIMEIRO_ACESSO : TTL_HORAS;
+      const expiresAt = new Date(Date.now() + ttl * 3600 * 1000).toISOString();
       const { error } = await supabase
         .from("password_reset_tokens")
         // Guarda só o hash: quem ler a tabela não consegue usar o link. O token
-        // em claro vai apenas no e-mail (ou volta pro admin no fallback).
+        // em claro vai apenas no e-mail.
         .insert({ token: await sha256Hex(tok), usuario_id: usuario!.id, expires_at: expiresAt });
       if (error) return json({ ok: false, motivo: "erro" }, 500);
-      // Tenta enviar por e-mail. Se enviou, NÃO devolve o token (o link some da
-      // tela). Se não há provedor / falhou, devolve o token como fallback (a CCI
-      // repassa o link manualmente) — assim nada quebra antes do Resend configurado.
-      const enviado = await enviarEmailReset(usuario!.email, tok, origemLink);
-      if (enviado) return json({ ok: true, enviado: true });
-      return json({ ok: true, enviado: false, token: tok, usuario_email: usuario!.email, usuario_tipo: usuario!.tipo });
+      const enviado = await enviarEmailReset(usuario!.email, tok, origemLink, primeiro);
+      // Nunca devolve o token — nem quando o e-mail falha.
+      return json(enviado ? { ok: true, enviado: true } : { ok: false, enviado: false, motivo: "envio_falhou" });
     }
 
     if (action === "validar") {

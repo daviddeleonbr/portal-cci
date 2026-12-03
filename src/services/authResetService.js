@@ -25,15 +25,23 @@ async function chamar(action, payload = {}) {
 }
 
 // Solicita reset. Retorna `{ ok, enviado, link?, usuario_email?, usuario_tipo?, motivo }`.
-// A UI sempre exibe "se este e-mail existir, enviamos um link". Quando o envio
-// por e-mail funciona, o backend NÃO devolve o token → `link` fica null (some da
-// tela). Se não há provedor/falhou, vem o token e montamos o link (fallback).
+// A UI sempre exibe "se este e-mail existir, enviamos um link". O backend nunca
+// devolve o token (desde 03/12/2026) → `link` vem sempre null e o bloco
+// "copiar link" das telas de login não aparece mais.
 export async function solicitarReset(email) {
   const data = await chamar('solicitar', { email });
   if (!data.ok) return { ok: false, motivo: data.motivo };
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const link = data.token ? `${origin}/redefinir-senha?token=${data.token}` : null;
   return { ok: true, enviado: !!data.enviado, link, usuario_email: data.usuario_email, usuario_tipo: data.usuario_tipo };
+}
+
+// Primeiro acesso: envia ao e-mail do cliente (ativo, ainda sem senha) um link
+// "crie sua senha" (validade 48 h) que abre a mesma tela de /redefinir-senha.
+// Retorna `{ ok, motivo }` — motivo: nao_elegivel | envio_falhou | ...
+export async function solicitarPrimeiroAcesso(email) {
+  const data = await chamar('solicitar', { email, primeiroAcesso: true });
+  return data.ok ? { ok: true } : { ok: false, motivo: data.motivo };
 }
 
 // Valida o token. Retorna `{ ok, usuario, token_id, motivo }`. Não consome.
