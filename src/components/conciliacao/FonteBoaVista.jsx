@@ -347,7 +347,9 @@ function ConsultaLivre({ rede, temCred, dataDe, dataAte, codigoLoja }) {
               {rodando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CloudDownload className="h-3.5 w-3.5" />} Consultar
             </button>
           </div>
-          <p className="text-[11px] text-gray-500">Usa o período e a loja acima. Limite de 20 páginas por consulta de teste.</p>
+          {!temCred
+            ? <p className="text-[11px] text-amber-600">Para consultar, salve antes a chave de acesso e a chave secreta desta rede em “Credenciais e lojas”.</p>
+            : <p className="text-[11px] text-gray-500">Usa o período e a loja acima. Limite de 20 páginas por consulta de teste.</p>}
           {erro && <p className="text-xs text-red-600 break-all">{erro}</p>}
           {res && (
             <div className="text-xs text-gray-700">
