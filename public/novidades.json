@@ -2,6 +2,19 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.35.0",
+      "data": "2026-12-03",
+      "resumo": "Diagnosticar cartões pode buscar as vendas direto da Boa Vista (e-extrato).",
+      "itens": [
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Vendas de cartão pela API Boa Vista",
+          "descricao": "Em BPO › Conciliação de Caixas › Diagnosticar, agora dá para escolher de onde vêm as vendas de cartão: dos arquivos (como antes) ou da API Boa Vista (e-extrato), sem precisar baixar planilhas. Cada rede cadastra suas credenciais uma vez (elas ficam guardadas no servidor e não aparecem na tela depois de salvas), informa o código de loja de cada empresa e pode testar a conexão antes de usar."
+        }
+      ]
+    },
+    {
       "versao": "1.34.1",
       "data": "2026-12-03",
       "resumo": "Caixa Administrativo no menu BPO e com extrato por conta, saldo anterior e saldo composto.",
