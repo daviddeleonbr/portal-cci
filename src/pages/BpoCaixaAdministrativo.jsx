@@ -1,8 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { motion } from 'framer-motion';
 import {
-  Wallet, Loader2, AlertCircle, RefreshCw, Search, TrendingUp, TrendingDown,
-  ArrowDownToLine, ArrowUpFromLine, Calendar, FileText, Building2, ChevronRight,
+  Wallet, Loader2, AlertCircle, RefreshCw, ArrowDownToLine, ArrowUpFromLine, Calendar, Building2,
 } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
 import Modal from '../components/ui/Modal';
@@ -29,14 +27,6 @@ function formatDataBR(s) {
   if (!s) return '—';
   const [y, m, d] = String(s).split('-');
   return y && m && d ? `${d}/${m}/${y}` : s;
-}
-
-const NOMES_MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
-function formatMesAno(mesKey) {
-  if (!mesKey || mesKey === 'sem-data') return 'Sem data';
-  const [y, m] = String(mesKey).split('-');
-  const idx = Number(m) - 1;
-  return (NOMES_MESES[idx] || m) + ' / ' + y;
 }
 
 function resolvePessoa(m, mapaClientesQ, mapaFornecedores) {
@@ -69,17 +59,28 @@ function sanitizarCnpj(s) {
   if (!s) return '';
   const str = String(s).trim();
   if (!str) return '';
-  if (/^[0.\-\/\s]+$/.test(str)) return '';
+  if (/^[0.\-/\s]+$/.test(str)) return '';
   return str;
 }
 
+// Saldo "depois do movimento" que a API manda com mostraSaldo=true. É lançado em
+// lote/retro-datado — só o do ÚLTIMO movimento do período é confiável (mesma
+// regra da Composição do saldo do Fluxo de Caixa, que bate com a Quality).
+const DIAS_SEMANA_NOME = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+
+function saldoDepoisApi(m) {
+  const v = m?.saldoPosterior ?? m?.saldoApos ?? m?.saldoAtual ?? m?.saldo ?? m?.saldoConta;
+  return v != null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null;
+}
+
 export default function BpoCaixaAdministrativo() {
-  const { labelEmpresa, labelRede } = useAnonimizador();
+  const { labelEmpresa } = useAnonimizador();
   const [clientes, setClientes] = useState([]);
   const [chavesApi, setChavesApi] = useState([]);
   const [redesAutosystem, setRedesAutosystem] = useState([]);
   const [redeSel, setRedeSel] = useState(null);
   const redeId = redeSel?.tipo === 'webposto' ? redeSel.id : '';
+  const [empresaSel, setEmpresaSel] = useState(''); // '' = todas as empresas da rede
   const [dataInicial, setDataInicial] = useState(ontemStr());
   const [dataFinal, setDataFinal] = useState(ontemStr());
   const [loading, setLoading] = useState(true);
@@ -93,17 +94,7 @@ export default function BpoCaixaAdministrativo() {
   const [contasClassificadas, setContasClassificadas] = useState([]);
   const [carregado, setCarregado] = useState(false);
   const [error, setError] = useState(null);
-
-  const [busca, setBusca] = useState('');
-  const [filtroTipo, setFiltroTipo] = useState('todos');
   const [detalheMov, setDetalheMov] = useState(null);
-
-  // Expansoes da arvore (empresa → conta → mes → dia → lancamentos)
-  const [saldoEmpresasExpandidas, setSaldoEmpresasExpandidas] = useState(new Set());
-  const [movEmpresasExpandidas, setMovEmpresasExpandidas] = useState(new Set());
-  const [movContasExpandidas, setMovContasExpandidas] = useState(new Set());
-  const [movMesesExpandidos, setMovMesesExpandidos] = useState(new Set());
-  const [movDiasExpandidos, setMovDiasExpandidos] = useState(new Set());
 
   useEffect(() => {
     (async () => {
@@ -149,10 +140,13 @@ export default function BpoCaixaAdministrativo() {
       .sort((a, b) => (a.nome || '').localeCompare(b.nome || ''));
   }, [redeSel, clientes]);
 
+  // Trocar de rede zera a empresa escolhida.
+  useEffect(() => { setEmpresaSel(''); }, [redeSel]);
+
   useEffect(() => {
     setCarregado(false);
     setMovimentos([]);
-  }, [redeSel, dataInicial, dataFinal]);
+  }, [redeSel, empresaSel, dataInicial, dataFinal]);
 
   const carregar = useCallback(async () => {
     if (redeSel?.tipo === 'autosystem') {
@@ -162,6 +156,7 @@ export default function BpoCaixaAdministrativo() {
     if (!redeId || empresasDaRede.length === 0) { setError('Selecione uma rede com empresas Webposto ativas.'); return; }
     if (!dataInicial || !dataFinal) { setError('Informe o período.'); return; }
     if (dataInicial > dataFinal) { setError('Data inicial não pode ser maior que a final.'); return; }
+    const alvo = empresaSel ? empresasDaRede.filter(e => e.id === empresaSel) : empresasDaRede;
     setLoadingDados(true);
     setError(null);
     try {
@@ -169,8 +164,8 @@ export default function BpoCaixaAdministrativo() {
       const chave = chaves.find(c => c.id === redeId);
       if (!chave) throw new Error('Chave API da rede não encontrada');
 
-      // Catalogos (sao por rede, nao por empresa — buscamos uma vez so)
-      setLoadingProgress({ atual: 0, total: empresasDaRede.length + 1, mensagem: 'Carregando catalogos da rede...' });
+      // Catálogos (são por rede, não por empresa — busca uma vez só)
+      setLoadingProgress({ atual: 0, total: alvo.length + 1, mensagem: 'Carregando catálogos da rede...' });
       const [plano, ctas, cliQ, forn, classif] = await Promise.all([
         qualityApi.buscarPlanoContasGerencial(chave.chave).catch(() => []),
         qualityApi.buscarContas(chave.chave).catch(() => []),
@@ -181,14 +176,14 @@ export default function BpoCaixaAdministrativo() {
 
       // Movimentos por empresa em paralelo
       let atual = 0;
-      const movsPorEmpresa = await Promise.all(empresasDaRede.map(async (emp) => {
+      const movsPorEmpresa = await Promise.all(alvo.map(async (emp) => {
         const filtros = { dataInicial, dataFinal, empresaCodigo: emp.empresa_codigo };
         const m = await qualityApi.buscarMovimentoConta(chave.chave, filtros).catch(() => []);
         atual++;
-        setLoadingProgress({ atual, total: empresasDaRede.length, mensagem: `${emp.nome}: ${m?.length || 0} movimentos` });
-        // Anota cada movimento com empresaId/empresaNome para a arvore
-        return (m || []).map(mv => ({
+        setLoadingProgress({ atual, total: alvo.length, mensagem: `${emp.nome}: ${m?.length || 0} movimentos` });
+        return (m || []).map((mv, ordem) => ({
           ...mv,
+          _ordem: ordem, // ordem original da API (desempate dentro do mesmo dia)
           _empresaId: emp.id,
           _empresaNome: labelEmpresa(emp),
           _empresaCnpj: emp.cnpj,
@@ -196,8 +191,7 @@ export default function BpoCaixaAdministrativo() {
         }));
       }));
 
-      const todosMovs = movsPorEmpresa.flat();
-      setMovimentos(todosMovs);
+      setMovimentos(movsPorEmpresa.flat());
       setPlanoContas(plano || []);
       setContas(ctas || []);
       setClientesQuality(cliQ || []);
@@ -209,7 +203,7 @@ export default function BpoCaixaAdministrativo() {
     } finally {
       setLoadingDados(false);
     }
-  }, [redeSel, redeId, empresasDaRede, dataInicial, dataFinal]);
+  }, [redeSel, redeId, empresaSel, empresasDaRede, dataInicial, dataFinal, labelEmpresa]);
 
   const mapaPlanoContas = useMemo(() => {
     const m = new Map();
@@ -252,290 +246,118 @@ export default function BpoCaixaAdministrativo() {
     return m;
   }, [contasClassificadas]);
 
-  const contaEhCaixa = (contaCodigo) => contasCaixa.has(Number(contaCodigo));
+  // Um bloco por (empresa, conta caixa): saldo anterior + lançamentos em ordem
+  // de data com saldo composto (saldo anterior + entradas − saídas, linha a linha).
+  //   saldo final    = saldo da API no ÚLTIMO movimento do período (confiável)
+  //   saldo anterior = saldo final − (entradas − saídas)
+  // Sem saldo da API em nenhum movimento da conta → saldo anterior 0 (sinalizado).
+  const contasComMovimento = useMemo(() => {
+    const blocos = new Map();
+    movimentos.forEach(m => {
+      if (!contasCaixa.has(Number(m.contaCodigo))) return;
+      const k = `${m._empresaId}|${Number(m.contaCodigo)}`;
+      let b = blocos.get(k);
+      if (!b) {
+        const conta = mapaContas.get(m.contaCodigo);
+        b = {
+          chave: k,
+          empresaId: m._empresaId,
+          empresaNome: m._empresaNome,
+          contaCodigo: Number(m.contaCodigo),
+          contaNome: conta?.descricao || conta?.nome || conta?.contaDescricao || `Caixa #${m.contaCodigo}`,
+          brutos: [],
+        };
+        blocos.set(k, b);
+      }
+      b.brutos.push(m);
+    });
 
-  // Enriquece + calcula saldo corrente por (empresa, conta)
-  const movimentosEnriquecidos = useMemo(() => {
-    const movs = movimentos.filter(m => contaEhCaixa(m.contaCodigo));
-    const normalizados = movs.map(m => {
-      const plano = mapaPlanoContas.get(m.planoContaGerencialCodigo);
-      const conta = mapaContas.get(m.contaCodigo);
-      const isCredito = m.tipo === 'Crédito' || m.tipo === 'Credito' || m.tipo === 'C';
-      const pessoa = resolvePessoa(m, mapaClientesQ, mapaFornecedores);
-      return {
-        id: `${m._empresaId}-${m.codigo || m.movimentoContaCodigo}`,
-        empresaId: m._empresaId,
-        empresaNome: m._empresaNome,
-        empresaCnpj: m._empresaCnpj,
-        empresaCodigo: Number(m.empresaCodigo),
-        data: m.dataMovimento,
-        descricao: (m.descricao || '').trim() || '—',
-        documento: m.documento || m.numeroDocumento || '',
-        tipo: isCredito ? 'credito' : 'debito',
-        valor: Math.abs(Number(m.valor || 0)),
-        planoCodigo: m.planoContaGerencialCodigo,
-        planoNome: plano?.planoContaGerencialNome || plano?.nome || plano?.descricao || '—',
-        contaCodigo: Number(m.contaCodigo),
-        contaNome: conta?.descricao || conta?.nome || conta?.contaDescricao || (m.contaCodigo ? `Caixa #${m.contaCodigo}` : '—'),
-        contraparte: pessoa.razao,
-        pessoaTipo: pessoa.tipo,
-        pessoaRazao: pessoa.razao,
-        pessoaCnpj: sanitizarCnpj(pessoa.cnpj),
-        pessoaCodigo: pessoa.codigo,
-        saldoAnterior: m.saldoAnterior ?? m.saldoAnteriorConta ?? null,
-        saldoPosterior: m.saldoPosterior ?? m.saldoApos ?? m.saldoAtual ?? null,
+    return Array.from(blocos.values()).map(b => {
+      // Separado por DIA (datas em ordem) e, dentro do dia, na ordem de LANÇAMENTO
+      // (do primeiro ao último): o código do movimento é a sequência em que foi
+      // lançado no ERP. Sem código, cai na ordem da API.
+      const codigoDe = (m) => {
+        const c = Number(m.movimentoContaCodigo ?? m.codigo);
+        return Number.isFinite(c) ? c : null;
       };
-    }).sort((a, b) =>
-      (a.empresaNome || '').localeCompare(b.empresaNome || '')
-      || (a.contaNome || '').localeCompare(b.contaNome || '')
-      || (a.data || '').localeCompare(b.data || '')
-    );
-
-    // Saldo corrente por chave composta (empresa|conta)
-    const chave = (m) => `${m.empresaId}|${m.contaCodigo}`;
-    const saldoCorrente = new Map();
-    const saldoInicialPorChave = new Map();
-    normalizados.forEach(m => {
-      const k = chave(m);
-      if (!saldoInicialPorChave.has(k)) {
-        const inicial = m.saldoAnterior != null ? Number(m.saldoAnterior) : 0;
-        saldoInicialPorChave.set(k, inicial);
-        saldoCorrente.set(k, inicial);
-      }
-    });
-    return normalizados.map(m => {
-      const k = chave(m);
-      const delta = m.tipo === 'credito' ? m.valor : -m.valor;
-      const novoSaldo = m.saldoPosterior != null
-        ? Number(m.saldoPosterior)
-        : Number(saldoCorrente.get(k) || 0) + delta;
-      saldoCorrente.set(k, novoSaldo);
-      return { ...m, saldoAtual: novoSaldo };
-    });
-  }, [movimentos, mapaPlanoContas, mapaContas, mapaClientesQ, mapaFornecedores, contasCaixa]);
-
-  // Totais globais
-  const totais = useMemo(() => {
-    let entradas = 0, saidas = 0;
-    movimentosEnriquecidos.forEach(m => {
-      if (m.tipo === 'credito') entradas += m.valor;
-      else saidas += m.valor;
-    });
-    return { entradas, saidas, saldo: entradas - saidas };
-  }, [movimentosEnriquecidos]);
-
-  // Arvore saldo por empresa > conta
-  const treeSaldos = useMemo(() => {
-    const empresas = new Map(); // empresaId → { empresa, contas: Map<contaCodigo, {...}> }
-    movimentosEnriquecidos.forEach(m => {
-      if (!empresas.has(m.empresaId)) {
-        empresas.set(m.empresaId, {
-          empresaId: m.empresaId,
-          empresaNome: m.empresaNome,
-          empresaCnpj: m.empresaCnpj,
-          contas: new Map(),
-        });
-      }
-      const emp = empresas.get(m.empresaId);
-      if (!emp.contas.has(m.contaCodigo)) {
-        emp.contas.set(m.contaCodigo, {
-          contaCodigo: m.contaCodigo,
-          contaNome: m.contaNome,
-          saldoInicial: m.saldoAnterior != null ? Number(m.saldoAnterior) : 0,
-          entradas: 0,
-          saidas: 0,
-          saldoAtual: 0,
-        });
-      }
-      const c = emp.contas.get(m.contaCodigo);
-      if (m.tipo === 'credito') c.entradas += m.valor;
-      else c.saidas += m.valor;
-      c.saldoAtual = m.saldoAtual;
-    });
-    // Converte em array + totaliza por empresa
-    return Array.from(empresas.values())
-      .map(emp => {
-        const contas = Array.from(emp.contas.values())
-          .sort((a, b) => (a.contaNome || '').localeCompare(b.contaNome || ''));
-        const totSaldoInicial = contas.reduce((s, c) => s + c.saldoInicial, 0);
-        const totEntradas = contas.reduce((s, c) => s + c.entradas, 0);
-        const totSaidas = contas.reduce((s, c) => s + c.saidas, 0);
-        const totSaldoAtual = contas.reduce((s, c) => s + c.saldoAtual, 0);
+      const ordenados = [...b.brutos].sort((x, y) => {
+        const porData = String(x.dataMovimento || '').slice(0, 10).localeCompare(String(y.dataMovimento || '').slice(0, 10));
+        if (porData) return porData;
+        const cx = codigoDe(x), cy = codigoDe(y);
+        if (cx != null && cy != null && cx !== cy) return cx - cy;
+        return x._ordem - y._ordem;
+      });
+      const lancs = ordenados.map(m => {
+        const plano = mapaPlanoContas.get(m.planoContaGerencialCodigo);
+        const isCredito = m.tipo === 'Crédito' || m.tipo === 'Credito' || m.tipo === 'C';
+        const pessoa = resolvePessoa(m, mapaClientesQ, mapaFornecedores);
         return {
-          ...emp,
-          contas,
-          saldoInicial: totSaldoInicial,
-          entradas: totEntradas,
-          saidas: totSaidas,
-          variacao: totEntradas - totSaidas,
-          saldoAtual: totSaldoAtual,
+          id: `${m._empresaId}-${m.movimentoContaCodigo ?? m.codigo ?? m._ordem}`,
+          empresaId: m._empresaId,
+          empresaNome: m._empresaNome,
+          empresaCnpj: m._empresaCnpj,
+          data: String(m.dataMovimento || '').slice(0, 10),
+          descricao: (m.descricao || '').trim() || '—',
+          documento: m.documento || m.numeroDocumento || '',
+          tipo: isCredito ? 'credito' : 'debito',
+          valor: Math.abs(Number(m.valor || 0)),
+          planoCodigo: m.planoContaGerencialCodigo,
+          planoNome: plano?.planoContaGerencialNome || plano?.nome || plano?.descricao || '—',
+          contaCodigo: b.contaCodigo,
+          contaNome: b.contaNome,
+          pessoaTipo: pessoa.tipo,
+          pessoaRazao: pessoa.razao,
+          pessoaCnpj: sanitizarCnpj(pessoa.cnpj),
+          saldoApi: saldoDepoisApi(m),
         };
-      })
-      .sort((a, b) => (a.empresaNome || '').localeCompare(b.empresaNome || ''));
-  }, [movimentosEnriquecidos]);
+      });
+      const entradas = lancs.reduce((s, l) => s + (l.tipo === 'credito' ? l.valor : 0), 0);
+      const saidas = lancs.reduce((s, l) => s + (l.tipo === 'debito' ? l.valor : 0), 0);
+      const ultimoComSaldo = [...lancs].reverse().find(l => l.saldoApi != null);
+      const semSaldoApi = !ultimoComSaldo;
+      const saldoFinalApi = ultimoComSaldo
+        // saldo final = saldo do último movimento com saldo + o que veio depois dele
+        ? ultimoComSaldo.saldoApi + lancs.slice(lancs.indexOf(ultimoComSaldo) + 1)
+          .reduce((s, l) => s + (l.tipo === 'credito' ? l.valor : -l.valor), 0)
+        : null;
+      const saldoAnterior = saldoFinalApi != null ? saldoFinalApi - (entradas - saidas) : 0;
+      let corrente = saldoAnterior;
+      const linhas = lancs.map(l => {
+        corrente += l.tipo === 'credito' ? l.valor : -l.valor;
+        return { ...l, saldo: corrente };
+      });
+      // Agrupa por dia: entradas, saídas e saldo no fim do dia.
+      const dias = [];
+      linhas.forEach(l => {
+        let d = dias[dias.length - 1];
+        if (!d || d.data !== l.data) { d = { data: l.data, linhas: [], entradas: 0, saidas: 0, saldo: 0 }; dias.push(d); }
+        d.linhas.push(l);
+        if (l.tipo === 'credito') d.entradas += l.valor; else d.saidas += l.valor;
+        d.saldo = l.saldo;
+      });
+      return { ...b, linhas, dias, entradas, saidas, saldoAnterior, saldoFinal: corrente, semSaldoApi };
+    }).sort((a, b) => (a.empresaNome || '').localeCompare(b.empresaNome || '')
+      || (a.contaNome || '').localeCompare(b.contaNome || ''));
+  }, [movimentos, contasCaixa, mapaContas, mapaPlanoContas, mapaClientesQ, mapaFornecedores]);
 
-  // Filtra movimentos por busca/tipo (mas sem filtro por conta especifica agora - a arvore ja agrupa)
-  const filtrados = useMemo(() => {
-    const q = busca.trim().toLowerCase();
-    return movimentosEnriquecidos.filter(m => {
-      if (filtroTipo !== 'todos' && m.tipo !== filtroTipo) return false;
-      if (!q) return true;
-      return m.descricao.toLowerCase().includes(q)
-        || m.planoNome.toLowerCase().includes(q)
-        || m.contaNome.toLowerCase().includes(q)
-        || m.empresaNome.toLowerCase().includes(q)
-        || m.contraparte.toLowerCase().includes(q)
-        || String(m.documento).toLowerCase().includes(q);
-    });
-  }, [movimentosEnriquecidos, busca, filtroTipo]);
-
-  // Arvore movimentos por empresa > conta > mes > dia > lancamentos (usa filtrados)
-  const treeMovimentos = useMemo(() => {
-    const empresas = new Map();
-    filtrados.forEach(m => {
-      if (!empresas.has(m.empresaId)) {
-        empresas.set(m.empresaId, {
-          empresaId: m.empresaId,
-          empresaNome: m.empresaNome,
-          contas: new Map(),
-        });
-      }
-      const emp = empresas.get(m.empresaId);
-      if (!emp.contas.has(m.contaCodigo)) {
-        emp.contas.set(m.contaCodigo, {
-          contaCodigo: m.contaCodigo,
-          contaNome: m.contaNome,
-          entradas: 0,
-          saidas: 0,
-          qtdLancs: 0,
-          meses: new Map(),
-        });
-      }
-      const c = emp.contas.get(m.contaCodigo);
-      if (m.tipo === 'credito') c.entradas += m.valor;
-      else c.saidas += m.valor;
-      c.qtdLancs++;
-
-      const dataStr = String(m.data || '');
-      const mesKey = dataStr.slice(0, 7) || 'sem-data';
-      const diaKey = dataStr || 'sem-data';
-
-      if (!c.meses.has(mesKey)) {
-        c.meses.set(mesKey, {
-          mesKey,
-          entradas: 0,
-          saidas: 0,
-          qtdLancs: 0,
-          dias: new Map(),
-        });
-      }
-      const mes = c.meses.get(mesKey);
-      if (m.tipo === 'credito') mes.entradas += m.valor;
-      else mes.saidas += m.valor;
-      mes.qtdLancs++;
-
-      if (!mes.dias.has(diaKey)) {
-        mes.dias.set(diaKey, {
-          diaKey,
-          entradas: 0,
-          saidas: 0,
-          lancamentos: [],
-        });
-      }
-      const dia = mes.dias.get(diaKey);
-      if (m.tipo === 'credito') dia.entradas += m.valor;
-      else dia.saidas += m.valor;
-      dia.lancamentos.push(m);
-    });
-    return Array.from(empresas.values())
-      .map(emp => {
-        const contas = Array.from(emp.contas.values())
-          .map(c => ({
-            ...c,
-            meses: Array.from(c.meses.values())
-              .map(mes => ({
-                ...mes,
-                variacao: mes.entradas - mes.saidas,
-                dias: Array.from(mes.dias.values())
-                  .sort((a, b) => a.diaKey.localeCompare(b.diaKey))
-                  .map(d => ({ ...d, variacao: d.entradas - d.saidas })),
-              }))
-              .sort((a, b) => a.mesKey.localeCompare(b.mesKey)),
-            variacao: c.entradas - c.saidas,
-          }))
-          .sort((a, b) => (a.contaNome || '').localeCompare(b.contaNome || ''));
-        const totEntradas = contas.reduce((s, c) => s + c.entradas, 0);
-        const totSaidas = contas.reduce((s, c) => s + c.saidas, 0);
-        return {
-          ...emp,
-          contas,
-          entradas: totEntradas,
-          saidas: totSaidas,
-          variacao: totEntradas - totSaidas,
-          qtdLancs: contas.reduce((s, c) => s + c.qtdLancs, 0),
-        };
-      })
-      .sort((a, b) => (a.empresaNome || '').localeCompare(b.empresaNome || ''));
-  }, [filtrados]);
-
-  // Auto-expande empresas na primeira carga
-  useEffect(() => {
-    if (!carregado || treeSaldos.length === 0) return;
-    setSaldoEmpresasExpandidas(new Set(treeSaldos.map(e => e.empresaId)));
-    setMovEmpresasExpandidas(new Set(treeSaldos.map(e => e.empresaId)));
-  }, [carregado, treeSaldos]);
-
-  const toggleSaldoEmpresa = (id) => {
-    setSaldoEmpresasExpandidas(prev => {
-      const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
-      return next;
-    });
-  };
-  const toggleMovEmpresa = (id) => {
-    setMovEmpresasExpandidas(prev => {
-      const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
-      return next;
-    });
-  };
-  const toggleMovConta = (key) => {
-    setMovContasExpandidas(prev => {
-      const next = new Set(prev);
-      next.has(key) ? next.delete(key) : next.add(key);
-      return next;
-    });
-  };
-  const toggleMovMes = (key) => {
-    setMovMesesExpandidos(prev => {
-      const next = new Set(prev);
-      next.has(key) ? next.delete(key) : next.add(key);
-      return next;
-    });
-  };
-  const toggleMovDia = (key) => {
-    setMovDiasExpandidos(prev => {
-      const next = new Set(prev);
-      next.has(key) ? next.delete(key) : next.add(key);
-      return next;
-    });
-  };
+  const variasEmpresas = new Set(contasComMovimento.map(b => b.empresaId)).size > 1;
 
   if (loading) {
     return <div className="flex items-center justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-blue-500" /></div>;
   }
 
-  const redeAtual = redeId ? chavesApi.find(ch => ch.id === redeId) : null;
+  const lblFiltro = 'block text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1';
+  const inpFiltro = 'w-full h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:bg-gray-50 disabled:text-gray-400';
 
   return (
     <div>
-      <PageHeader title="Caixa Administrativo" description="Movimentações das contas caixa de toda a rede, organizadas em arvore Empresa > Conta > Lançamentos" />
+      <PageHeader title="Caixa Administrativo" description="Movimento do período nas contas caixa, por conta, com saldo anterior e saldo composto" />
 
-      {/* Seletor rede + periodo */}
+      {/* Filtros: rede, empresa (opcional) e período */}
       <div className="bg-white rounded-xl border border-gray-200/60 p-4 mb-4 shadow-sm">
-        <div className="grid grid-cols-1 sm:grid-cols-[1fr_160px_160px_auto] gap-3 items-end">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_150px_150px_auto] gap-3 items-end">
           <div>
-            <label className="block text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">Rede</label>
+            <label className={lblFiltro}>Rede</label>
             <SeletorRedeBPO
               chavesApi={chavesApi}
               redesAutosystem={redesAutosystem}
@@ -545,17 +367,22 @@ export default function BpoCaixaAdministrativo() {
             />
           </div>
           <div>
-            <label className="block text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">De</label>
-            <input type="date" value={dataInicial} onChange={(e) => setDataInicial(e.target.value)}
-              className="w-full h-10 rounded-lg border border-gray-200 px-3 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100" />
+            <label className={lblFiltro}>Empresa <span className="normal-case font-normal text-gray-400">(opcional)</span></label>
+            <select value={empresaSel} onChange={e => setEmpresaSel(e.target.value)} disabled={!redeSel} className={inpFiltro}>
+              <option value="">Todas as empresas</option>
+              {empresasDaRede.map(e => <option key={e.id} value={e.id}>{labelEmpresa(e)}</option>)}
+            </select>
           </div>
           <div>
-            <label className="block text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">Até</label>
-            <input type="date" value={dataFinal} onChange={(e) => setDataFinal(e.target.value)}
-              className="w-full h-10 rounded-lg border border-gray-200 px-3 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100" />
+            <label className={lblFiltro}>De</label>
+            <input type="date" value={dataInicial} onChange={(e) => setDataInicial(e.target.value)} className={inpFiltro} />
+          </div>
+          <div>
+            <label className={lblFiltro}>Até</label>
+            <input type="date" value={dataFinal} onChange={(e) => setDataFinal(e.target.value)} className={inpFiltro} />
           </div>
           <button onClick={carregar} disabled={!redeSel || loadingDados}
-            className="flex items-center gap-2 h-10 rounded-lg bg-blue-600 hover:bg-blue-700 px-5 text-sm font-semibold text-white shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+            className="flex items-center justify-center gap-2 h-10 rounded-lg bg-blue-600 hover:bg-blue-700 px-5 text-sm font-semibold text-white shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
             {loadingDados ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
             Carregar
           </button>
@@ -576,7 +403,7 @@ export default function BpoCaixaAdministrativo() {
           </div>
           <p className="text-sm font-semibold text-gray-900 mb-1">Selecione a rede e o período</p>
           <p className="text-xs text-gray-500 max-w-md mx-auto">
-            Aparecerao lançamentos de todas as empresas da rede, nas contas marcadas como <strong>Conta caixa</strong> em Cadastros &gt; Clientes.
+            Aparecem os lançamentos das contas marcadas como <strong>Conta caixa</strong> em Cadastros &gt; Clientes.
           </p>
         </div>
       ) : loadingDados ? (
@@ -600,312 +427,92 @@ export default function BpoCaixaAdministrativo() {
             Nesta rede nenhuma conta foi marcada como <strong>Conta caixa</strong>. Ajuste em <strong>Cadastros &gt; Clientes &gt; Classificar contas bancárias</strong>.
           </p>
         </div>
-      ) : movimentosEnriquecidos.length === 0 ? (
+      ) : contasComMovimento.length === 0 ? (
         <div className="bg-white rounded-2xl border border-gray-200/60 px-6 py-16 text-center shadow-sm">
           <AlertCircle className="h-8 w-8 text-gray-300 mx-auto mb-2" />
           <p className="text-sm text-gray-600">Nenhum movimento encontrado nas contas caixa no período.</p>
         </div>
       ) : (
-        <>
-          {/* KPIs */}
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 mb-5">
-            <Kpi label="Registros" valor={movimentosEnriquecidos.length} icon={FileText} color="blue" raw />
-            <Kpi label="Entradas" valor={formatCurrency(totais.entradas)} icon={ArrowDownToLine} color="emerald" />
-            <Kpi label="Saídas" valor={formatCurrency(totais.saidas)} icon={ArrowUpFromLine} color="red" />
-            <Kpi label="Saldo"
-              valor={formatCurrency(totais.saldo)}
-              icon={totais.saldo >= 0 ? TrendingUp : TrendingDown}
-              color={totais.saldo >= 0 ? 'emerald' : 'red'} />
-          </div>
-
-          {/* Saldo por caixa — arvore empresa > conta */}
-          {treeSaldos.length > 0 && (
-            <div className="bg-white rounded-2xl border border-gray-200/60 shadow-sm overflow-hidden mb-5">
-              <div className="px-5 py-3 border-b border-gray-100 flex items-center gap-2">
+        <div className="space-y-5">
+          {contasComMovimento.map(b => (
+            <div key={b.chave} className="bg-white rounded-2xl border border-gray-200/60 shadow-sm overflow-hidden">
+              <div className="px-5 py-3 border-b border-gray-100 flex flex-wrap items-center gap-x-3 gap-y-1">
                 <Wallet className="h-4 w-4 text-blue-500" />
-                <h3 className="text-sm font-semibold text-gray-800">Saldo por caixa</h3>
-                <span className="text-[11px] text-gray-400">· {redeAtual ? labelRede(redeAtual.nome, redeAtual.id) : 'rede'} · {treeSaldos.length} empresas · inicial + movimentos = atual</span>
+                <h3 className="text-sm font-semibold text-gray-800">{b.contaNome}</h3>
+                {variasEmpresas && (
+                  <span className="inline-flex items-center gap-1 text-[11px] text-gray-500">
+                    <Building2 className="h-3 w-3" /> {b.empresaNome}
+                  </span>
+                )}
+                <span className="ml-auto text-[11px] text-gray-400">{b.linhas.length} lançamento{b.linhas.length !== 1 ? 's' : ''}</span>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
-                  <thead className="bg-gray-50/80 border-b border-gray-100">
-                    <tr className="text-left text-[10px] font-semibold text-gray-500 uppercase tracking-wider">
-                      <th className="px-4 py-2.5">Empresa / Caixa</th>
-                      <th className="px-4 py-2.5 text-right">Saldo inicial</th>
-                      <th className="px-4 py-2.5 text-right">Entradas</th>
-                      <th className="px-4 py-2.5 text-right">Saídas</th>
-                      <th className="px-4 py-2.5 text-right">Variação</th>
-                      <th className="px-4 py-2.5 text-right">Saldo atual</th>
+                  <thead>
+                    <tr className="bg-gray-50/60 border-b border-gray-100 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
+                      <th className="text-left px-5 py-2.5 w-[110px]">Data</th>
+                      <th className="text-left px-3 py-2.5">Histórico</th>
+                      <th className="text-left px-3 py-2.5">Conta</th>
+                      <th className="text-right px-3 py-2.5 w-[140px]">Entrada</th>
+                      <th className="text-right px-3 py-2.5 w-[140px]">Saída</th>
+                      <th className="text-right px-5 py-2.5 w-[150px]">Saldo</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {treeSaldos.map(emp => {
-                      const expandida = saldoEmpresasExpandidas.has(emp.empresaId);
-                      return (
-                        <React.Fragment key={emp.empresaId}>
-                          <tr onClick={() => toggleSaldoEmpresa(emp.empresaId)}
-                            className={`cursor-pointer transition-colors ${expandida ? 'bg-blue-50/40' : 'hover:bg-gray-50/60'}`}>
-                            <td className="px-4 py-2">
-                              <div className="flex items-center gap-2">
-                                <motion.div animate={{ rotate: expandida ? 90 : 0 }} transition={{ duration: 0.15 }}>
-                                  <ChevronRight className="h-3.5 w-3.5 text-gray-400" />
-                                </motion.div>
-                                <Building2 className="h-3.5 w-3.5 text-blue-500" />
-                                <span className="text-[12.5px] font-semibold text-gray-900">{emp.empresaNome}</span>
-                                <span className="text-[10px] text-gray-400">{emp.contas.length} caixa{emp.contas.length === 1 ? '' : 's'}</span>
-                              </div>
-                            </td>
-                            <td className="px-4 py-2 text-right font-mono text-[12px] text-gray-700 tabular-nums">{formatCurrency(emp.saldoInicial)}</td>
-                            <td className="px-4 py-2 text-right font-mono text-[12px] text-emerald-600 tabular-nums">+{formatCurrency(emp.entradas)}</td>
-                            <td className="px-4 py-2 text-right font-mono text-[12px] text-red-600 tabular-nums">-{formatCurrency(emp.saidas)}</td>
-                            <td className={`px-4 py-2 text-right font-mono text-[12px] tabular-nums font-semibold ${
-                              Math.abs(emp.variacao) < 0.01 ? 'text-gray-500' : emp.variacao > 0 ? 'text-emerald-700' : 'text-red-700'
-                            }`}>
-                              {emp.variacao > 0 ? '+' : ''}{formatCurrency(emp.variacao)}
-                            </td>
-                            <td className="px-4 py-2 text-right font-mono text-sm font-bold text-gray-900 tabular-nums">{formatCurrency(emp.saldoAtual)}</td>
-                          </tr>
-                          {expandida && emp.contas.map(c => {
-                            const variacao = c.entradas - c.saidas;
-                            return (
-                              <tr key={`${emp.empresaId}-${c.contaCodigo}`} className="bg-gray-50/30 hover:bg-gray-50/60">
-                                <td className="px-4 py-1.5" style={{ paddingLeft: 46 }}>
-                                  <span className="text-[11.5px] text-gray-700">{c.contaNome}</span>
-                                </td>
-                                <td className="px-4 py-1.5 text-right font-mono text-[11px] text-gray-600 tabular-nums">{formatCurrency(c.saldoInicial)}</td>
-                                <td className="px-4 py-1.5 text-right font-mono text-[11px] text-emerald-600 tabular-nums">+{formatCurrency(c.entradas)}</td>
-                                <td className="px-4 py-1.5 text-right font-mono text-[11px] text-red-600 tabular-nums">-{formatCurrency(c.saidas)}</td>
-                                <td className={`px-4 py-1.5 text-right font-mono text-[11px] tabular-nums ${
-                                  Math.abs(variacao) < 0.01 ? 'text-gray-500' : variacao > 0 ? 'text-emerald-700' : 'text-red-700'
-                                }`}>
-                                  {variacao > 0 ? '+' : ''}{formatCurrency(variacao)}
-                                </td>
-                                <td className="px-4 py-1.5 text-right font-mono text-[12px] text-gray-800 tabular-nums">{formatCurrency(c.saldoAtual)}</td>
-                              </tr>
-                            );
-                          })}
-                        </React.Fragment>
-                      );
-                    })}
-                  </tbody>
-                  <tfoot className="bg-gray-50/60 border-t border-gray-200">
-                    <tr className="text-[12px] font-semibold">
-                      <td className="px-4 py-3 text-gray-700">Consolidado da rede</td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums text-gray-800">{formatCurrency(treeSaldos.reduce((s, e) => s + e.saldoInicial, 0))}</td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums text-emerald-700">+{formatCurrency(totais.entradas)}</td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums text-red-700">-{formatCurrency(totais.saidas)}</td>
-                      <td className={`px-4 py-3 text-right font-mono tabular-nums ${totais.saldo >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
-                        {totais.saldo >= 0 ? '+' : ''}{formatCurrency(totais.saldo)}
+                  <tbody className="divide-y divide-gray-50">
+                    <tr className="bg-blue-50/30">
+                      <td className="px-5 py-2 text-[12px] text-gray-500 font-mono">{formatDataBR(dataInicial)}</td>
+                      <td className="px-3 py-2 text-[12px] font-semibold text-gray-700" colSpan={4}>
+                        Saldo anterior
+                        {b.semSaldoApi && <span className="ml-2 font-normal text-amber-600" title="A API não informou o saldo desta conta no período; o saldo composto parte de zero.">(sem saldo informado pela API — considerado 0)</span>}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums text-gray-900">{formatCurrency(treeSaldos.reduce((s, e) => s + e.saldoAtual, 0))}</td>
+                      <td className={`px-5 py-2 text-right font-mono tabular-nums text-[12.5px] font-semibold ${b.saldoAnterior < 0 ? 'text-red-600' : 'text-gray-800'}`}>{formatCurrency(b.saldoAnterior)}</td>
+                    </tr>
+                    {b.dias.map(d => (
+                      <React.Fragment key={d.data}>
+                        <tr className="bg-gray-50 border-t border-gray-200">
+                          <td className="px-5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-600" colSpan={6}>
+                            <span className="inline-flex items-center gap-1.5"><Calendar className="h-3 w-3 text-gray-400" />{formatDataBR(d.data)} · {DIAS_SEMANA_NOME[new Date(`${d.data}T00:00:00`).getDay()] || ''}</span>
+                          </td>
+                        </tr>
+                        {d.linhas.map(l => (
+                          <tr key={l.id} onClick={() => setDetalheMov(l)} className="hover:bg-gray-50/70 cursor-pointer">
+                            <td className="px-5 py-2 text-[12px] text-gray-600 font-mono whitespace-nowrap">{formatDataBR(l.data)}</td>
+                            <td className="px-3 py-2 text-[12.5px] text-gray-800">
+                              <span className="line-clamp-2">{l.descricao}</span>
+                              {l.documento && <span className="text-[10.5px] text-gray-400 font-mono">Doc. {l.documento}</span>}
+                            </td>
+                            <td className="px-3 py-2 text-[12px] text-gray-600">{l.planoNome}</td>
+                            <td className="px-3 py-2 text-right font-mono tabular-nums text-[12.5px] text-emerald-700">{l.tipo === 'credito' ? formatCurrency(l.valor) : ''}</td>
+                            <td className="px-3 py-2 text-right font-mono tabular-nums text-[12.5px] text-red-600">{l.tipo === 'debito' ? formatCurrency(l.valor) : ''}</td>
+                            <td className={`px-5 py-2 text-right font-mono tabular-nums text-[12.5px] ${l.saldo < 0 ? 'text-red-600' : 'text-gray-800'}`}>{formatCurrency(l.saldo)}</td>
+                          </tr>
+                        ))}
+                        <tr className="bg-blue-50/40 text-[12px] font-semibold">
+                          <td className="px-5 py-2 text-gray-700" colSpan={3}>Total do dia {formatDataBR(d.data)}</td>
+                          <td className="px-3 py-2 text-right font-mono tabular-nums text-emerald-700">{d.entradas ? formatCurrency(d.entradas) : '—'}</td>
+                          <td className="px-3 py-2 text-right font-mono tabular-nums text-red-600">{d.saidas ? formatCurrency(d.saidas) : '—'}</td>
+                          <td className={`px-5 py-2 text-right font-mono tabular-nums ${d.saldo < 0 ? 'text-red-600' : 'text-gray-900'}`} title="Saldo no fim do dia">{formatCurrency(d.saldo)}</td>
+                        </tr>
+                      </React.Fragment>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr className="border-t border-gray-200 bg-gray-50/60 text-[12.5px] font-semibold">
+                      <td className="px-5 py-2.5 text-gray-700" colSpan={3}>Total do período</td>
+                      <td className="px-3 py-2.5 text-right font-mono tabular-nums text-emerald-700">{formatCurrency(b.entradas)}</td>
+                      <td className="px-3 py-2.5 text-right font-mono tabular-nums text-red-600">{formatCurrency(b.saidas)}</td>
+                      <td className={`px-5 py-2.5 text-right font-mono tabular-nums ${b.saldoFinal < 0 ? 'text-red-600' : 'text-gray-900'}`}>{formatCurrency(b.saldoFinal)}</td>
                     </tr>
                   </tfoot>
                 </table>
               </div>
             </div>
-          )}
-
-          {/* Filtros de busca */}
-          <div className="bg-white rounded-xl border border-gray-200/60 p-3 mb-4 flex flex-wrap items-center gap-2">
-            <div className="relative flex-1 min-w-[220px]">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-              <input value={busca} onChange={(e) => setBusca(e.target.value)}
-                placeholder="Buscar por descrição, empresa, caixa, pessoa, documento..."
-                className="w-full h-9 rounded-lg border border-gray-200 pl-9 pr-3 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100" />
-            </div>
-            <div className="flex items-center gap-1 bg-gray-100 rounded-lg p-1">
-              {[
-                { key: 'todos', label: 'Todos' },
-                { key: 'credito', label: 'Entradas' },
-                { key: 'debito', label: 'Saídas' },
-              ].map(opt => (
-                <button key={opt.key} onClick={() => setFiltroTipo(opt.key)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all ${
-                    filtroTipo === opt.key ? 'bg-white text-blue-700 shadow-sm' : 'text-gray-500 hover:text-gray-800'
-                  }`}>{opt.label}</button>
-              ))}
-            </div>
-          </div>
-
-          {/* Movimentos do periodo — arvore empresa > conta > lancamentos */}
-          <div className="bg-white rounded-2xl border border-gray-200/60 shadow-sm overflow-hidden">
-            <div className="px-5 py-3 border-b border-gray-100 flex items-center gap-2">
-              <Wallet className="h-4 w-4 text-blue-500" />
-              <h3 className="text-sm font-semibold text-gray-800">Movimentos do período</h3>
-              <span className="text-[11px] text-gray-400">· {filtrados.length} de {movimentosEnriquecidos.length} lançamentos</span>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-gray-50/80 border-b border-gray-100">
-                  <tr className="text-left text-[10px] font-semibold text-gray-500 uppercase tracking-wider">
-                    <th className="px-4 py-2.5">Empresa / Caixa / Data</th>
-                    <th className="px-4 py-2.5">Descrição</th>
-                    <th className="px-4 py-2.5">Doc.</th>
-                    <th className="px-4 py-2.5 text-right">
-                      <span className="inline-flex items-center gap-1 text-emerald-700">
-                        <ArrowDownToLine className="h-3 w-3" /> Entrada
-                      </span>
-                    </th>
-                    <th className="px-4 py-2.5 text-right">
-                      <span className="inline-flex items-center gap-1 text-red-700">
-                        <ArrowUpFromLine className="h-3 w-3" /> Saída
-                      </span>
-                    </th>
-                    <th className="px-4 py-2.5 text-right">Saldo após</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {treeMovimentos.map(emp => {
-                    const empAberta = movEmpresasExpandidas.has(emp.empresaId);
-                    return (
-                      <React.Fragment key={emp.empresaId}>
-                        <tr onClick={() => toggleMovEmpresa(emp.empresaId)}
-                          className={`cursor-pointer transition-colors ${empAberta ? 'bg-blue-50/40' : 'hover:bg-gray-50/60'}`}>
-                          <td className="px-4 py-2" colSpan={3}>
-                            <div className="flex items-center gap-2">
-                              <motion.div animate={{ rotate: empAberta ? 90 : 0 }} transition={{ duration: 0.15 }}>
-                                <ChevronRight className="h-3.5 w-3.5 text-gray-400" />
-                              </motion.div>
-                              <Building2 className="h-3.5 w-3.5 text-blue-500" />
-                              <span className="text-[12.5px] font-semibold text-gray-900">{emp.empresaNome}</span>
-                              <span className="text-[10px] text-gray-400">{emp.contas.length} caixa{emp.contas.length === 1 ? '' : 's'} · {emp.qtdLancs} lanc.</span>
-                            </div>
-                          </td>
-                          <td className="px-4 py-2 text-right font-mono text-[12px] text-emerald-600 tabular-nums font-semibold">+{formatCurrency(emp.entradas)}</td>
-                          <td className="px-4 py-2 text-right font-mono text-[12px] text-red-600 tabular-nums font-semibold">-{formatCurrency(emp.saidas)}</td>
-                          <td className={`px-4 py-2 text-right font-mono text-[12.5px] tabular-nums font-bold ${emp.variacao >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
-                            {emp.variacao >= 0 ? '+' : ''}{formatCurrency(emp.variacao)}
-                          </td>
-                        </tr>
-                        {empAberta && emp.contas.map(c => {
-                          const contaKey = `${emp.empresaId}-${c.contaCodigo}`;
-                          const contaAberta = movContasExpandidas.has(contaKey);
-                          const variacao = c.entradas - c.saidas;
-                          return (
-                            <React.Fragment key={contaKey}>
-                              <tr onClick={() => toggleMovConta(contaKey)}
-                                className={`cursor-pointer transition-colors ${contaAberta ? 'bg-gray-100/60' : 'hover:bg-gray-50/60 bg-gray-50/30'}`}>
-                                <td className="px-4 py-1.5" colSpan={3} style={{ paddingLeft: 40 }}>
-                                  <div className="flex items-center gap-2">
-                                    <motion.div animate={{ rotate: contaAberta ? 90 : 0 }} transition={{ duration: 0.15 }}>
-                                      <ChevronRight className="h-3 w-3 text-gray-400" />
-                                    </motion.div>
-                                    <Wallet className="h-3 w-3 text-gray-500" />
-                                    <span className="text-[11.5px] font-medium text-gray-800">{c.contaNome}</span>
-                                    <span className="text-[10px] text-gray-400">{c.qtdLancs} lanc. · {c.meses.length} m{c.meses.length === 1 ? 'ês' : 'eses'}</span>
-                                  </div>
-                                </td>
-                                <td className="px-4 py-1.5 text-right font-mono text-[11px] text-emerald-600 tabular-nums">+{formatCurrency(c.entradas)}</td>
-                                <td className="px-4 py-1.5 text-right font-mono text-[11px] text-red-600 tabular-nums">-{formatCurrency(c.saidas)}</td>
-                                <td className={`px-4 py-1.5 text-right font-mono text-[11px] tabular-nums font-semibold ${variacao >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
-                                  {variacao >= 0 ? '+' : ''}{formatCurrency(variacao)}
-                                </td>
-                              </tr>
-                              {contaAberta && c.meses.map(mes => {
-                                const mesKey = `${contaKey}-${mes.mesKey}`;
-                                const mesAberto = movMesesExpandidos.has(mesKey);
-                                return (
-                                  <React.Fragment key={mesKey}>
-                                    <tr onClick={() => toggleMovMes(mesKey)}
-                                      className={`cursor-pointer transition-colors ${mesAberto ? 'bg-blue-50/20' : 'hover:bg-gray-50/40'}`}>
-                                      <td className="px-4 py-1" colSpan={3} style={{ paddingLeft: 72 }}>
-                                        <div className="flex items-center gap-2">
-                                          <motion.div animate={{ rotate: mesAberto ? 90 : 0 }} transition={{ duration: 0.15 }}>
-                                            <ChevronRight className="h-3 w-3 text-gray-400" />
-                                          </motion.div>
-                                          <Calendar className="h-3 w-3 text-blue-400" />
-                                          <span className="text-[11px] font-medium text-gray-700">{formatMesAno(mes.mesKey)}</span>
-                                          <span className="text-[10px] text-gray-400">{mes.qtdLancs} lanc. · {mes.dias.length} dia{mes.dias.length === 1 ? '' : 's'}</span>
-                                        </div>
-                                      </td>
-                                      <td className="px-4 py-1 text-right font-mono text-[11px] text-emerald-600 tabular-nums">+{formatCurrency(mes.entradas)}</td>
-                                      <td className="px-4 py-1 text-right font-mono text-[11px] text-red-600 tabular-nums">-{formatCurrency(mes.saidas)}</td>
-                                      <td className={`px-4 py-1 text-right font-mono text-[11px] tabular-nums font-medium ${mes.variacao >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
-                                        {mes.variacao >= 0 ? '+' : ''}{formatCurrency(mes.variacao)}
-                                      </td>
-                                    </tr>
-                                    {mesAberto && mes.dias.map(dia => {
-                                      const diaKey = `${mesKey}-${dia.diaKey}`;
-                                      const diaAberto = movDiasExpandidos.has(diaKey);
-                                      return (
-                                        <React.Fragment key={diaKey}>
-                                          <tr onClick={() => toggleMovDia(diaKey)}
-                                            className={`cursor-pointer transition-colors ${diaAberto ? 'bg-blue-50/10' : 'hover:bg-gray-50/30'}`}>
-                                            <td className="px-4 py-1" colSpan={3} style={{ paddingLeft: 104 }}>
-                                              <div className="flex items-center gap-2">
-                                                <motion.div animate={{ rotate: diaAberto ? 90 : 0 }} transition={{ duration: 0.15 }}>
-                                                  <ChevronRight className="h-3 w-3 text-gray-400" />
-                                                </motion.div>
-                                                <span className="text-[10.5px] font-mono tabular-nums text-gray-600">{formatDataBR(dia.diaKey)}</span>
-                                                <span className="text-[10px] text-gray-400">{dia.lancamentos.length} lanc.</span>
-                                              </div>
-                                            </td>
-                                            <td className="px-4 py-1 text-right font-mono text-[10.5px] text-emerald-600 tabular-nums">+{formatCurrency(dia.entradas)}</td>
-                                            <td className="px-4 py-1 text-right font-mono text-[10.5px] text-red-600 tabular-nums">-{formatCurrency(dia.saidas)}</td>
-                                            <td className={`px-4 py-1 text-right font-mono text-[10.5px] tabular-nums ${dia.variacao >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
-                                              {dia.variacao >= 0 ? '+' : ''}{formatCurrency(dia.variacao)}
-                                            </td>
-                                          </tr>
-                                          {diaAberto && dia.lancamentos.map(m => (
-                                            <tr key={m.id} onClick={() => setDetalheMov(m)}
-                                              className="hover:bg-blue-50/40 cursor-pointer transition-colors">
-                                              <td className="px-4 py-1.5 text-[11px] text-gray-800 max-w-[360px] truncate" style={{ paddingLeft: 136 }} colSpan={2}>{m.descricao}</td>
-                                              <td className="px-4 py-1.5 text-[11px] text-gray-500 font-mono">{m.documento || '—'}</td>
-                                              <td className="px-4 py-1.5 text-right font-mono text-[12px] tabular-nums">
-                                                {m.tipo === 'credito' ? (
-                                                  <span className="text-emerald-600">{formatCurrency(m.valor)}</span>
-                                                ) : (<span className="text-gray-300">—</span>)}
-                                              </td>
-                                              <td className="px-4 py-1.5 text-right font-mono text-[12px] tabular-nums">
-                                                {m.tipo === 'debito' ? (
-                                                  <span className="text-red-600">{formatCurrency(m.valor)}</span>
-                                                ) : (<span className="text-gray-300">—</span>)}
-                                              </td>
-                                              <td className="px-4 py-1.5 text-right font-mono text-[12px] text-gray-800 tabular-nums">{formatCurrency(m.saldoAtual)}</td>
-                                            </tr>
-                                          ))}
-                                        </React.Fragment>
-                                      );
-                                    })}
-                                  </React.Fragment>
-                                );
-                              })}
-                            </React.Fragment>
-                          );
-                        })}
-                      </React.Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </>
+          ))}
+        </div>
       )}
 
       <ModalDetalheMovimento mov={detalheMov} onClose={() => setDetalheMov(null)} />
     </div>
-  );
-}
-
-function Kpi({ label, valor, icon: Icon, color, raw }) {
-  const colors = {
-    blue:    'bg-blue-50 text-blue-600',
-    emerald: 'bg-emerald-50 text-emerald-600',
-    red:     'bg-red-50 text-red-600',
-    amber:   'bg-amber-50 text-amber-600',
-  };
-  return (
-    <motion.div initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }}
-      className="bg-white rounded-xl border border-gray-200/60 p-4 shadow-sm">
-      <div className="flex items-center justify-between mb-1.5">
-        <p className="text-[10px] text-gray-500 font-medium uppercase tracking-wider">{label}</p>
-        <div className={`h-7 w-7 rounded-md flex items-center justify-center ${colors[color]}`}>
-          <Icon className="h-3.5 w-3.5" />
-        </div>
-      </div>
-      <p className={`font-bold text-gray-900 tabular-nums ${raw ? 'text-xl' : 'text-lg'}`}>{valor}</p>
-    </motion.div>
   );
 }
 

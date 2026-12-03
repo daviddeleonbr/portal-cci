@@ -15,8 +15,9 @@ describe('guardas de rota do admin (mesma regra do menu)', () => {
   });
 
   it('N1 com Caixa administrativo e Acessos: 1ª página segue a ordem do menu', () => {
-    const u = n1(['caixa_administrativo', 'acessos', 'conciliacao_caixas']);
-    expect(primeiraPaginaAdmin(u)).toBe('/admin/bpo/caixa-administrativo');
+    // Caixa Administrativo fica no BPO, logo depois de Conciliação de Caixas.
+    expect(primeiraPaginaAdmin(n1(['caixa_administrativo', 'acessos', 'conciliacao_caixas']))).toBe('/admin/bpo/conciliacao-caixas');
+    expect(primeiraPaginaAdmin(n1(['caixa_administrativo', 'acessos']))).toBe('/admin/bpo/caixa-administrativo');
   });
 
   it('Cadastros abre com qualquer uma das abas', () => {

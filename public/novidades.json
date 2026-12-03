@@ -2,6 +2,25 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.34.1",
+      "data": "2026-12-03",
+      "resumo": "Caixa Administrativo no menu BPO e com extrato por conta, saldo anterior e saldo composto.",
+      "itens": [
+        {
+          "tipo": "melhoria",
+          "publico": "admin",
+          "titulo": "Caixa Administrativo como extrato por conta",
+          "descricao": "A tela ficou mais simples: escolha a rede, a empresa (opcional) e o período. Para cada conta caixa aparece uma tabela com data, histórico, conta, entrada, saída e o saldo linha a linha, começando pelo saldo anterior ao período e terminando com o total. Os lançamentos ficam separados por dia, na ordem em que foram lançados, com o total de entradas, saídas e o saldo de cada dia."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "admin",
+          "titulo": "Caixa Administrativo no BPO",
+          "descricao": "O Caixa Administrativo saiu de Consultoria e passou para a seção BPO do menu, logo abaixo de Conciliação de Caixas. A permissão também aparece no grupo BPO na tela de acessos dos usuários."
+        }
+      ]
+    },
+    {
       "versao": "1.34.0",
       "data": "2026-12-03",
       "resumo": "Rotinas por escala de trabalho (4×4, 2×1, 6×1…).",
