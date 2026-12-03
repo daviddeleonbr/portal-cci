@@ -2,6 +2,25 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.33.5",
+      "data": "2026-12-03",
+      "resumo": "Mais segurança: senha temporária aleatória no reset e chave da IA guardada só no servidor.",
+      "itens": [
+        {
+          "tipo": "melhoria",
+          "publico": "admin",
+          "titulo": "Reset de senha gera senha temporária",
+          "descricao": "Em Usuários do Sistema, \"Resetar senha\" não usa mais 123456: o sistema gera uma senha temporária aleatória e mostra uma única vez para você repassar ao usuário."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "admin",
+          "titulo": "Chave da IA fica só no servidor",
+          "descricao": "Em Configurações, a chave da Anthropic não aparece mais na tela depois de salva — só o aviso \"Chave configurada\". Para trocar, cole a nova chave e salve; deixar o campo em branco mantém a atual."
+        }
+      ]
+    },
+    {
       "versao": "1.33.4",
       "data": "2026-12-03",
       "resumo": "Editar usuário de cliente volta a salvar sem erro.",

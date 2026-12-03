@@ -1,3 +1,4 @@
+import { chamarClaudeAPI } from './iaSharedHelpers';
 // ─── Calcular indicadores chave a partir do dreTree ────────
 // Detecta linhas tipicas (receita bruta, deducoes, CMV, despesas, lucro)
 // usando heuristicas no nome dos grupos.
@@ -123,58 +124,17 @@ REGRAS:
 - Tom consultivo - como alguem ajudando o dono a ganhar mais dinheiro.
 - Responda APENAS o JSON, sem texto adicional, sem markdown, sem code fences.`;
 
-export async function gerarInsightsIA(dreData, apiKey) {
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'x-api-key': apiKey,
-      'anthropic-version': '2023-06-01',
-      'content-type': 'application/json',
-      'anthropic-dangerous-direct-browser-access': 'true',
-    },
-    body: JSON.stringify({
-      model: 'claude-sonnet-4-5-20250929',
-      max_tokens: 4096,
-      system: SYSTEM_PROMPT,
-      messages: [{
-        role: 'user',
-        content: `Análise esta DRE de um posto de combustíveis:\n\n${JSON.stringify(dreData, null, 2)}`,
-      }],
-    }),
+// Passa pelo ia-proxy (chave server-side). Quem ainda passa a apiKey como
+// 2º argumento é ignorado — a chave não trafega mais pelo navegador.
+export async function gerarInsightsIA(dreData) {
+  const { insights } = await chamarClaudeAPI({
+    system: [{ type: 'text', text: SYSTEM_PROMPT }],
+    user: `Análise esta DRE de um posto de combustíveis:
+
+${JSON.stringify(dreData, null, 2)}`,
+    maxTokens: 4096,
   });
-
-  if (!res.ok) {
-    const errText = await res.text();
-    let parsedErr;
-    try { parsedErr = JSON.parse(errText); } catch (_) { /* ignore */ }
-    const msg = parsedErr?.error?.message || errText;
-
-    if (msg.toLowerCase().includes('credit balance')) {
-      const e = new Error('Sua conta Anthropic esta sem creditos. Acesse console.anthropic.com > Plans & Billing para adicionar creditos.');
-      e.code = 'NO_CREDITS';
-      throw e;
-    }
-    if (res.status === 401 || res.status === 403) {
-      const e = new Error('Chave de API invalida ou sem permissão. Verifique em console.anthropic.com > API Keys.');
-      e.code = 'INVALID_KEY';
-      throw e;
-    }
-    if (res.status === 429) {
-      const e = new Error('Limite de requisicoes atingido. Aguarde alguns segundos e tente novamente.');
-      e.code = 'RATE_LIMIT';
-      throw e;
-    }
-    throw new Error(msg);
-  }
-  const data = await res.json();
-  const text = data.content[0].text;
-
-  try {
-    const cleaned = text.trim().replace(/^```(?:json)?\s*/, '').replace(/\s*```$/, '');
-    return JSON.parse(cleaned);
-  } catch (err) {
-    throw new Error('Resposta da IA não esta em formato JSON valido');
-  }
+  return insights;
 }
 
 // ─── Analise rule-based (sem IA) ─────────────────────────────
@@ -341,13 +301,17 @@ export function gerarInsightsLocal(dreTree, kpis) {
   return insights;
 }
 
-// localStorage helpers para api key
-export function salvarApiKey(key) {
-  try { localStorage.setItem('anthropic_api_key', key); } catch (_) {}
+// A chave Anthropic não fica mais no navegador (vive só no servidor, usada
+// pelo ia-proxy). Estes helpers seguem exportados pra não quebrar quem importa,
+// mas não guardam nada e limpam a chave antiga que versões anteriores deixaram
+// no localStorage.
+export function salvarApiKey() {
+  limparApiKey();
 }
 
 export function carregarApiKey() {
-  try { return localStorage.getItem('anthropic_api_key') || ''; } catch (_) { return ''; }
+  limparApiKey();
+  return '';
 }
 
 export function limparApiKey() {

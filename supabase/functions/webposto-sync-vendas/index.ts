@@ -24,6 +24,7 @@
 // deno-lint-ignore-file no-explicit-any
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { ehServidorOuAdmin } from '../_shared/autorizar-servidor.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -140,6 +141,9 @@ function num(v: any): number | null {
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (req.method !== 'POST')    return json({ error: 'Método não permitido' }, 405);
+  // Só cron/servidor (service_role) ou admin logado — antes qualquer chamador
+  // com a anon key disparava a rotina pra todas as redes.
+  if (!(await ehServidorOuAdmin(req))) return json({ error: 'Não autorizado' }, 403);
 
   let body: any;
   try { body = await req.json(); } catch { return json({ error: 'Body JSON inválido' }, 400); }

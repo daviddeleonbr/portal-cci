@@ -187,6 +187,9 @@ function AbaAnalisesIa() {
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
   const [mostrarChave, setMostrarChave] = useState(false);
+  // A chave não volta do banco (só escrita): o campo fica vazio e `temChave`
+  // diz se já existe uma gravada. Campo vazio ao salvar = mantém a atual.
+  const [temChave, setTemChave] = useState(false);
   const [form, setForm] = useState({
     api_key: '',
     modelo: 'claude-opus-4-7',
@@ -206,8 +209,9 @@ function AbaAnalisesIa() {
     (async () => {
       try {
         const data = await configuracoesIaService.obterConfiguracaoIa();
+        setTemChave(!!data.tem_chave);
         const next = {
-          api_key:           data.api_key || '',
+          api_key:           '',
           modelo:            data.modelo || 'claude-opus-4-7',
           max_tokens:        Number(data.max_tokens) || 20000,
           adaptive_thinking: data.adaptive_thinking !== false,
@@ -234,8 +238,9 @@ function AbaAnalisesIa() {
     setSalvando(true);
     try {
       const saved = await configuracoesIaService.salvarConfiguracaoIa(form, usuarioId);
+      setTemChave(!!saved.tem_chave);
       const next = {
-        api_key:           saved.api_key || '',
+        api_key:           '',
         modelo:            saved.modelo,
         max_tokens:        Number(saved.max_tokens),
         adaptive_thinking: saved.adaptive_thinking !== false,
@@ -277,7 +282,10 @@ function AbaAnalisesIa() {
               <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener noreferrer"
                 className="text-blue-600 hover:underline">
                 console.anthropic.com → API Keys
-              </a>. Mantida criptografada no banco; usuários cliente leem para chamar a API.
+              </a>. Fica só no servidor — nem esta tela consegue lê-la de volta. Para trocar, cole a nova chave e salve.
+            </p>
+            <p className={`text-[11.5px] mt-1 font-medium ${temChave ? 'text-emerald-700' : 'text-amber-700'}`}>
+              {temChave ? 'Chave configurada.' : 'Nenhuma chave configurada.'}
             </p>
           </div>
         </div>
@@ -286,7 +294,7 @@ function AbaAnalisesIa() {
           <input type={mostrarChave ? 'text' : 'password'}
             value={form.api_key}
             onChange={e => setForm(f => ({ ...f, api_key: e.target.value }))}
-            placeholder="sk-ant-api03-..."
+            placeholder={temChave ? 'Deixe em branco para manter a chave atual' : 'sk-ant-api03-...'}
             autoComplete="off"
             className="w-full h-10 rounded-lg border border-gray-200 px-3 pr-20 text-[13px] text-gray-800 placeholder:text-gray-400 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 font-mono" />
           <div className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center">

@@ -294,9 +294,20 @@ export async function excluirUsuario(id) {
   if (error) throw error;
 }
 
-// Reseta a senha para um valor padrão (server-side, com hash). Autorização é
-// a mesma da edição (cci_admin_definir_senha valida). Retorna a senha definida.
-export async function resetarSenha(id, senha = '123456') {
+// Senha temporária aleatória (10 caracteres, sem os ambíguos 0/O/1/l/I).
+// Antes o reset usava sempre "123456" — qualquer um que soubesse disso entrava
+// na conta resetada até o usuário trocar.
+export function gerarSenhaTemporaria(tamanho = 10) {
+  const alfabeto = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  const bytes = new Uint32Array(tamanho);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (n) => alfabeto[n % alfabeto.length]).join('');
+}
+
+// Reseta a senha para uma temporária aleatória (server-side, com hash).
+// Autorização é a mesma da edição (cci_admin_definir_senha valida). Retorna a
+// senha definida, que a tela mostra uma única vez para o admin repassar.
+export async function resetarSenha(id, senha = gerarSenhaTemporaria()) {
   const { error } = await supabase.rpc('cci_admin_definir_senha', { p_usuario_id: id, p_senha: senha });
   if (error) throw error;
   return senha;

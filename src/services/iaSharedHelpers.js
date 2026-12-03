@@ -2,7 +2,7 @@
 // Centraliza chamada Claude, utils de data e re-exporta API key do insightsService.
 
 export { carregarApiKey, salvarApiKey, limparApiKey } from './insightsService';
-import { carregarApiKey as carregarApiKeyLS, salvarApiKey as salvarApiKeyLS } from './insightsService';
+import { limparApiKey as limparApiKeyLS } from './insightsService';
 import { obterConfiguracaoIa } from './configuracoesIaService';
 import { getAccessTokenAtivo } from '../lib/authToken';
 
@@ -10,28 +10,29 @@ const IA_PROXY_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ia-proxy
 const SUPABASE_ANON = import.meta.env.VITE_SUPABASE_ANON_KEY;
 const MODEL_DEFAULT = 'claude-opus-4-7';
 
-// ─── Carrega config IA do Supabase (com fallback localStorage) ─
-// Admin-managed: a chave Anthropic e os parâmetros vivem em
-// `configuracoes_ia` (singleton). Se o fetch falhar (ex.: offline ou
-// migration ainda não aplicada), retorna a chave do localStorage como
-// fallback. Quando o fetch retorna chave, faz "hydration" no localStorage
-// para que o código síncrono legado continue funcionando sem mudanças.
+// ─── Carrega config IA do Supabase ─────────────────────────────
+// A chave Anthropic vive só no servidor (`configuracoes_ia`, lida pelo
+// ia-proxy via service_role) — o navegador vê só `tem_chave`. `apiKey` aqui é
+// um marcador (CHAVE_NO_SERVIDOR ou '') pra telas antigas que usam "tem chave?"
+// como condição; o valor não é usado em chamada nenhuma.
+export const CHAVE_NO_SERVIDOR = 'configurada-no-servidor';
+
 export async function carregarConfiguracaoIa() {
+  limparApiKeyLS(); // remove a cópia que versões antigas guardavam
   try {
     const cfg = await obterConfiguracaoIa();
-    if (cfg?.api_key) {
-      try { salvarApiKeyLS(cfg.api_key); } catch { /* ignore */ }
-    }
     return {
-      apiKey:           cfg?.api_key || carregarApiKeyLS() || '',
+      apiKey:           cfg?.tem_chave ? CHAVE_NO_SERVIDOR : '',
       modelo:           cfg?.modelo || MODEL_DEFAULT,
       maxTokens:        Number(cfg?.max_tokens) || 20000,
       adaptiveThinking: cfg?.adaptive_thinking !== false,
       ativo:            cfg?.ativo !== false,
     };
   } catch {
+    // Cliente não lê configuracoes_ia (RLS admin-only): assume que a chave
+    // existe e deixa o ia-proxy responder se não houver.
     return {
-      apiKey:           carregarApiKeyLS() || '',
+      apiKey:           CHAVE_NO_SERVIDOR,
       modelo:           MODEL_DEFAULT,
       maxTokens:        20000,
       adaptiveThinking: true,

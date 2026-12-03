@@ -7,6 +7,7 @@
 // Body: { action: 'solicitar'|'validar'|'redefinir', email?, token?, novaSenha? }
 // ============================================================
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { sha256Hex } from "../_shared/auth-jwt.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -135,7 +136,9 @@ Deno.serve(async (req) => {
       const expiresAt = new Date(Date.now() + TTL_HORAS * 3600 * 1000).toISOString();
       const { error } = await supabase
         .from("password_reset_tokens")
-        .insert({ token: tok, usuario_id: usuario!.id, expires_at: expiresAt });
+        // Guarda só o hash: quem ler a tabela não consegue usar o link. O token
+        // em claro vai apenas no e-mail (ou volta pro admin no fallback).
+        .insert({ token: await sha256Hex(tok), usuario_id: usuario!.id, expires_at: expiresAt });
       if (error) return json({ ok: false, motivo: "erro" }, 500);
       // Tenta enviar por e-mail. Se enviou, NÃO devolve o token (o link some da
       // tela). Se não há provedor / falhou, devolve o token como fallback (a CCI
@@ -150,7 +153,7 @@ Deno.serve(async (req) => {
       const { data } = await supabase
         .from("password_reset_tokens")
         .select("id, usuario_id, expires_at, consumed_at, cci_usuarios_sistema(id, nome, email, tipo, status)")
-        .eq("token", token)
+        .eq("token", await sha256Hex(String(token)))
         .maybeSingle();
       if (!data) return json({ ok: false, motivo: "nao_encontrado" });
       if (data.consumed_at) return json({ ok: false, motivo: "ja_usado" });
@@ -167,7 +170,7 @@ Deno.serve(async (req) => {
       const { data } = await supabase
         .from("password_reset_tokens")
         .select("id, expires_at, consumed_at, cci_usuarios_sistema(id, nome, email, tipo, status)")
-        .eq("token", token)
+        .eq("token", await sha256Hex(String(token)))
         .maybeSingle();
       if (!data || data.consumed_at || new Date(data.expires_at).getTime() < Date.now()) {
         return json({ ok: false, motivo: "invalido" }, 400);

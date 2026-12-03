@@ -346,7 +346,7 @@ export default function CciUsuarios({ embedded = false }) {
                   <IconeAcao title="Editar" disabled={!podeGerir}
                     onClick={() => setModal({ open: true, data: u })}
                     className="hover:text-blue-600 hover:bg-blue-50"><Pencil className="h-3.5 w-3.5" /></IconeAcao>
-                  <IconeAcao title="Resetar senha (123456)" disabled={!podeGerir}
+                  <IconeAcao title="Resetar senha (gera uma senha temporária)" disabled={!podeGerir}
                     onClick={() => setConfirm({ open: true, tipo: 'reset', nome: u.nome, onConfirm: () => resetarSenha(u) })}
                     className="hover:text-amber-600 hover:bg-amber-50"><RotateCcw className="h-3.5 w-3.5" /></IconeAcao>
                   <IconeAcao title="Excluir" disabled={!podeGerir}
@@ -394,7 +394,7 @@ export default function CciUsuarios({ embedded = false }) {
         )}>
         <p className="text-sm text-gray-600">
           {confirm.tipo === 'reset'
-            ? <>Resetar a senha de <strong>{confirm.nome}</strong> para <code className="font-mono bg-gray-100 px-1 rounded">123456</code>? O usuário poderá trocá-la no próximo acesso.</>
+            ? <>Resetar a senha de <strong>{confirm.nome}</strong>? Uma senha temporária será gerada e mostrada a seguir, uma única vez. O usuário poderá trocá-la no próximo acesso.</>
             : <>Excluir o usuário <strong>{confirm.nome}</strong>? O acesso será removido imediatamente.</>}
         </p>
       </Modal>
