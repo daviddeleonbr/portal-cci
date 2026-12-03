@@ -2,6 +2,19 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.33.3",
+      "data": "2026-12-03",
+      "resumo": "Ao excluir a última empresa de uma rede, o sistema oferece excluir a rede também.",
+      "itens": [
+        {
+          "tipo": "melhoria",
+          "publico": "admin",
+          "titulo": "Rede sem empresas não fica mais esquecida",
+          "descricao": "Quando você exclui a última empresa de uma rede em Clientes, aparece a pergunta se quer excluir a rede também. Antes a rede vazia ficava ativa e continuava aparecendo nas listas de seleção (propostas, contratos, BPO), como se estivesse duplicada."
+        }
+      ]
+    },
+    {
       "versao": "1.33.2",
       "data": "2026-12-02",
       "resumo": "Aviso de pendências aparece sempre que você entra, também no computador.",

@@ -73,6 +73,18 @@ export async function excluirCliente(id) {
   if (error) throw error;
 }
 
+// Quantas empresas ainda restam na rede — usado depois de excluir uma empresa
+// p/ oferecer excluir a rede que ficou vazia (senão ela continua ativa e
+// aparece nos dropdowns, que listam redes, mas some da tela Clientes).
+export async function contarEmpresasDaRede({ chave_api_id = null, as_rede_id = null }) {
+  if (!chave_api_id && !as_rede_id) return 0;
+  let q = supabase.from('clientes').select('id', { count: 'exact', head: true });
+  q = chave_api_id ? q.eq('chave_api_id', chave_api_id) : q.eq('as_rede_id', as_rede_id);
+  const { count, error } = await q;
+  if (error) throw error;
+  return count || 0;
+}
+
 // Apelido (nome curto) por empresa — self-service do cliente. Grava via RPC
 // SECURITY DEFINER (a escrita direta em `clientes` é admin-only por RLS).
 // Passe '' para limpar o apelido.

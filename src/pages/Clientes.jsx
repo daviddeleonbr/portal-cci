@@ -134,7 +134,35 @@ export default function Clientes({ embedded = false }) {
       await carregar();
     } catch (err) {
       showToast('error', err.message);
+      return;
     }
+    await oferecerExcluirRedeVazia(cliente);
+  };
+
+  // Apagar a última empresa deixava a rede (chaves_api/as_rede) ativa e vazia:
+  // some daqui (que lista empresas) mas segue nos dropdowns (que listam redes).
+  // Se a rede ficou sem empresas, oferece excluí-la por completo.
+  const oferecerExcluirRedeVazia = async (cliente) => {
+    const tipo = cliente.chave_api_id ? 'webposto' : cliente.as_rede_id ? 'autosystem' : null;
+    if (!tipo) return;
+    const rede = tipo === 'webposto'
+      ? { chaveApiId: cliente.chave_api_id, nome: cliente.chaves_api?.nome }
+      : { id: cliente.as_rede_id, nome: redesAutosystem.find(r => r.id === cliente.as_rede_id)?.nome };
+    let restantes, usuarios = [];
+    try {
+      restantes = await clientesService.contarEmpresasDaRede(idRede(tipo, rede));
+      if (restantes > 0) return;
+      usuarios = await usuariosSistemaService.listarUsuariosDaRede(idRede(tipo, rede));
+    } catch { return; } // é só uma sugestão — se falhar, não atrapalha a exclusão da empresa
+    const nomeRede = rede.nome || 'da empresa';
+    const nomes = usuarios.map(u => u.nome).join(', ');
+    setModalConfirm({
+      open: true,
+      message: `A rede "${nomeRede}" ficou sem empresas e continuará aparecendo nas listas de seleção. Excluir a rede também?`
+        + (usuarios.length ? ` ${usuarios.length === 1 ? 'O usuário' : `Os ${usuarios.length} usuários`} da rede também ${usuarios.length === 1 ? 'será excluído' : 'serão excluídos'}: ${nomes}.` : '')
+        + ' Esta ação não pode ser desfeita.',
+      onConfirm: () => { handleExcluirRede(tipo, rede); setModalConfirm({ open: false }); },
+    });
   };
 
   const filtered = clientes.filter(c => {
