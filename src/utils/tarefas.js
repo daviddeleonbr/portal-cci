@@ -22,11 +22,28 @@ export const FREQUENCIAS = {
   dias_semana: 'Dias da semana',
   dias_mes:    'Dias do mês',
   dias_ano:    'Datas no ano',
+  escala:      'Escala',
 };
-// Personalizada = dias_semana | dias_mes | dias_ano (o "modo" é a própria frequência).
+// Personalizada = dias_semana | dias_mes | dias_ano | escala (o "modo" é a própria frequência).
 export const MODOS_PERSONALIZADA = [
   { k: 'dias_semana', rot: 'Dias da semana' }, { k: 'dias_mes', rot: 'Dias do mês' }, { k: 'dias_ano', rot: 'Datas no ano' },
+  { k: 'escala', rot: 'Escala' },
 ];
+
+// ─── Escala de trabalho (migration 250; espelha cci_rotina_no_dia) ──
+// Trabalha N × folga M. âncora = um dia que é o 1º dia de um bloco de trabalho.
+const diaUTC = (ymd) => { const [y, m, d] = ymd.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+const diasDesde = (ymdBase, data) => Math.round((Date.UTC(data.getFullYear(), data.getMonth(), data.getDate()) - diaUTC(ymdBase)) / 86400000);
+const modPos = (a, n) => ((a % n) + n) % n;
+// Posição (0 = 1º dia de trabalho) da data no ciclo da escala.
+export function posicaoNaEscala(ancora, data, trabalho, folga) {
+  return modPos(diasDesde(ancora, data), trabalho + folga);
+}
+// Âncora a partir da data de início e da posição dela no ciclo.
+export function ancoraDaEscala(inicio, posicao) {
+  const d = new Date(diaUTC(inicio) - posicao * 86400000);
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+}
 export const ehPersonalizada = (f) => MODOS_PERSONALIZADA.some(m => m.k === f);
 
 // Referência: a tarefa feita hoje pode ser "referente a" outro período (migration 196).
@@ -120,6 +137,11 @@ export function descreverRecorrencia(r) {
     const datas = [...(r.dias_ano || [])].sort().map(x => `${x.slice(3)}/${x.slice(0, 2)}`);
     return datas.length ? `Anual: ${datas.join(', ')}` : 'Personalizada (sem datas)';
   }
+  if (r.frequencia === 'escala') {
+    return r.escala_trabalho && r.escala_folga
+      ? `Escala ${r.escala_trabalho}×${r.escala_folga} (trabalha ${r.escala_trabalho} dia${r.escala_trabalho > 1 ? 's' : ''}, folga ${r.escala_folga})`
+      : 'Escala (incompleta)';
+  }
   return FREQUENCIAS[r.frequencia] || r.frequencia;
 }
 
@@ -151,6 +173,10 @@ export function recorrenciaNoDia(r, data) {
       const [m, dd] = x.split('-').map(Number);
       return m === data.getMonth() + 1 && Math.min(dd, ultimo) === dia;
     });
+  }
+  if (r.frequencia === 'escala') {
+    if (!r.escala_trabalho || !r.escala_folga || !r.escala_ancora) return false;
+    return posicaoNaEscala(r.escala_ancora, data, r.escala_trabalho, r.escala_folga) < r.escala_trabalho;
   }
   return false;
 }

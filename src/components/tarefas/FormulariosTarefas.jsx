@@ -6,6 +6,7 @@ import Modal from '../ui/Modal';
 import * as tarefas from '../../services/tarefasService';
 import {
   DIAS_SEMANA, PRIORIDADES, REFERENCIAS, MODOS_PERSONALIZADA, ehPersonalizada, descreverRecorrencia, hojeYmd, somarDiasYmd,
+  posicaoNaEscala, ancoraDaEscala, fmtDiaMes,
 } from '../../utils/tarefas';
 import { EmpresasMultiSelect, SelectBusca, DocumentosEditor } from './CamposTarefas';
 import { useRedesClientes, redeDe } from '../../hooks/useRedesClientes';
@@ -88,6 +89,12 @@ function RotinaForm({ rotina, clientes, setores, onClose, onSalvo, showToast }) 
   const [horario, setHorario] = useState(String(rotina?.horario || '18:00').slice(0, 5));
   // Início da implementação: as tarefas só são geradas a partir desta data.
   const [inicio, setInicio] = useState(editando ? rotina.data_inicio : hojeYmd());
+  // Escala (250): trabalha × folga e em que ponto do ciclo o responsável está na data de início.
+  const [escTrab, setEscTrab] = useState(rotina?.escala_trabalho ?? 4);
+  const [escFolga, setEscFolga] = useState(rotina?.escala_folga ?? 4);
+  const [escPos, setEscPos] = useState(() => (
+    rotina?.escala_ancora && rotina.escala_trabalho && rotina.escala_folga && rotina.data_inicio
+      ? posicaoNaEscala(rotina.escala_ancora, new Date(`${rotina.data_inicio}T00:00:00`), rotina.escala_trabalho, rotina.escala_folga) : 0));
   const [prio, setPrio] = useState(rotina?.prioridade ?? 'media');
   const [exige, setExige] = useState(rotina?.exige_evidencia ?? false);
   const [referencia, setReferencia] = useState(rotina?.referencia ?? 'mesmo_dia');
@@ -111,6 +118,10 @@ function RotinaForm({ rotina, clientes, setores, onClose, onSalvo, showToast }) 
   const respDe = (id) => (id in respPor ? respPor[id] : resp);
   const valido = (id, uid) => (uid && (mapa[id] || []).some(u => u.id === uid) ? uid : null);
   const frequencia = freq === 'personalizada' ? modo : freq;
+  const ehEscala = frequencia === 'escala';
+  const escValida = escTrab >= 1 && escTrab <= 60 && escFolga >= 1 && escFolga <= 60;
+  const escPosOk = Math.min(escPos, Math.max(0, escTrab + escFolga - 1));
+  const escAncora = ehEscala && escValida && /^\d{4}-\d{2}-\d{2}$/.test(inicio || '') ? ancoraDaEscala(inicio, escPosOk) : null;
   const ajudaRef = REFERENCIAS.find(r => r.k === referencia)?.ajuda;
 
   const adicionaItem = () => { if (novoItem.trim()) { setChecklist([...checklist, novoItem.trim()]); setNovoItem(''); } };
@@ -122,7 +133,9 @@ function RotinaForm({ rotina, clientes, setores, onClose, onSalvo, showToast }) 
     if (!editando && emps.length === 0) return setErro('Escolha ao menos uma empresa.');
     if (freq === 'personalizada' && ((modo === 'dias_semana' && !diasSem.length) || (modo === 'dias_mes' && !diasMes.length) || (modo === 'dias_ano' && !diasAno.length)))
       return setErro('Escolha ao menos um dia para a recorrência personalizada.');
+    if (ehEscala && !escValida) return setErro('Na escala, os dias de trabalho e de folga vão de 1 a 60.');
     const base = {
+      escala_trabalho: ehEscala ? escTrab : null, escala_folga: ehEscala ? escFolga : null, escala_ancora: ehEscala ? escAncora : null,
       nome: nome.trim(), descricao: descricao.trim(), setor_id: setor || null, frequencia,
       dias_semana: diasSem, dias_mes: diasMes, dias_ano: diasAno, horario, prioridade: prio,
       exige_evidencia: exige, referencia, documentos: exige ? documentos : [],
@@ -254,6 +267,10 @@ function RotinaForm({ rotina, clientes, setores, onClose, onSalvo, showToast }) 
                   <p className="mt-1 text-[11px] text-gray-400">Em meses mais curtos, os dias 29–31 caem no último dia do mês.</p>
                 </div>
               )}
+              {modo === 'escala' && (
+                <EscalaEditor trabalho={escTrab} folga={escFolga} posicao={escPosOk} inicio={inicio} ancora={escAncora}
+                  onTrabalho={setEscTrab} onFolga={setEscFolga} onPosicao={setEscPos} />
+              )}
               {modo === 'dias_ano' && (
                 <div>
                   <div className="flex gap-2">
@@ -275,7 +292,7 @@ function RotinaForm({ rotina, clientes, setores, onClose, onSalvo, showToast }) 
               )}
             </div>
           )}
-          <p className="mt-2 text-[11px] text-teal-700">{descreverRecorrencia({ frequencia, dias_semana: diasSem, dias_mes: diasMes, dias_ano: diasAno })}, com vencimento às {horario}.</p>
+          <p className="mt-2 text-[11px] text-teal-700">{descreverRecorrencia({ frequencia, dias_semana: diasSem, dias_mes: diasMes, dias_ano: diasAno, escala_trabalho: escTrab, escala_folga: escFolga })}, com vencimento às {horario}.</p>
 
           <div className="mt-3 border-t border-gray-100 pt-3">
             <label className={lbl}>Referente a</label>
@@ -313,6 +330,68 @@ function RotinaForm({ rotina, clientes, setores, onClose, onSalvo, showToast }) 
 
 // Duplicar: escolhe as empresas; as cópias nascem SEM responsável e empresas
 // que já têm uma rotina com o mesmo nome são ignoradas.
+// ─── Escala de trabalho (migration 250) ──────────────────────────
+// Trabalha N × folga M, com a posição do responsável no ciclo na data de início
+// (ex.: já trabalhou ontem → "2º dia de trabalho"). Prévia dos próximos dias.
+const ESCALAS_PRONTAS = [[4, 4], [1, 1], [2, 1], [2, 2], [5, 2], [6, 1]];
+const DIA_SEM_CURTO = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+function EscalaEditor({ trabalho, folga, posicao, inicio, ancora, onTrabalho, onFolga, onPosicao }) {
+  const ciclo = trabalho + folga;
+  const numInp = 'w-14 rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-center text-sm tabular-nums outline-none focus:border-teal-500';
+  const lim = (v) => Math.max(1, Math.min(60, Math.round(Number(v) || 1)));
+  const inicioOk = /^\d{4}-\d{2}-\d{2}$/.test(inicio || '');
+  const opcoesPos = [
+    ...Array.from({ length: trabalho }, (_, i) => ({ v: i, l: `${i + 1}º dia de trabalho` })),
+    ...Array.from({ length: folga }, (_, i) => ({ v: trabalho + i, l: `${i + 1}º dia de folga` })),
+  ];
+  const dias = useMemo(() => {
+    if (!ancora || !inicioOk) return [];
+    const base = new Date(`${inicio}T00:00:00`);
+    return Array.from({ length: Math.min(28, Math.max(14, ciclo * 2)) }, (_, i) => {
+      const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i);
+      return { d, trab: posicaoNaEscala(ancora, d, trabalho, folga) < trabalho };
+    });
+  }, [ancora, inicio, inicioOk, ciclo, trabalho, folga]);
+  const restantes = posicao < trabalho ? trabalho - posicao : 0;
+  return (
+    <div className="space-y-2.5">
+      <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-gray-600">
+        Trabalha <input type="number" min={1} max={60} value={trabalho} onChange={e => onTrabalho(lim(e.target.value))} className={numInp} /> dia(s)
+        <span className="text-gray-400">×</span>
+        folga <input type="number" min={1} max={60} value={folga} onChange={e => onFolga(lim(e.target.value))} className={numInp} /> dia(s)
+        <span className="ml-1 flex flex-wrap gap-1">
+          {ESCALAS_PRONTAS.map(([tr, fo]) => (
+            <button type="button" key={`${tr}x${fo}`} onClick={() => { onTrabalho(tr); onFolga(fo); }} className={chip(trabalho === tr && folga === fo)}>{tr}×{fo}</button>
+          ))}
+        </span>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-gray-600">
+        Em <b className="text-gray-800">{inicioOk ? fmtDiaMes(inicio) : '—'}</b> (início), o responsável está no
+        <select value={posicao} onChange={e => onPosicao(Number(e.target.value))}
+          className="rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-sm outline-none focus:border-teal-500">
+          {opcoesPos.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}
+        </select>
+      </div>
+      <p className="text-[11px] text-gray-500">
+        {restantes > 0
+          ? <>Gera {restantes === 1 ? 'só o dia de início' : `o dia de início e os próximos ${restantes - 1}`}, depois pula {folga} dia(s) de folga e segue a escala.</>
+          : <>Começa na folga: volta a gerar em {ciclo - posicao} dia(s), e então segue a escala.</>}
+      </p>
+      {dias.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {dias.map(({ d, trab }) => (
+            <span key={d.getTime()} title={trab ? 'Trabalho — gera tarefa' : 'Folga — não gera'}
+              className={`flex w-[42px] flex-col items-center rounded-md border py-1 text-[10px] leading-tight ${trab ? 'border-teal-600 bg-teal-600 text-white' : 'border-gray-200 bg-gray-50 text-gray-400'}`}>
+              <span>{DIA_SEM_CURTO[d.getDay()]}</span>
+              <span className="font-semibold tabular-nums">{String(d.getDate()).padStart(2, '0')}/{String(d.getMonth() + 1).padStart(2, '0')}</span>
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function DuplicarRotinaModal({ rotina, clientes, rotinas, onClose, onSalvo }) {
   const empresas = useMemo(() => clientes.filter(c => c.id !== rotina.cliente_id)
     .map(c => ({ id: c.id, nome: nomeCliente(c) })).sort((a, b) => a.nome.localeCompare(b.nome)), [clientes, rotina]);
