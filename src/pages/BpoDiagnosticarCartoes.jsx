@@ -1,8 +1,9 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Stethoscope, Loader2, AlertCircle, Building2, UploadCloud, FileText,
-  CheckCircle2, XCircle, RefreshCw, X, ChevronRight, User,
+  CheckCircle2, XCircle, RefreshCw, X, ChevronRight, User, CloudDownload,
 } from 'lucide-react';
+import FonteBoaVista from '../components/conciliacao/FonteBoaVista';
 import * as clientesService from '../services/clientesService';
 import * as mapService from '../services/mapeamentoService';
 import * as autosystemService from '../services/autosystemService';
@@ -83,6 +84,15 @@ function parseDocParcela(doc) {
   return { base: s, parcela: null };
 }
 
+// Normalizações entregues à aba Boa Vista (as chaves casam igual às dos arquivos).
+const NORM_BOAVISTA = { bandeira: normBandeira, modalidade: normModalidade, autorizacao: normAutorizacao };
+
+// Origem das vendas das adquirentes: planilhas anexadas ou API Boa Vista (e-extrato).
+const FONTES = [
+  { id: 'arquivos', rotulo: 'Arquivos (planilhas)', Icon: UploadCloud },
+  { id: 'boavista', rotulo: 'API Boa Vista (e-extrato)', Icon: CloudDownload },
+];
+
 export default function BpoDiagnosticarCartoes() {
   const [loadingMeta, setLoadingMeta] = useState(true);
   const [chavesApi, setChavesApi] = useState([]);
@@ -105,6 +115,8 @@ export default function BpoDiagnosticarCartoes() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [resultado, setResultado] = useState(null);
+  const [fonte, setFonte] = useState('arquivos');
+  const [boaVistaTx, setBoaVistaTx] = useState(null); // vendas da Boa Vista já no formato do diagnóstico
 
   useEffect(() => {
     (async () => {
@@ -216,7 +228,7 @@ export default function BpoDiagnosticarCartoes() {
 
   // Transações dos arquivos (lista normalizada + chave de conferência) e as
   // adquirentes que eles cobrem — o sistema só é cobrado nessas adquirentes.
-  const equalsTx = useMemo(() => {
+  const arquivosTx = useMemo(() => {
     if (!arquivos.length) return null;
     const pronto = (a) => a.cols.valor !== '' && a.cols.autorizacao !== '' && (resolverLayout(a.layout, modelos).multi || a.adquirente);
     if (!arquivos.every(pronto)) return null;
@@ -282,6 +294,9 @@ export default function BpoDiagnosticarCartoes() {
     const total = lista.reduce((acc, t) => acc + t.valor, 0);
     return { lista, total, ignoradas, porArquivo, cobertos: coberturaDesconhecida ? null : cobertos };
   }, [arquivos, modelos]);
+
+  // A fonte ativa alimenta o diagnóstico (mesmo formato nas duas).
+  const equalsTx = fonte === 'boavista' ? boaVistaTx : arquivosTx;
 
   const podeDiagnosticar = !!redeSel && empresaId && dataDe && dataAte && equalsTx;
 
@@ -501,7 +516,33 @@ export default function BpoDiagnosticarCartoes() {
         </div>
       </div>
 
+      {/* Origem das vendas das adquirentes */}
+      <div className="flex flex-wrap gap-1 rounded-xl bg-white border border-gray-200/60 shadow-sm p-1 w-fit">
+        {FONTES.map((f) => (
+          <button key={f.id} onClick={() => { setFonte(f.id); setResultado(null); }}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+              fonte === f.id ? 'bg-blue-600 text-white' : 'text-gray-600 hover:bg-gray-50'}`}>
+            <f.Icon className="h-3.5 w-3.5" /> {f.rotulo}
+          </button>
+        ))}
+      </div>
+
+      {fonte === 'boavista' && (
+        <div className="bg-white rounded-2xl border border-gray-200/60 shadow-sm p-5 space-y-4">
+          <div>
+            <h3 className="text-sm font-semibold text-gray-800">Vendas pela API Boa Vista (e-extrato)</h3>
+            <p className="mt-0.5 text-[11px] text-gray-500">
+              Busca as vendas de cartão de todas as adquirentes direto na Boa Vista, sem anexar planilhas. O sistema é conferido nas
+              operadoras que vierem na resposta.
+            </p>
+          </div>
+          <FonteBoaVista rede={redeSel} empresa={empresaSel} dataDe={dataDe} dataAte={dataAte}
+            norm={NORM_BOAVISTA} onTransacoes={setBoaVistaTx} />
+        </div>
+      )}
+
       {/* Arquivos de vendas: Equals e/ou adquirentes (Cielo, Rede, Getnet, Sipag…) */}
+      {fonte === 'arquivos' && (
       <div className="bg-white rounded-2xl border border-gray-200/60 shadow-sm p-5 space-y-4">
         <div>
           <h3 className="text-sm font-semibold text-gray-800">Arquivos de vendas (Equals e/ou adquirentes)</h3>
@@ -518,7 +559,7 @@ export default function BpoDiagnosticarCartoes() {
             lay={resolverLayout(arq.layout, modelos)}
             onSalvarModelo={(opts) => salvarModeloDoArquivo(arq, opts)}
             onExcluirModelo={() => excluirModeloDoArquivo(arq).catch(e => setError(e.message))}
-            resumo={equalsTx?.porArquivo?.[arq.id]}
+            resumo={arquivosTx?.porArquivo?.[arq.id]}
             onLayout={(l) => trocarLayout(arq, l)}
             onAdquirente={(v) => alterarArquivo(arq.id, { adquirente: v })}
             onCol={(campo, idx) => alterarArquivo(arq.id, { cols: { ...arq.cols, [campo]: idx } })}
@@ -533,14 +574,15 @@ export default function BpoDiagnosticarCartoes() {
             onChange={(e) => adicionarArquivos(e.target.files)} />
         </label>
 
-        {equalsTx && (
+        {arquivosTx && (
           <p className="text-[11px] text-gray-500">
-            Total dos arquivos: <strong className="text-gray-800">{equalsTx.lista.length} transações</strong> · {formatCurrency(equalsTx.total)}
-            {equalsTx.cobertos && equalsTx.cobertos.size > 0 && <> · adquirentes conferidas: <strong className="text-gray-700">{[...equalsTx.cobertos].join(', ')}</strong></>}
-            {!equalsTx.cobertos && <span className="text-amber-600"> · a Equals está sem a coluna Adquirente mapeada: todas as adquirentes do sistema serão conferidas</span>}
+            Total dos arquivos: <strong className="text-gray-800">{arquivosTx.lista.length} transações</strong> · {formatCurrency(arquivosTx.total)}
+            {arquivosTx.cobertos && arquivosTx.cobertos.size > 0 && <> · adquirentes conferidas: <strong className="text-gray-700">{[...arquivosTx.cobertos].join(', ')}</strong></>}
+            {!arquivosTx.cobertos && <span className="text-amber-600"> · a Equals está sem a coluna Adquirente mapeada: todas as adquirentes do sistema serão conferidas</span>}
           </p>
         )}
       </div>
+      )}
 
       {/* Ação */}
       <div className="flex items-center gap-3">
@@ -549,7 +591,9 @@ export default function BpoDiagnosticarCartoes() {
           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
           Diagnosticar
         </button>
-        {!podeDiagnosticar && <span className="text-[11px] text-gray-400">Selecione rede + empresa + período, envie os arquivos e mapeie ao menos Autorização e Valor (e a adquirente de cada arquivo).</span>}
+        {!podeDiagnosticar && <span className="text-[11px] text-gray-400">{fonte === 'boavista'
+          ? 'Selecione rede + empresa + período e clique em “Buscar vendas na Boa Vista”.'
+          : 'Selecione rede + empresa + período, envie os arquivos e mapeie ao menos Autorização e Valor (e a adquirente de cada arquivo).'}</span>}
       </div>
 
       {/* Resultado */}
