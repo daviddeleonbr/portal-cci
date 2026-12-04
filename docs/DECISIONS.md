@@ -1,0 +1,184 @@
+# Decisões técnicas — Portal CCI
+
+> Registro das decisões identificadas no código, nas migrations, nos docs e no histórico git (análise de 02/12/2026, commit `598f41c`).
+> Cada decisão informa a **evidência**. Quando o motivo não está escrito em lugar nenhum, aparece **"motivo não documentado"** — não foi inventado.
+> Formato: Contexto · Decisão · Motivo · Consequências. Decisões novas entram **no topo da seção 2** com data.
+
+---
+
+## 1. Índice
+
+| # | Decisão | Área | Data/origem |
+|---|---|---|---|
+| D01 | Supabase como backend único, sem servidor próprio | Arquitetura | desde o início (abr/2026) |
+| D02 | SPA React + Vite em JavaScript (sem TypeScript), deploy na Vercel | Tecnologia | desde o início |
+| D03 | Código, banco e rotas em português | Padrão | desde o início |
+| D04 | Dois portais com sessões independentes no `localStorage` | Arquitetura | desde o início |
+| D05 | JWT próprio emitido por Edge Function, em vez de Supabase Auth | Segurança | 04/07/2026 |
+| D06 | Autorização por RLS com helpers que leem claims do JWT | Segurança | 04/07/2026 |
+| D07 | Escrita de usuários só por RPCs `SECURITY DEFINER`; senhas bcrypt no servidor | Segurança | jul–nov/2026 |
+| D08 | Hierarquia de admin N1/N2/N3 e escopo de redes por admin | Segurança/produto | nov/2026 |
+| D09 | Um cliente pertence a exatamente um ERP (Webposto XOR Autosystem); páginas duplicadas por ERP | Arquitetura | mai–jun/2026 |
+| D10 | Webposto: navegador chama a Quality com a chave da própria rede ("Opção A") | Integração/segurança | 04/07/2026 |
+| D11 | Webposto: cache de vendas sincronizado no Postgres + RPCs de agregação | Integração | 2026 (migr. 068–081) |
+| D12 | Webposto: cache no navegador em RAM + IndexedDB (v3) | Performance | 08/06/2026 |
+| D13 | Autosystem: consulta ao vivo no Postgres do cliente via Edge Function, TCP ou HTTPS/Cloudflare Tunnel | Integração | mai/jun 2026 |
+| D14 | Credenciais do Autosystem cifradas com chave no Vault | Segurança | migr. 030–031 |
+| D15 | IA (Claude) via Edge Function `ia-proxy` com streaming SSE | Integração/segurança | 04/07/2026 |
+| D16 | Proxies `/api/quality` e `/api/asaas` (Vite em dev, rewrites Vercel em prod) | Infra | abr/2026 |
+| D17 | Service layer obrigatório entre páginas e Supabase | Padrão | desde o início |
+| D18 | Motores de cálculo puros e testados, compartilhados entre tela e IA | Padrão | out–nov/2026 |
+| D19 | Travas e carimbos no servidor (triggers) | Padrão | 2026 |
+| D20 | PWA com atualização por aviso (`registerType: 'prompt'`) e release notes em `novidades.json` | Produto/infra | jul/nov 2026 |
+| D21 | Tracking (Google Tag/Meta Pixel) só nas landings | LGPD | 2026 |
+| D22 | Contrato no padrão de mercado: corpo + Anexo I (serviços) + Anexo II (preços) | Produto | 01/12/2026 |
+| D23 | Contas a pagar BPO: conta do pagamento escolhida entre as contas do cadastro do cliente | Produto | 02/12/2026 |
+| D24 | Remoções de funcionalidades (conciliação bancária, conciliação de caixas antiga, solicitar orçamento) | Produto | 2026 |
+| D25 | Sessão expirada: renovar e repetir a requisição, mensagem amigável | UX/infra | 01/12/2026 |
+| D26 | Pendências do BPO: estender o módulo existente, com destinatários em `uuid[]` e notificação por trigger | Produto/dados | 02/12/2026 |
+| D27 | Boa Vista e-extrato: credenciais só no servidor (função admin), vendas convertidas para o formato dos arquivos | Integração/segurança | 03/12/2026 |
+
+---
+
+## 2. Decisões
+
+### D27 — Boa Vista e-extrato: credenciais só no servidor, conversão no navegador (03/12/2026)
+- **Contexto:** o Diagnóstico de cartões dependia de planilhas da Equals/adquirentes anexadas à mão. A Boa Vista (e-extrato) expõe as vendas de todas as operadoras por Web Service (manual v9.3.2, POST XML com headers `chaveAcesso`/`chaveSecreta`).
+- **Decisão:** nova fonte "API Boa Vista" dentro do Diagnosticar, entregando as vendas no **mesmo formato** dos arquivos (o motor de conciliação não muda). Credenciais por rede em `boavista_eextrato_config`, sem SELECT nas colunas secretas e sem escrita pelo navegador; a Edge Function `boavista-eextrato` (só admin) grava, testa e consulta (paginação até 300 páginas, Accept JSON). URL base presa ao domínio `eextrato.com.br` para não virar SSRF. A tradução dos códigos (Tabela I operadoras / II bandeiras) fica no front (`utils/boaVistaEextrato.js`), testada.
+- **Pendente:** validar com credenciais reais (nomes de operadora/bandeira precisam casar com a parametrização das contas de cartão).
+
+### D26 — Pendências do BPO: estender o módulo existente (02/12/2026)
+- **Contexto:** pedido do responsável — na conciliação bancária aparecem lançamentos que a CCI não identifica; precisa perguntar a uma pessoa específica do cliente (em geral o proprietário), que deve ser notificada, ver um aviso ao abrir o app e responder. Já existia o módulo Pendências (082/083) com escopo rede/empresa, conversa e modal de login, mas sem escolher pessoa, sem notificação, sem responder no modal e sem rede Autosystem.
+- **Decisão:** não criar um segundo módulo; estender `cci_pendencias` (migration 246) e mover o item do menu admin de "Comunicações" para **BPO**.
+  - **Destinatários em coluna `uuid[]`** (`destinatarios`; `NULL` = todos do escopo), e não em tabela filha: a pendência nasce numa única linha, então o trigger de notificação já conhece os destinatários no `INSERT` e a policy de leitura não precisa consultar outra tabela. Custo: sem FK — a integridade é do trigger `cci_pendencias_carimbo` (usuário cliente da mesma rede); usuário excluído vira "usuário excluído" na tela.
+  - **Notificações por trigger no banco** (padrão da 219/221): pendência nova → cliente; resposta do cliente → admin que criou; resposta da CCI → cliente. O front não chama nada.
+  - **Autoria da resposta carimbada pelo JWT** e `update/delete` de respostas só para admin (a conversa é o registro do que o cliente informou).
+  - **`ultima_resposta_tipo` na pendência** (mantido por trigger) define "aguardando cliente" × "cliente respondeu": o aviso do cliente só insiste enquanto a bola está com ele; pendências com recorrência continuam seguindo a recorrência.
+  - Destinatário **não precisa da permissão `pendencias`**: a rota do cliente ficou sem guarda e quem não tem a permissão vê só as destinadas a ele.
+  - **Revisão no mesmo dia (1.33.1):** a 1.33.0 mostrava a pendência e deixava responder no próprio aviso; o responsável pediu "apenas um modal dizendo que a pessoa possui pendências que merecem atenção; ao clicar, ir para a página". O aviso virou um chamado único e a resposta ficou só na página.
+- **Alternativa descartada:** módulo novo "pendências do BPO" separado — duplicaria tabela, tela e modal para o mesmo conceito.
+- **Evidência:** `supabase/migrations/246_pendencias_destinatarios.sql`, `src/services/pendenciasService.js`, `src/pages/AdminPendencias.jsx`, `src/components/layout/cliente/ModalPendenciasLogin.jsx`.
+- **Consequências:** `AdminPendencias.jsx` deixou de chamar `supabase` direto (D17); escopo "rede inteira" passa a existir para Autosystem (`as_rede_id`).
+
+### D25 — Sessão expirada: renovar e repetir (01/12/2026)
+- **Contexto:** usuários viam "JWT expired" cru na tela.
+- **Decisão:** wrapper `fetchComSessao` no cliente Supabase: em 401 de JWT expirado/inválido chama `renovarTokenAtivo()` e repete **uma vez**; se falhar, devolve a mensagem "Sua sessão expirou. Saia e entre novamente para continuar."
+- **Evidência:** `src/lib/supabase.js`, `src/lib/authToken.js`, commit `587f62f` (1.30.1).
+- **Consequências:** erros de sessão nunca chegam crus à UI; toda requisição PostgREST passa pelo wrapper.
+
+### D24 — Remoções de funcionalidades
+- **Conciliação bancária (OFX/extratos)** removida do BPO — commit `f4d4c23`. Motivo **não documentado** no commit. Serviços e tabelas (`extratos_bancarios`, `ofx_correlacao*`) continuam no repositório/banco.
+- **Conciliação de caixas** (tabela `bpo_conciliacoes_caixas`) substituída pelo **Relatório geral** de caixas — versão 1.27.0, migration 240.
+- **Análise de quedas** removida na 1.28.0 (`915b802`). Motivo não documentado.
+- **Solicitar orçamento** desativado, código mantido — ver [solicitar-orcamento-inativo.md](solicitar-orcamento-inativo.md).
+- **Suporte/mensagens/melhorias** (tabelas e buckets) removidos na migration 229.
+- **Consequência:** há código e tabelas órfãos (ver [DEVELOPMENT_STATUS.md §2.4](DEVELOPMENT_STATUS.md#24-dívida-técnica)).
+
+### D23 — Conta bancária do pagamento vem do cadastro do cliente (02/12/2026)
+- **Contexto:** o mesmo dia de pagamento pode ter boletos pagos por contas bancárias diferentes; o proprietário precisa saber de qual conta sai cada pagamento.
+- **Decisão:** coluna texto `conta_pagamento` em `bpo_contas_pagar_status` e `bpo_contas_pagar_avulsos`, escolhida num seletor alimentado pelas contas já cadastradas (`cliente_contas_bancarias` para Webposto, `as_rede_conta_caixa_banco` para Autosystem). Pedido explícito do responsável: "já tem conta bancária cadastrada no cadastro do cliente, quero usar elas".
+- **Por que texto e não FK:** as duas origens de conta são tabelas diferentes por ERP; o texto guarda o rótulo exibido (🔎 inferido da implementação). Valores antigos fora do cadastro aparecem como "(fora do cadastro)".
+- **Consequências:** só a CCI altera (trigger trava para não-admin); relatório do dia agrupa por conta. Junto veio a tabela de "contas fora do sistema" (`bpo_contas_pagar_avulsos`: DDA que não será pago, com motivo obrigatório; pagamento agendado pelo próprio proprietário).
+- **Evidência:** migrations 244–245, commit `598f41c`.
+
+### D22 — Contrato no padrão de mercado (01/12/2026)
+- **Contexto:** o responsável avaliou que o contrato "parecia uma mistura de contrato com proposta" (descrição de cada serviço no corpo).
+- **Decisão:** corpo com cláusulas gerais (objeto, execução e prazos, obrigações, preço, reajuste, vigência, suspensão, rescisão, responsabilidade, LGPD, não aliciamento, foro…), **Anexo I** com as condições de cada serviço contratado e **Anexo II** com o quadro de preços; testemunhas. Cláusulas de serviço vão para o anexo (`clausulaDeAnexo`).
+- **Evidência:** `src/lib/contratos/motor.js`, `src/data/clausulasSeed.js`, migration 243, commit `fefcb8b`.
+- **Consequências:** o catálogo `cci_clausulas` é espelhado do seed por migration; a categoria do serviço (BPO × consultoria) decide cláusulas como DRE/Fluxo — classificar errado o serviço gera cláusula indevida.
+
+### D21 — Tracking só nas landings
+- **Decisão:** Google Tag e Meta Pixel são carregados sob demanda apenas em `/bpo-postos` e `/bpo-financeiro`, fora do `index.html`.
+- **Motivo (documentado em comentário):** não rodar scripts de terceiros onde há token e dados de clientes. `src/lib/googleTag.js`, `src/lib/metaPixel.js`.
+
+### D20 — PWA com aviso de nova versão e release notes versionadas
+- **Decisão:** `registerType: 'prompt'` — o service worker novo espera; o usuário vê um toast e decide recarregar. `public/novidades.json` é a fonte única das notas e da versão do app; fica fora do precache (`globPatterns` sem `.json`) para o bundle antigo buscar as notas da versão nova.
+- **Motivo:** commit de 09/07/2026 "toast de nova versão **sem logout**" (a atualização anterior derrubava a sessão — 🔎 inferido do título). Notas: regra de manutenção em `CLAUDE.md`.
+- **Consequências:** toda entrega visível precisa de entrada no `novidades.json`; `package.json` fica com `0.0.0`.
+
+### D19 — Travas e carimbos no servidor
+- **Decisão:** triggers definem autoria/datas a partir do JWT e impedem alterações indevidas mesmo que o front envie: `bpo_contas_pagar_status_carimbo` (cliente só muda o status), `lmc_real_trava` (dia fechado), `cci_tarefa_regras` (status só avança), bloqueio de exclusão de proposta aceita.
+- **Motivo:** "servidor não confia no front" (comentários das migrations 192, 212, 215, 239).
+
+### D18 — Motores de cálculo puros e testados
+- **Decisão:** cálculo de DRE (`utils/dre/motorDre.js`), Fluxo (`utils/fluxoCaixa/motor.js`, `intercompany.js`), relatório geral de caixas, análise de cartões e contratos (`lib/contratos/motor.js`) ficam em funções puras, usadas pela tela **e** pelos prompts de IA, cobertas por Vitest.
+- **Motivo:** não documentado explicitamente; os testes surgem junto com as features de IA e de caixas (🔎).
+- **Consequência:** `CLAUDE.md` ficou desatualizado ao dizer que não há testes.
+
+### D17 — Service layer
+- **Decisão:** `src/services/*Service.js` concentra o acesso a dados; páginas não chamam `supabase` direto. Regra registrada em `CLAUDE.md`.
+- **Consequência:** há 6 exceções hoje (ver status).
+
+### D16 — Proxies para APIs externas
+- **Decisão:** `/api/quality`, `/api/asaas`, `/api/asaas-sandbox` passam por proxy (Vite em dev, `rewrites` do `vercel.json` em produção) em vez de chamar o domínio do fornecedor no navegador.
+- **Motivo:** não documentado (🔎 provavelmente CORS dos fornecedores).
+- **Consequência:** a chave ainda trafega do navegador (header), só o domínio é mascarado.
+
+### D15 — IA via `ia-proxy` com streaming (04/07/2026)
+- **Contexto:** a chave Anthropic era lida pelo navegador (`anthropic-dangerous-direct-browser-access`).
+- **Decisão:** Edge Function `ia-proxy` injeta a chave (tabela `configuracoes_ia`, só service_role) e repassa a resposta em **SSE**.
+- **Motivo (documentado):** tirar o segredo do navegador (Fase 4a do plano de segurança); streaming para evitar o timeout de inatividade de 150 s das Edge Functions (`CLAUDE.md`).
+- **Consequências:** resíduos — `insightsService.gerarInsightsIA` ainda chama direto e `carregarConfiguracaoIa()` ainda copia a chave para `localStorage` de admins.
+
+### D14 — Credenciais do Autosystem cifradas
+- **Decisão:** colunas `*_enc` em `as_rede` cifradas com `pgp_sym_encrypt` e chave `as_rede_encryption_key` no Vault; leitura só por RPC (`as_rede_get_credenciais`), senha/token só para service_role.
+- **Evidência:** migrations 030, 031, 096, 098, 107.
+- **Consequência:** as funções de cripto e as RPCs de credencial precisam de grants muito restritos — hoje há pendências (ver status §5).
+
+### D13 — Autosystem ao vivo, TCP ou HTTPS via Cloudflare Tunnel
+- **Decisão:** cada rede Autosystem é consultada em tempo real no Postgres do cliente pelas Edge Functions `autosystem-*`. Dois transportes: TCP direto (IP/DDNS) ou HTTPS `POST /query` num proxy Node do cliente publicado por Cloudflare Tunnel.
+- **Motivo:** documentado em [cloudflare-tunnel-autosystem.md](cloudflare-tunnel-autosystem.md) (evitar abrir a porta do Postgres na internet). O motivo de não sincronizar o Autosystem para o Supabase (como no Webposto) **não está documentado**.
+- **Consequências:** latência depende do servidor do cliente; TLS do modo TCP ainda desligado; encoding LATIN1 tratado por `decodeBytea`.
+
+### D12 — Cache Webposto v3 (RAM + IndexedDB) (08/06/2026)
+- **Decisão:** `webpostoCacheV3.js` com `Map` em RAM para leitura síncrona e IndexedDB para persistência (TTL 24h); `main.jsx` hidrata antes de renderizar (até 500 ms).
+- **Motivo (documentado):** a v2 em `localStorage` estourava a cota com os volumes da Webposto.
+- **Consequência:** caches limpos no logout para não vazar dados entre sessões.
+
+### D11 — Cache de vendas Webposto no Postgres
+- **Decisão:** workers (`webposto-sync-vendas`, `-batch`) copiam vendas da Quality para `cci_webposto_venda`/`_item` com UPSERT idempotente; cron diário dos últimos 7 dias; backfill manual em `/admin/webposto-sync`; dashboards leem agregados por RPC.
+- **Motivo:** não documentado explicitamente (🔎 desempenho: agregar meses de vendas pela API seria lento).
+- **Consequências:** dados com até 1 dia de atraso; as funções de sync hoje não autorizam o chamador.
+
+### D10 — "Opção A" para a chave da Quality (04/07/2026)
+- **Decisão:** em vez de esconder a chave atrás de um proxy, `chaves_api` ganhou RLS por tenant; o navegador do cliente lê a chave **da própria rede** e chama a Quality.
+- **Evidência:** `docs/seguranca/PLANO_OPCAO2.md` (Fase 4c), migration 126, `src/hooks/useChaveApi.js`.
+- **Motivo:** o plano registra a opção, mas **não detalha por que** não foi feito proxy (🔎 volume de chamadas e cache no cliente).
+- **Consequência:** contradiz a regra 3 do `CLAUDE.md` ("segredos nunca chegam ao navegador") — um usuário cliente consegue ver a chave da sua rede.
+
+### D09 — Um ERP por cliente; páginas duplicadas
+- **Decisão:** `clientes` e usuários pertencem a Webposto **ou** Autosystem (constraint XOR); `tipoCliente` na sessão define o prefixo de rota e qual implementação renderiza.
+- **Motivo:** não documentado (🔎 os ERPs têm modelos de dados muito diferentes).
+- **Consequência:** toda tela do cliente existe em dois arquivos; mudanças precisam ser replicadas no par; algumas features existem só de um lado (LMC, Outras contas só Webposto; Exportação contábil, Compras só Autosystem).
+
+### D08 — Níveis de admin N1/N2/N3
+- **Decisão:** `nivel_admin` (N3 = acesso total; N2 gere N1; N1 com escopo `acesso_redes`), perfis de permissão reutilizáveis.
+- **Evidência:** migrations 149, 234, 235, 238; `docs/seguranca/AUDITORIA_PERMISSOES.md`.
+- **Consequência:** o escopo de N1 só é aplicado em 4 tabelas de catálogo e não nas Edge Functions (pendência registrada).
+
+### D07 — Usuários e senhas só no servidor
+- **Decisão:** senhas bcrypt verificadas/gravadas por RPCs `SECURITY DEFINER` chamadas por Edge Functions; escrita em `cci_usuarios_sistema` só via `cci_gerir_*`; coluna em texto puro removida (migration 131).
+- **Motivo (documentado):** plano de segurança, Fases 2 e 7.
+
+### D06 — RLS por tenant via claims
+- **Decisão:** todas as tabelas com RLS; policies usam `cci_is_admin()`, `cci_rede_bate()`, `cci_pode_ver_cliente()`, `cci_tem_permissao()` (migration 111+). Guardas de rota são só UI.
+- **Contexto (documentado):** antes, quase toda tabela tinha `"Allow all" using(true)` e a anon key era "um superusuário" (`PLANO_OPCAO2.md`).
+- **Alternativa descartada:** nenhuma registrada além da escolha D05.
+
+### D05 — JWT próprio em vez de Supabase Auth (04/07/2026)
+- **Decisão:** Edge Function `auth-login` emite JWT HS256 assinado com o segredo do projeto, com claims de tenant/permissões; refresh token rotativo de 30 dias.
+- **Motivo (documentado em `PLANO_OPCAO2.md`):** o app tem **duas sessões simultâneas** (admin + cliente) e **modo demo/impersonation**; o Supabase Auth assume uma sessão por cliente e "brigaria com esse design". Mantém `cci_usuarios_sistema` como fonte de verdade.
+- **Alternativa descartada (documentada):** Supabase Auth nativo — "mais robusto em reset/refresh/MFA, refatoração bem maior" (Plano B).
+
+### D04 — Dois portais com sessões independentes
+- **Decisão:** `cci_session_admin` e `cci_session_cliente` no `localStorage`; o token usado em cada requisição é escolhido pela rota.
+- **Motivo:** não documentado (🔎 permitir que a equipe CCI use os dois portais ao mesmo tempo e o modo demo).
+
+### D03 — Português em todo o código
+- Identificadores, tabelas, colunas, rotas e comentários em português brasileiro. Regra em `CLAUDE.md`. Motivo não documentado.
+
+### D02 — React + Vite em JavaScript, Vercel
+- Sem TypeScript no frontend (só as Edge Functions em TS). Bundle único sem code-splitting (Workbox com limite de 6 MiB por isso). Motivos não documentados.
+
+### D01 — Supabase como backend único
+- Sem servidor próprio; lógica sensível em Edge Functions, RPCs e triggers. Motivo não documentado.

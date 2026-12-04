@@ -1,0 +1,226 @@
+# Estado do desenvolvimento — Portal CCI
+
+> **Última atualização:** 02/12/2026 · commit `598f41c` + pendências com destinatários (ainda não commitado) · versão do app **1.33.2** (topo de `public/novidades.json`).
+> Método: leitura do código, das migrations e do histórico git; `npm test` e `npm run lint` executados (sem correções). Uma funcionalidade só é "completa" se a implementação foi lida, não apenas porque a página existe.
+> Legenda: ✅ completo · 🟡 parcial · 🧪 mock/placeholder · 🗄 legado/não roteado · ⚠ problema · ❓ não verificado.
+
+---
+
+## 1. Estado atual
+
+### 1.1 Visão geral
+
+Projeto **em produção e em evolução rápida**: 489 commits entre 20/04/2026 e 02/12/2026, 61 versões publicadas nas notas de versão (1.1.0 → 1.32.0 entre 23/11 e 02/12/2026). A maior parte dos módulos está completa e em uso. Os pontos fracos são **resíduos de segurança no banco** (seção 5), um punhado de telas mock/placeholder e dívida de lint.
+
+| Indicador | Valor |
+|---|---|
+| Testes (`npm test`, Vitest) | 10 arquivos, **86 testes, todos passando** + `src/lib/contratos/motor.test.mjs` (48 asserções, rodado com `node`) |
+| Lint (`npm run lint`) | ⚠ **380 problemas** (287 erros, 93 warnings) em 137 arquivos — quase todos `no-unused-vars`; 2 erros reais (seção 2.2) |
+| Migrations | 248 arquivos (`001`–`250`), última aplicada: `250_rotina_escala.sql` (03/12/2026, `npx supabase db push`) |
+| Edge Functions | 35 (+ `_shared/`) |
+
+### 1.2 Módulos do portal admin
+
+| Módulo | Status | Observação |
+|---|---|---|
+| Dashboard (faturamento CCI pelas NFS-e) | ✅ | exige `fiscal` |
+| Cadastros › Clientes / Redes | ✅ | `src/pages/Clientes.jsx` |
+| Cadastros › Usuários e permissões (N1/N2/N3, perfis, expediente) | ✅ | RPCs `cci_gerir_*` |
+| Cadastros › Fornecedores / Plano de contas / Motivos | ✅ | |
+| Cadastros › **Colaboradores** | 🧪 mock | `src/pages/Colaboradores.jsx` usa `data/mockData` |
+| Financeiro CCI (contas a pagar, boletos/Banco Inter) | ✅ | ⚠ guard de rota usa `contas_pagar`; `inter-api` exige `banco_inter`/`contas_receber` |
+| Notas Fiscais (NFS-e Asaas) e agendamento | ✅ | `nfseAgendamentosService.js` é órfão; o ativo é `agendamentosNfService.js` |
+| Parâmetros › Máscaras DRE | 🟡 | ⚠ bug ao excluir máscara (2.2); seção "categorias financeiras" usa mock |
+| Parâmetros › Fluxo de Caixa, Mapeamento | ✅ | |
+| Parâmetros › Análise de lançamentos (flags) | 🟡 | flags só no `localStorage` (não compartilhadas) |
+| Relatório DRE (empresa / rede WP / rede AS) + chat IA | ✅ | ⚠ aba **Insights** quebrada (2.2) |
+| Relatório Fluxo de Caixa (empresa / rede WP / rede AS) + chat IA | ✅ | |
+| Análise com IA / Controller | ✅ | via `ia-proxy` |
+| Análise de Lançamentos | 🟡 | só Webposto; flags em localStorage; ⚠ hook condicional |
+| Consultoria › Análise de cartões | 🟡 | beta, só N3 |
+| BPO › Conciliação de caixas (Relatório geral, alterações, cartões, sangrias, resumo) | ✅ | |
+| BPO › Conciliação **bancária / OFX** | 🗄 | removida da UI (commit `f4d4c23`); `extratosBancariosService`/`ofxCorrelacaoService` órfãos |
+| BPO › Caixa administrativo | ✅ Webposto · 🟡 Autosystem não implementado (mensagem no código) | |
+| BPO › Contas a pagar (inclusão, autorização, conta bancária, avulsos/DDA, relatório WhatsApp/PDF) | ✅ | 1.32.0 |
+| BPO › Contas a receber, Outras contas | ✅ | |
+| BPO › LMC (oficial + gerencial com fechamento do dia) | ✅ só Webposto | |
+| NF Manifestação | ✅ | |
+| Tarefas / rotinas / avisos | ✅ | |
+| Pendências (menu BPO) | ✅ | destinatários por pessoa, notificação nos dois sentidos, rede Webposto e Autosystem (1.33.0); falta um envio real ponta a ponta |
+| Contratos / Propostas | 🟡 | aba **"Ativos" é placeholder**; status `assinado/ativo/cancelado` não são gravados por nenhum fluxo |
+| Acessos, Uso do portal, Relatórios BI, Configurações, Webposto sync | ✅ | |
+| Exportação contábil | ✅ só Autosystem | |
+| Portal demo | ✅ | chama `supabase` direto na página |
+| `/admin/relatorios` (Relatorios.jsx) | 🧪 mock | roteado, fora do menu |
+| Solicitar orçamento (público + admin) | 🗄 inativo | rotas comentadas; ver [solicitar-orcamento-inativo.md](solicitar-orcamento-inativo.md) |
+| Landings (`/`, `/bpo-postos`, `/bpo-financeiro`, …) | ✅ | vídeo da landing BPO Postos "em breve" até haver URL |
+
+### 1.3 Portal do cliente (Webposto × Autosystem)
+
+| Página | Webposto | Autosystem |
+|---|---|---|
+| Dashboard, DRE, Fluxo de Caixa | ✅ | ✅ |
+| Comercial · Vendas / Operação / Produtividade | ✅ | ✅ |
+| Comercial · **Estoques** | 🧪 placeholder ("em breve") | ✅ |
+| Compras (pedidos) | — | ✅ |
+| Financeiro · Contas a pagar / receber | ✅ | ✅ |
+| Notas fiscais | ✅ | ✅ |
+| BPO contas a pagar / receber, Fechamento de caixa, Sangrias | ✅ | ✅ |
+| Outras contas | ✅ | — (sem rota) |
+| LMC | ✅ | — (sem rota) |
+| Tarefas, Acessos, Pendências, Relatórios BI, Usuários, Configurações | ✅ | ✅ |
+| **Documentos** | 🧪 mock, fora do menu | 🧪 "em construção", fora do menu |
+| `ClienteFinanceiro.jsx` (ambos) | 🗄 não roteado | 🗄 não roteado |
+
+---
+
+## 2. Desenvolvimento em andamento e problemas conhecidos
+
+### 2.1 Últimas entregas (dezembro/2026)
+
+| Versão | Entrega | Arquivos principais |
+|---|---|---|
+| 1.35.0 | **Diagnosticar › API Boa Vista (e-extrato)**: busca as vendas de cartão pela API da Boa Vista (retorno/v9/venda) em vez de planilhas, no mesmo formato dos arquivos. Credenciais por rede (só escrita, ficam no servidor), código de loja por empresa, teste de conexão e consulta livre dos outros serviços. ⏳ Em teste — migration 251 aplicada e função publicada em 03/12/2026; front publicado em 03/12/2026 (PR #1, commit `7e158ef`), aguardando credenciais reais | `supabase/migrations/251_boavista_eextrato.sql`, `supabase/functions/boavista-eextrato`, `src/components/conciliacao/FonteBoaVista.jsx`, `src/services/boaVistaEextratoService.js`, `src/utils/boaVistaEextrato.js`, `src/pages/BpoDiagnosticarCartoes.jsx` |
+| 1.34.1 | **Caixa Administrativo** como extrato por conta caixa (saldo anterior, lançamentos por dia na ordem de lançamento, totais diários, saldo composto) e item movido de Consultoria para o menu **BPO** (permissão `caixa_administrativo` no grupo BPO). ✅ publicado em 03/12/2026 (PR #2, commit `3c642ca`) | `src/pages/BpoCaixaAdministrativo.jsx`, `src/components/layout/adminNavegacao.js`, `src/services/usuariosSistemaService.js` |
+| 1.34.0 | Rotina por **escala de trabalho** (trabalha N × folga M, posição no ciclo na data de início, prévia dos dias) — igual ao Visor360 (cci_v360_as 0153). ✅ migration 250 aplicada e publicado em 03/12/2026 (commit `787ad6a`) | `supabase/migrations/250_rotina_escala.sql`, `src/utils/tarefas.js`, `src/components/tarefas/FormulariosTarefas.jsx`, `src/utils/tarefasEscala.test.js` |
+| 1.33.6 | Primeiro acesso por link no e-mail (48 h) em vez de definir a senha direto; `auth-reset` não devolve mais o token na resposta | `auth-reset`, `auth-primeiro-acesso`, `ClienteCriarSenha.jsx`, `authResetService.js`, `userImportService.js` |
+| 1.33.5 | Segurança (pendências médias): reset de senha gera senha temporária aleatória; chave Anthropic só no servidor (tela de Configurações mostra "Chave configurada"); auth nas Edge Functions de sync/NF; token de reset em hash; migration 249 (storage por empresa, mix/OFX/máscaras, `senha_hash` e `api_key` fora do SELECT) | migration 249, `functions/_shared/autorizar-servidor.ts`, `auth-reset`, `configuracoesIaService.js`, `iaSharedHelpers.js`, `insightsService.js`, `CciUsuarios.jsx` |
+| — | Segurança (críticas): migration 248 fecha funções SECURITY DEFINER expostas a anon e filtra `v_cci_webposto_vendas_validas` por rede | migration 248 |
+| 1.33.1 | Pendências: aviso ao abrir o app virou um modal único que leva à página (a resposta saiu do aviso); página aberta a destinatários sem a permissão (veem só as destinadas a eles); pendência agendada passa a notificar quando a hora chega | `src/components/layout/cliente/ModalPendenciasLogin.jsx`, `src/services/pendenciasService.js`, `src/App.jsx`, migration 247 |
+| 1.33.0 | Pendências do BPO: escolher as pessoas que recebem, notificação (sino/push) para o cliente e de volta para a CCI, aviso ao abrir o app com resposta ali mesmo, rede Autosystem, item no menu BPO | `src/pages/AdminPendencias.jsx`, `src/components/layout/cliente/ModalPendenciasLogin.jsx`, `src/pages/cliente/webposto/ClientePendencias.jsx`, `src/components/pendencias/ConversaPendencia.jsx`, `src/services/pendenciasService.js`, migration 246 |
+| 1.32.0 | Contas a pagar: conta bancária por pagamento (contas do cadastro), contas fora do sistema (DDA não pagar / incluída pelo proprietário), relatório do dia WhatsApp + PDF | `src/components/bpo/PainelContasPagarBpo.jsx`, `src/services/bpoContasPagarService.js`, migrations 244–245 |
+| 1.31.1 | Botão "Atualizar rascunho" (contrato ← proposta + catálogo de serviços) | `src/pages/contratos/AbaRascunhos.jsx`, `contratosService.atualizarRascunho` |
+| 1.31.0 | Contrato no padrão de mercado (corpo + Anexo I serviços + Anexo II preços, testemunhas) | `src/lib/contratos/motor.js`, `src/data/clausulasSeed.js`, migration 243 |
+| 1.30.1 | Sessão expirada: renova o token e repete; mensagem clara | `src/lib/supabase.js`, `src/lib/authToken.js` |
+
+**Pendências 1.33.0 (02/12/2026) — pronto, falta commit e deploy.** Migration 246 **aplicada em produção** pelo SQL Editor do painel (a CLI desta máquina está logada numa conta sem acesso ao projeto e não há `SUPABASE_DB_PASSWORD`; a versão `246` foi registrada à mão em `supabase_migrations.schema_migrations`). Verificado: (a) estado do banco após a migration (colunas, constraint, policies, triggers, publicação realtime); (b) gatilhos e RLS no banco real, numa transação desfeita no final — notificação ao destinatário, autoria carimbada, colega da mesma rede não vê, resposta notifica o admin que criou e vice-versa; (c) telas no navegador (`npm run dev`): lista e formulário do admin com redes e pessoas reais, conversa, menu BPO; aviso e página do cliente com respostas do servidor **simuladas** na aba. **Não foi feito** um envio real ponta a ponta (não há rede/usuário de teste — criaria notificação para um cliente de verdade); o primeiro envio real vale como teste final, inclusive do push. Lint dos arquivos alterados limpo, `npm test` 86/86, `npm run build` ok.
+
+Fora isso, nenhuma funcionalidade está pela metade (`supabase/.temp/cli-latest` **não deve ser commitado**).
+
+Pendência operacional conhecida: no contrato da rede **Posto Capixaba**, os serviços "Escrituração de Notas Fiscais…" e "Validação de Fechamento de Caixa" estão com categoria **consultoria** no catálogo, o que faz aparecer a cláusula de DRE/Fluxo. Correção: mudar a categoria para BPO em Contratos › Serviços e clicar "Atualizar rascunho".
+
+### 2.2 Bugs confirmados
+
+| # | Problema | Onde | Efeito |
+|---|---|---|---|
+| B1 | `setMapeamentos` não existe | [src/pages/Parametrizacoes.jsx:100](../src/pages/Parametrizacoes.jsx#L100) | excluir a máscara selecionada mostra erro (ReferenceError) **depois** de já ter excluído no banco |
+| B2 | `useEffect` depois de `return` antecipado (linha 253) | [src/components/AnaliseLancamentosResult.jsx:287](../src/components/AnaliseLancamentosResult.jsx#L287) | viola rules-of-hooks; pode quebrar ao alternar entre resultado vazio e não vazio |
+| B3 | Aba **Insights** da DRE chama `api.anthropic.com` direto do navegador, sem chave e com modelo fixo `claude-sonnet-4-5-20250929` | `src/services/insightsService.js` (`gerarInsightsIA`), `src/components/dre/InsightsView.jsx` | provavelmente sempre falha (401); contraria a regra "IA só via `ia-proxy`" |
+| B4 | Possível loop de redirecionamento do cliente | `src/utils/clientePrimeiraPagina.js` não conhece `/bpo/contas-pagar`, `/lmc`, `/pendencias`, `/compras`, `/documentos` | usuário sem `dashboard` e só com essas permissões cai em `/dashboard`, que redireciona para si mesmo (🔎 inferido) |
+| B5 | `cci_plano_contas`: defaults violam os CHECKs | migrations do plano de contas CCI | insert sem informar `classificacao`/`natureza` falha |
+| B6 | Rotas `/admin/financeiro/banco-inter` e boletos guardadas por `contas_pagar`; a Edge exige `banco_inter`/`contas_receber` | `src/App.jsx`, `supabase/functions/inter-api` | usuário com só `contas_pagar` vê a tela e recebe 403; a permissão admin `contas_receber` não é checada em nenhum guard |
+
+### 2.3 Inconsistências de regra (detalhes em [BUSINESS_RULES.md §11](BUSINESS_RULES.md#11-regras-não-verificadas-contradições-e-observações-consolidado))
+
+- DRE/Fluxo: campos `sinal` e `formula` dos grupos são editáveis mas não usados no cálculo; subtotal/resultado calculados de formas diferentes na DRE (cumulativo por posição) e no Fluxo (soma das raízes).
+- Produtividade Webposto atribui por `VENDA_ITEM.funcionarioCodigo`; os demais módulos usam `VENDA.funcionarioCodigo`.
+- Fechamento de caixa do cliente e conferência de recebimentos usam `Σ CAIXA.diferenca` (não leem `VALE_FUNCIONARIO`) — caixa consolidado aparece sem diferença.
+- Contratos/propostas: desconto calculado diferente no admin e na página pública; "Converter em contrato" não exige proposta aceita e pode duplicar; proposta pode ser aceita pelo link sem ter sido enviada; reajuste é só texto.
+- Dias úteis: contas a pagar considera feriados nacionais; a tarefa de depósito das sangrias só pula fim de semana.
+- Chaves de permissão `conferencia_recebimentos*` usadas na RLS (206/208) não existem mais no catálogo.
+- Excluir a **última empresa** de uma rede (`clientesService.excluirCliente`) não exclui a rede (`chaves_api`/`as_rede`): a rede fica ativa e vazia e continua nos dropdowns (que listam redes), mas some da tela Clientes (que lista empresas). Caso real em 03/12/2026: "Rede Capixaba" duplicada — a órfã foi removida com `cci_excluir_rede`. **Corrigido na 1.33.3:** ao excluir a última empresa, a tela Clientes oferece excluir a rede (`oferecerExcluirRedeVazia` em `src/pages/Clientes.jsx` + `clientesService.contarEmpresasDaRede`). Redes já vazias de antes continuam invisíveis na tela Clientes (não listadas).
+- LMC: tolerância ANP 0,6% só destaca visualmente; `%` do resumo e do dia usam denominadores diferentes.
+
+### 2.4 Dívida técnica
+
+- Lint com 380 problemas (rodar `npm run lint` antes de grandes refactors).
+- Chamadas a `supabase` fora de `services/`: `AdminPortalDemo.jsx`, `cliente/webposto/ClienteComercialVendas.jsx`, `hooks/useChaveApi.js`, `hooks/useAtualizacaoAutomatica.js`, `utils/vendasArvoreWebposto.js`.
+- Código morto: `extratosBancariosService`, `ofxCorrelacaoService`, `nfseAgendamentosService`, `webpostoCacheV2`, `cascataRevogarPermissoes` (chama RPC já fechada), `layout/TopBar.jsx`, `ui/EmptyState.jsx`, `vendas/ModalCarregando*.jsx`, `useIsDark`, `utils/cacheClienteWebposto`, `utils/chartTheme`, `utils/pdfHistoricoUsuarios`; RPCs sem chamador `cci_webposto_resumo_3periodos`, `_dia_produto`, `_lucro_bruto_categoria_mensal`, `_vendas_resumo_periodo`.
+- Tabela legada `nfse_agendamentos` (substituída por `agendamentos_nf`).
+- `scripts/run-migration.mjs` obsoleto (mantém `pg` nas dependências); `scripts/fix-acentos.mjs` depende de `@babel/parser` não declarado.
+- `motor.test.mjs` fica fora do `include` do Vitest.
+- `package.json` com `version: 0.0.0` (a versão real é a do `novidades.json`).
+- Sem `supabase/config.toml`: `verify_jwt` por função não está versionado.
+- Arquivos `v*.json`/`vfp*.json` na raiz: dumps da Quality com dados reais (CPF/CNPJ) — ignorados pelo git, mas convém apagar localmente (LGPD).
+
+### 2.5 Documentação desatualizada encontrada
+
+| Documento | Afirmação | Realidade |
+|---|---|---|
+| `CLAUDE.md` | "there are no tests / no test runner" | Vitest + 10 arquivos de teste |
+| `CLAUDE.md` (Two portals) | login "compares the password directly" | login via Edge `auth-login` com bcrypt |
+| `CLAUDE.md` (AI features) | Anthropic chamada direto do navegador | `ia-proxy` (exceto o resíduo B3); `carregarConfiguracaoIa()` ainda copia a chave para `localStorage` em navegadores admin |
+| `CLAUDE.md` (residuais) | coluna `senha` em texto ainda existe | removida na migration 131 |
+| `CLAUDE.md` regra 3 | chaves Quality/Asaas ficam no servidor | Quality: navegador do cliente lê `chaves_api.chave` da própria rede (decisão "Opção A"); Asaas: navegador do admin lê `configuracoes_asaas.api_key` |
+| `CLAUDE.md` | proxies só no Vite dev | em produção são rewrites do `vercel.json` |
+| `CLAUDE.md` | `convert_to LATIN1` só funciona em TCP | `decodeBytea` trata os dois modos |
+| `CLAUDE.md` / `FASE3_RLS.md` | todos os buckets allow-all | `tarefas-evidencias` e `sangrias-retiradas` já têm policy por tenant; 3 continuam allow-all |
+| `docs/seguranca/MAPA_TENANT.md` | "7 tabelas sem RLS" | todas as 110 têm RLS |
+| `docs/seguranca/PLANO_OPCAO2.md` | 20 funções `autosystem-*`; sync só por cron/service_role | 26 funções; o navegador também dispara o sync |
+| `MAINTENANCE.md` | regex do catch-all `/((?!api/).*)` | `vercel.json` usa `/((?!api/|assets/).*)` |
+| `README.md` | template do Vite | não descreve o projeto (use `docs/README.md`) |
+
+---
+
+## 3. Próximas tarefas (sugeridas pela análise)
+
+> Nenhuma destas tarefas foi pedida explicitamente; são as pendências encontradas, priorizadas. Confirmar com o responsável antes de executar.
+
+| # | Tarefa | Prioridade | Depende de | Critério de conclusão |
+|---|---|---|---|---|
+| T1 | ✅ **Feita em 03/12/2026** — **Confirmar ACL real** das funções `SECURITY DEFINER` citadas em 5.1 (`has_function_privilege`) e do `senha_hash` | 🔴 crítica | — | tabela com `anon`/`authenticated` × EXECUTE para cada função |
+| T2 | ✅ **Feita (248, 03/12/2026)** — Fechar `as_rede_set_credenciais` / `as_rede_create_full` (admin-only) | 🔴 crítica | — | anon/cliente recebe erro; admin continua cadastrando rede |
+| T3 | ✅ **Feita (248, 03/12/2026)** — View `v_cci_webposto_vendas_validas` filtrando pela rede do JWT, anon revogado | 🔴 crítica | — | cliente de uma rede não vê vendas de outra; dashboards continuam funcionando |
+| T4 | ✅ **Feita (248, 03/12/2026)** — Revogado de `anon, authenticated`: `cci_definir_senha`, `cci_verificar_senha`, `as_rede_crypto_key/encrypt/decrypt`, `cci_webposto_dispara_worker`, `cci_notificar`, `cci_usuarios_da_empresa`, `cci_admins_com_permissao` | 🔴 crítica | — | `has_function_privilege('anon',…)` = false (conferido) |
+| T5 | ✅ **Feita (1.33.5)** — autorização em `webposto-sync-vendas(-batch)` e `agendamentos-nf-emitir` | 🟠 alta | — | anon key → 403 (conferido); chave do cron passa |
+| T6 | ✅ **Feita (249)** — checagem em `*_produto_mix_*` e `ofx_correlacao_*` | 🟠 alta | — | RPC rejeita rede de outro tenant |
+| T7 | ✅ **Feita (249)** — policies de `mascara_dre_rede`/`mascara_fluxo_rede` | 🟠 alta | — | sem `using(true)` nessas tabelas |
+| T8 | ✅ **Feita (249)** — policies por empresa nos buckets `extratos-bancarios`, `nfs-manifestacao`, `outras-contas` | 🟠 alta | — | anon não lista/baixa arquivos (conferido) |
+| T9 | Corrigir B1, B2, B3 (InsightsView via `ia-proxy` ou remover a aba), B4, B6 | 🟡 média | — | lint sem `no-undef`/`rules-of-hooks`; telas funcionam |
+| T10 | Aplicar `empresas_permitidas` nas tabelas tenant por rede e o escopo de admin N1 fora das 4 tabelas de catálogo | 🟡 média | decisão de produto | usuário restrito não lê dados de empresa não liberada via PostgREST |
+| T11 | Rotação de chaves (Quality, Asaas, Anthropic, senhas ERP) — [ROTACAO_CHAVES.md](seguranca/ROTACAO_CHAVES.md) | 🟡 média | — | checklist preenchido |
+| T12 | CORS restrito às origens conhecidas; TLS no TCP do Autosystem por rede | 🟡 média | testes por rede | |
+| T13 | Atualizar `CLAUDE.md` com as divergências de 2.5 | 🟢 baixa | — | sem afirmações desatualizadas |
+| T14 | Limpar código morto e reduzir o lint | 🟢 baixa | — | `npm run lint` com poucos erros |
+| T15 | Decidir o destino das telas mock/placeholder (Colaboradores, Documentos, Estoques WP, Contratos › Ativos, `/admin/relatorios`) | 🟢 baixa | decisão de produto | implementar ou remover rota/menu |
+
+---
+
+## 4. Como verificar o estado
+
+```bash
+npm test          # Vitest — deve passar 86/86
+node src/lib/contratos/motor.test.mjs   # motor de contratos
+npm run lint      # hoje ~380 problemas
+npm run build
+```
+
+---
+
+## 5. Segurança — pendências verificadas
+
+Levantamento pelas migrations (ver [DATABASE.md, Parte C](DATABASE.md#parte-c--funções-triggers-e-infraestrutura)). **Confirmado no banco em 03/12/2026** (`has_function_privilege` + leitura do corpo das funções, T1 concluída): todas as funções abaixo têm EXECUTE para `anon` e `authenticated` (as default privileges do Supabase concedem; `revoke ... from public` sozinho não remove) e nenhuma tem checagem interna de chamador. Os itens que estavam ❓ passam a confirmados.
+
+> **Corrigido na migration 248 (aplicada em 03/12/2026):** todo o quadro 5.1 e, de 5.2, `as_rede_get_credenciais`, `cci_notificar`/afins e `verificar_status_cron_nf`. Conferido depois do push: `has_function_privilege` = false para anon em todas; teste em transação desfeita — cliente vê só a própria rede na view, admin vê todas, anon nada; `as_rede_get_credenciais` devolve 0 linhas para cliente e continua entregando a senha ao service_role. **Falta validar no app** (login, reset, edição de rede AS, relatórios AS, painel de combustíveis WP, notificação de pendência).
+
+### 5.1 Críticos
+
+| Item | Situação |
+|---|---|
+| `as_rede_set_credenciais`, `as_rede_create_full` | ✅ **corrigido (248)** — exigem admin ou service_role; anon sem EXECUTE. (Antes: qualquer chamador trocava IP/URL do ERP de uma rede.) |
+| View `v_cci_webposto_vendas_validas` | ✅ **corrigido (248)** — `WHERE` filtra pela rede do JWT (admin/service_role veem tudo), anon sem SELECT. (Antes: ignorava a RLS de `cci_webposto_venda*`.) |
+| `cci_definir_senha` | ✅ **corrigido (248)** — só service_role. (Antes: anon trocava a senha de qualquer usuário.) |
+| `cci_verificar_senha` | ✅ **corrigido (248)** — só service_role. (Antes: oráculo de senha para anon.) |
+| `as_rede_crypto_key` / `_encrypt` / `_decrypt` | ✅ **corrigido (248)** — só service_role. (Antes: anon decifrava credenciais ERP.) |
+| `cci_webposto_dispara_worker` | ✅ **corrigido (248)** — só service_role. (Antes: anon fazia o banco postar em URL arbitrária — SSRF.) |
+
+### 5.2 Altos / médios
+
+> **Corrigido na 249 + 1.33.5 (aplicado/publicado em 03/12/2026, commit `066c6a5`):** mix de produtos e correlação OFX (rede/admin), máscaras por rede (escrita admin), buckets `extratos-bancarios`/`nfs-manifestacao`/`outras-contas` (por empresa na pasta, via `cci_storage_empresa_visivel`), `senha_hash` e `configuracoes_ia.api_key` fora do SELECT de `authenticated`, auth em `webposto-sync-vendas(-batch)`/`agendamentos-nf-emitir` (`_shared/autorizar-servidor.ts`), chave Anthropic fora do localStorage, reset com senha aleatória, token de reset em SHA-256. **Conferido:** teste em transação desfeita (cliente vê 3 dos 27 anexos de NF — os da própria rede —, admin 27, anon 0; mix de outra rede = 0 linhas; senha_hash/api_key sem SELECT) e chamadas HTTP (anon → 403 nas 3 funções; chave do cron passa). **Fica fora:** chave Asaas no navegador, `empresas_permitidas`/escopo N1, CORS/TLS/rotação, primeiro acesso (abaixo).
+
+- ✅ `as_rede_get_credenciais` — corrigido (248): só admin ou service_role recebem linha.
+- ✅ `ofx_correlacao_*`, `chave_api_produto_mix_*`, `as_rede_produto_mix_*` — corrigido (249).
+- ✅ `cci_notificar`, `cci_usuarios_da_empresa`, `cci_admins_com_permissao` — corrigido (248): só service_role.
+- ✅ `senha_hash`: `authenticated` lê a coluna (confirmado; anon não) — o `revoke select (senha_hash)` não tem efeito; quem estiver logado lê o hash das linhas que a RLS deixa ver.
+- ✅ `senha_hash` — corrigido (249): SELECT por coluna em `cci_usuarios_sistema` sem `senha_hash`. ⚠ coluna nova nessa tabela precisa de `grant select (col) ... to authenticated`.
+- ✅ `mascara_dre_rede` / `mascara_fluxo_rede` — corrigido (249): leitura p/ logado, escrita admin.
+- `empresas_permitidas` ignorado em tabelas por rede; escopo de admin N1 só nas tabelas de catálogo; 23 das 26 `autosystem-*` não checam permissão por feature.
+- `ia-proxy` não exige a permissão `analise_ia`. **Reavaliado em 03/12/2026: não é falha.** `analise_ia` é permissão do catálogo **admin** (tela Consultoria › Análise de IA); o proxy também atende features do cliente e outras telas admin (Contratos, chats de DRE/Fluxo) que têm suas próprias permissões. Exigir `analise_ia` quebraria essas telas. O proxy já exige login (`cci_tipo`).
+- ✅ `verificar_status_cron_nf` — anon revogado (248).
+- ✅ Buckets `extratos-bancarios`, `nfs-manifestacao`, `outras-contas` — corrigido (249).
+- ✅ Edge Functions `webposto-sync-vendas`, `-batch`, `agendamentos-nf-emitir` — só service_role ou admin (1.33.5).
+- ✅ Chave Anthropic — só no servidor (249 + 1.33.5). ⏳ Chave Asaas ainda lida no navegador admin (precisa de proxy server-side).
+- ✅ Reset de senha — senha temporária aleatória; tokens de reset guardados como SHA-256 (1.33.5).
+- ✅ **Primeiro acesso / reset (1.33.6, publicado em 03/12/2026, commit `cea292c`):** (a) `auth-primeiro-acesso` `definir` deixava qualquer pessoa que soubesse o e-mail de um cliente sem senha definir a senha dele → desativado (410); o primeiro acesso agora pede um link por e-mail (`auth-reset` `solicitar` com `primeiroAcesso: true`, validade 48 h) e a senha é criada em `/redefinir-senha`. (b) `auth-reset` devolvia o token na resposta quando o e-mail falhava (fallback para a CCI repassar o link) — quem pedisse reset do e-mail de outra pessoa (admin inclusive) recebia o link → removido: o token nunca volta na resposta.
+- Chave Quality (Webposto) é lida no navegador do cliente (`chaves_api.chave`) para chamar a API pelo proxy — é a arquitetura atual do portal Webposto; tirar exigiria um proxy server-side.
+- Residuais já conhecidos: CORS `*`, TLS desligado no TCP do Autosystem, rotação de chaves pendente.

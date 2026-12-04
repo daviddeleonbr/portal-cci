@@ -2,6 +2,12 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Project documentation — read at the start of every session
+
+Before any development, read in this order: [docs/README.md](docs/README.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DATABASE.md](docs/DATABASE.md) (Part A; Parts B/C only for the tables involved), [docs/BUSINESS_RULES.md](docs/BUSINESS_RULES.md) (the module's section), [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md), [docs/DECISIONS.md](docs/DECISIONS.md). If docs and code disagree, the **code is the reference** — flag the divergence and fix the doc.
+
+Keep them current without being asked: DEVELOPMENT_STATUS on starting/finishing features or finding bugs; DATABASE on every migration; BUSINESS_RULES on rule/calculation/permission changes; ARCHITECTURE on architectural changes; DECISIONS (new entry on top, never delete old ones) on relevant technical decisions. Don't touch docs needlessly; never write secret values in them. Some statements further down this file are outdated (tests exist — `npm test`; AI goes through `ia-proxy`; the plaintext `senha` column was dropped in migration 131) — see DEVELOPMENT_STATUS §2.5.
+
 ## Language & conventions
 
 The entire codebase is in **Brazilian Portuguese** — identifiers, comments, UI strings, table/column names, and route segments. Match this when writing new code (e.g. `listarClientes`, `salvarMapeamento`, `chaveApiId`). Comments are written casually and densely; follow the surrounding style. This is `.jsx`/JavaScript with ESM (`"type": "module"`) — there is **no TypeScript** in the frontend (only the Deno Edge Functions are `.ts`), and there are **no tests**.
@@ -102,5 +108,6 @@ Migrations `107`–`129` carry the whole RLS rollout (canário → B/C/D/E/F/G �
 - **Key rotation pending** (`docs/seguranca/ROTACAO_CHAVES.md`): Quality/Asaas/Anthropic keys and Autosystem ERP passwords were readable by anon historically — treat as compromised until rotated.
 - Autosystem TCP is still `tls: { enabled: false }` (`_shared/autosystem-query.ts`) — enable per-rede after testing.
 - The plaintext `cci_usuarios_sistema.senha` column still exists (self-heals to hash on login) — drop it once all users have logged in.
-- Storage buckets (`storage.objects`) still allow-all — a per-tenant policy pass is pending.
+- Storage buckets are tenant-scoped since migration 249 (path folder = `cliente_id`, checked by `cci_storage_empresa_visivel`). New buckets must follow the same pattern.
+- `cci_usuarios_sistema` and `configuracoes_ia` use **column-level SELECT grants** (249) so `senha_hash` / `api_key` never reach the browser. A new column on those tables needs `grant select (col) on <table> to authenticated`, or PostgREST reads of it fail.
 - Edge Function CORS is still `*` — tighten to known origins.
