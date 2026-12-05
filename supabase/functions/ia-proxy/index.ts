@@ -25,6 +25,13 @@ const CORS = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
+// Modelos anteriores à geração 4.6 (claude-3*, *-4-0 … *-4-5, IDs datados
+// claude-opus-4-2025…) não têm thinking adaptativo.
+const SEM_THINKING_ADAPTATIVO = /^claude-(3[-.]|(opus|sonnet|haiku)-4-[0-5](-|$)|(opus|sonnet|haiku)-4-\d{8})/;
+function aceitaThinkingAdaptativo(modelo: string): boolean {
+  return !SEM_THINKING_ADAPTATIVO.test(String(modelo || ""));
+}
+
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status, headers: { ...CORS, "content-type": "application/json" },
@@ -105,7 +112,10 @@ Deno.serve(async (req) => {
       system: blocks,
       messages: Array.isArray(messages) ? messages : [{ role: "user", content: user }],
     };
-    if (finalThink) anthropicBody.thinking = { type: "adaptive" };
+    // `thinking: adaptive` só existe a partir da geração 4.6 (Opus/Sonnet 4.6+,
+    // toda a 5.x, Haiku 5.5). Haiku 4.5 e anteriores só aceitam budget_tokens e
+    // devolviam 400 com adaptive — nesses o pedido vai sem thinking.
+    if (finalThink && aceitaThinkingAdaptativo(finalModel)) anthropicBody.thinking = { type: "adaptive" };
     if (Array.isArray(tools) && tools.length) {
       anthropicBody.tools = tools;
       anthropicBody.tool_choice = { type: "auto" };

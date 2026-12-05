@@ -2,6 +2,31 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.37.0",
+      "data": "2026-12-05",
+      "resumo": "Portal abre bem mais rápido e novos modelos de IA disponíveis.",
+      "itens": [
+        {
+          "tipo": "melhoria",
+          "publico": "todos",
+          "titulo": "Portal abre mais rápido",
+          "descricao": "Cada tela agora é carregada só quando você a abre, em vez de tudo de uma vez. A primeira abertura do portal ficou muito mais leve, principalmente no celular e em internet lenta."
+        },
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Novos modelos de IA nas Configurações",
+          "descricao": "Em Configurações › Análises de IA, agora é possível escolher Claude Opus 5.5, Sonnet 5.5 e Haiku 5.5. O modelo atual continua o mesmo até você trocar."
+        },
+        {
+          "tipo": "correcao",
+          "publico": "admin",
+          "titulo": "Análises de IA com o Haiku 4.5",
+          "descricao": "Com o modelo Haiku 4.5 escolhido, as análises de IA davam erro. Agora funcionam normalmente."
+        }
+      ]
+    },
+    {
       "versao": "1.36.2",
       "data": "2026-12-05",
       "resumo": "Mais segurança no acesso aos dados e avisos mais claros quando algo não carrega.",

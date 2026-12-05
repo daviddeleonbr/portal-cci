@@ -174,10 +174,15 @@ function ListaCatalogo({ titulo, tipo, itens, onMudou, notificar, placeholder, i
 // ═══════════════════════════════════════════════════════════
 // Aba: Análises de IA (configuração Claude)
 // ═══════════════════════════════════════════════════════════
+// Geração atual primeiro; as anteriores continuam na lista para não perder a
+// configuração já salva (o ia-proxy usa o modelo escolhido aqui).
 const MODELOS = [
-  { value: 'claude-opus-4-7',           label: 'Claude Opus 4.7',        desc: 'Mais capaz, ideal para análises complexas' },
-  { value: 'claude-sonnet-4-6',         label: 'Claude Sonnet 4.6',      desc: 'Equilíbrio entre custo e qualidade' },
-  { value: 'claude-haiku-4-5-20251001', label: 'Claude Haiku 4.5',       desc: 'Mais rápido e econômico' },
+  { value: 'claude-opus-5-5',           label: 'Claude Opus 5.5',        desc: 'Mais capaz, ideal para análises complexas' },
+  { value: 'claude-sonnet-5-5',         label: 'Claude Sonnet 5.5',      desc: 'Equilíbrio entre custo e qualidade' },
+  { value: 'claude-haiku-5-5',          label: 'Claude Haiku 5.5',       desc: 'Mais rápido e econômico' },
+  { value: 'claude-opus-4-7',           label: 'Claude Opus 4.7',        desc: 'Geração anterior' },
+  { value: 'claude-sonnet-4-6',         label: 'Claude Sonnet 4.6',      desc: 'Geração anterior' },
+  { value: 'claude-haiku-4-5-20251001', label: 'Claude Haiku 4.5',       desc: 'Geração anterior (sem raciocínio adaptativo)' },
 ];
 
 function AbaAnalisesIa() {

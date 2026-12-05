@@ -76,7 +76,7 @@ Duas integrações externas de ERP alimentam o Portal do Cliente, e funcionam de
 
 ### Cache client-side do Webposto (v3)
 
-[src/services/webpostoCacheV3.js](src/services/webpostoCacheV3.js) é um cache em dois níveis (`Map` em RAM para leituras síncronas + IndexedDB para persistência, TTL de 24h) porque os datasets do Webposto estouram a cota do localStorage. [src/main.jsx](src/main.jsx) **hidrata a RAM a partir do IndexedDB antes de renderizar** (em corrida com um timeout de 500ms). As chaves são `pagina:chaveApiId`. No logout, os caches do webposto são limpos para evitar vazamento entre sessões. (`webpostoCacheV2.js` é a versão antiga em localStorage; a v3 limpa as chaves que sobraram dela.)
+[src/services/webpostoCacheV3.js](src/services/webpostoCacheV3.js) é um cache em dois níveis (`Map` em RAM para leituras síncronas + IndexedDB para persistência, TTL de 24h) porque os datasets do Webposto estouram a cota do localStorage. [src/main.jsx](src/main.jsx) **hidrata a RAM a partir do IndexedDB antes de renderizar** (em corrida com um timeout de 500ms). As chaves são `pagina:chaveApiId`, e o nome da página **tem que embutir o escopo do dado** (empresas + período) via `chaveEscopo(...)` — senão trocar a empresa devolve o cache da anterior. Logout, login e modo demo limpam o cache v3 (RAM + IndexedDB) e o da Quality (`limparCachesCliente` em `auth.js`). (A v2 em localStorage foi removida; a v3 só limpa as chaves que sobraram dela.)
 
 ### Recursos de IA (Claude)
 
@@ -87,7 +87,7 @@ Vários relatórios oferecem uma visão "Análise com IA". [src/services/iaShare
 Este é um produto de **BPO contábil** (terceirização contábil) para redes de postos de combustível. Conceitos recorrentes:
 - **DRE** (demonstração de resultado) e **Fluxo de Caixa**: montados a partir de **máscaras** configuráveis (templates de `grupos_dre`) mais regras de **mapeamento** que mapeiam contas de origem/categorias de venda nesses grupos. Veja `mascaraDreService`, `mascaraFluxoCaixaService`, `mapeamento*Service` e as páginas de `/admin/parametros`.
 - **Rede** = uma rede cliente (uma `chaves_api` para Webposto ou uma `as_rede` para Autosystem); os relatórios existem em variantes por empresa e consolidadas por **rede** (`Relatorio*Rede`, `Relatorio*AsRede`).
-- Ferramentas admin de **BPO**: conciliação bancária/caixas, manifestação de NF, caixa administrativo (páginas `Bpo*`, `bpoConciliacaoService`, `extratosBancariosService`, `ofxCorrelacaoService`).
+- Ferramentas admin de **BPO**: conciliação bancária/caixas, manifestação de NF, caixa administrativo (páginas `Bpo*`, `bpoConciliacaoService`).
 - Integração com o **Asaas** para boletos (via o proxy `/api/asaas` e `asaasApiService` / `asaasConfigService`).
 
 ### Notas de versão ("O que há de novo")

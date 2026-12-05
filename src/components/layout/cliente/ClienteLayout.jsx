@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Suspense } from 'react';
+import CarregandoPagina from '../../ui/CarregandoPagina';
 import { Outlet, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import ClienteSidebar from './ClienteSidebar';
@@ -74,7 +75,10 @@ export default function ClienteLayout() {
             animate={{ opacity: 1 }}
             transition={{ duration: 0.3 }}
           >
-            <Outlet />
+            {/* Página carrega sob demanda: menu/cabeçalho ficam na tela */}
+            <Suspense fallback={<CarregandoPagina />}>
+              <Outlet />
+            </Suspense>
           </motion.div>
         </main>
       </div>

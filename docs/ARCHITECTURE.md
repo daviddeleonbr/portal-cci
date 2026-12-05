@@ -78,7 +78,7 @@ flowchart LR
 | Ícones / fonte | lucide-react, Geist, Sora (Google Fonts) | |
 | Backend | Supabase (`@supabase/supabase-js` 2) | Postgres, PostgREST, Edge Functions, Realtime, Storage, Vault |
 | Edge Functions | Deno + TypeScript | `supabase/functions/*` |
-| Testes | Vitest 3 (`npm test`) | 10 arquivos `src/**/*.test.js` + `src/lib/contratos/motor.test.mjs` (rodado com `node`, fora do `include` do Vitest) |
+| Testes | Vitest 3 (`npm test`) | 14 arquivos `src/**/*.test.js` (o `motor.test.mjs` roda dentro do `npm test` pelo wrapper `motor.test.js`) |
 | Lint | ESLint 9 flat config (`eslint.config.js`) | |
 | Deploy | Vercel (`vercel.json`) | ❓ configuração do projeto na Vercel não está no repo |
 

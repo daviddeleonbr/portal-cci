@@ -1,110 +1,115 @@
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
+import { lazyComRetry } from './lib/lazyComRetry';
+import CarregandoPagina from './components/ui/CarregandoPagina';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import NovaVersaoToast from './components/ui/NovaVersaoToast';
 import ManifestoPortal from './components/layout/ManifestoPortal';
 
 // Landing
 import LandingPage from './pages/LandingPage';
-import LandingPortal from './pages/LandingPortal';
-import LandingVisor360 from './pages/LandingVisor360';
-import LandingBpoFinanceiro from './pages/LandingBpoFinanceiro';
-import PoliticaPrivacidade from './pages/PoliticaPrivacidade';
+const LandingPortal = lazyComRetry(() => import('./pages/LandingPortal'));
+const LandingVisor360 = lazyComRetry(() => import('./pages/LandingVisor360'));
+const LandingBpoFinanceiro = lazyComRetry(() => import('./pages/LandingBpoFinanceiro'));
+const PoliticaPrivacidade = lazyComRetry(() => import('./pages/PoliticaPrivacidade'));
 // Landing de campanha pesada em animação: carrega sob demanda (não entra no bundle do portal)
-const LandingBpoPostos = lazy(() => import('./pages/LandingBpoPostos'));
-import PropostaPublica from './pages/PropostaPublica';
+const LandingBpoPostos = lazyComRetry(() => import('./pages/LandingBpoPostos'));
+const PropostaPublica = lazyComRetry(() => import('./pages/PropostaPublica'));
 // import SolicitarOrcamento from './pages/SolicitarOrcamento'; // INATIVO — uso futuro
 
 // Admin
-import AppLayout from './components/layout/AppLayout';
-import Login from './pages/Login';
-import Dashboard from './pages/Dashboard';
-import Financeiro from './pages/Financeiro';
-import Cadastros from './pages/Cadastros';
-import Contratos from './pages/Contratos';
-import NotasFiscais from './pages/NotasFiscais';
-import Boletos from './pages/Boletos';
-import Clientes from './pages/Clientes';
-import Relatorios from './pages/Relatorios';
-import Parametros from './pages/Parametros';
-import Parametrizacoes from './pages/Parametrizacoes';
-import Mapeamento from './pages/Mapeamento';
-import ContasAnalise from './pages/ContasAnalise';
-import ParametrizacoesFluxo from './pages/ParametrizacoesFluxo';
-import Colaboradores from './pages/Colaboradores';
-import RelatorioDREAsRede from './pages/RelatorioDREAsRede';
-import RelatoriosConsultoria, { RedirecionarRelatorioAntigo, RelatorioDaEmpresa, RelatorioDaRede } from './pages/RelatoriosConsultoria';
-import CciPlanoContas from './pages/CciPlanoContas';
-import CciFornecedores from './pages/CciFornecedores';
-import CciContasPagar from './pages/CciContasPagar';
-import CciMotivos from './pages/CciMotivos';
-import CciUsuarios from './pages/CciUsuarios';
-import BpoConciliacaoCaixas from './pages/BpoConciliacaoCaixas';
-import ConsultoriaAnaliseCartoes from './pages/ConsultoriaAnaliseCartoes';
-import BpoCaixaAdministrativo from './pages/BpoCaixaAdministrativo';
-import BpoAlteracoesCaixas from './pages/BpoAlteracoesCaixas';
-import CciRelatoriosBi from './pages/CciRelatoriosBi';
-import CciUsoPortal from './pages/CciUsoPortal';
-import AdminConfiguracoes from './pages/AdminConfiguracoes';
+const AppLayout = lazyComRetry(() => import('./components/layout/AppLayout'));
+const Login = lazyComRetry(() => import('./pages/Login'));
+const Dashboard = lazyComRetry(() => import('./pages/Dashboard'));
+const Financeiro = lazyComRetry(() => import('./pages/Financeiro'));
+const Cadastros = lazyComRetry(() => import('./pages/Cadastros'));
+const Contratos = lazyComRetry(() => import('./pages/Contratos'));
+const NotasFiscais = lazyComRetry(() => import('./pages/NotasFiscais'));
+const Boletos = lazyComRetry(() => import('./pages/Boletos'));
+const Clientes = lazyComRetry(() => import('./pages/Clientes'));
+const Relatorios = lazyComRetry(() => import('./pages/Relatorios'));
+const Parametros = lazyComRetry(() => import('./pages/Parametros'));
+const Parametrizacoes = lazyComRetry(() => import('./pages/Parametrizacoes'));
+const Mapeamento = lazyComRetry(() => import('./pages/Mapeamento'));
+const ContasAnalise = lazyComRetry(() => import('./pages/ContasAnalise'));
+const ParametrizacoesFluxo = lazyComRetry(() => import('./pages/ParametrizacoesFluxo'));
+const Colaboradores = lazyComRetry(() => import('./pages/Colaboradores'));
+const RelatorioDREAsRede = lazyComRetry(() => import('./pages/RelatorioDREAsRede'));
+const RelatoriosConsultoria = lazyComRetry(() => import('./pages/RelatoriosConsultoria'));
+const RedirecionarRelatorioAntigo = lazyComRetry(() => import('./pages/RelatoriosConsultoria').then(mod => ({ default: mod.RedirecionarRelatorioAntigo })));
+const RelatorioDaEmpresa = lazyComRetry(() => import('./pages/RelatoriosConsultoria').then(mod => ({ default: mod.RelatorioDaEmpresa })));
+const RelatorioDaRede = lazyComRetry(() => import('./pages/RelatoriosConsultoria').then(mod => ({ default: mod.RelatorioDaRede })));
+const CciPlanoContas = lazyComRetry(() => import('./pages/CciPlanoContas'));
+const CciFornecedores = lazyComRetry(() => import('./pages/CciFornecedores'));
+const CciContasPagar = lazyComRetry(() => import('./pages/CciContasPagar'));
+const CciMotivos = lazyComRetry(() => import('./pages/CciMotivos'));
+const CciUsuarios = lazyComRetry(() => import('./pages/CciUsuarios'));
+const BpoConciliacaoCaixas = lazyComRetry(() => import('./pages/BpoConciliacaoCaixas'));
+const ConsultoriaAnaliseCartoes = lazyComRetry(() => import('./pages/ConsultoriaAnaliseCartoes'));
+const BpoCaixaAdministrativo = lazyComRetry(() => import('./pages/BpoCaixaAdministrativo'));
+const BpoAlteracoesCaixas = lazyComRetry(() => import('./pages/BpoAlteracoesCaixas'));
+const CciRelatoriosBi = lazyComRetry(() => import('./pages/CciRelatoriosBi'));
+const CciUsoPortal = lazyComRetry(() => import('./pages/CciUsoPortal'));
+const AdminConfiguracoes = lazyComRetry(() => import('./pages/AdminConfiguracoes'));
 
 // Cliente
-import ClienteLayout from './components/layout/cliente/ClienteLayout';
-import ClienteLogin from './pages/cliente/ClienteLogin';
-import ClienteRedefinirSenha from './pages/cliente/ClienteRedefinirSenha';
-import ClienteCriarSenha from './pages/cliente/ClienteCriarSenha';
+const ClienteLayout = lazyComRetry(() => import('./components/layout/cliente/ClienteLayout'));
+const ClienteLogin = lazyComRetry(() => import('./pages/cliente/ClienteLogin'));
+const ClienteRedefinirSenha = lazyComRetry(() => import('./pages/cliente/ClienteRedefinirSenha'));
+const ClienteCriarSenha = lazyComRetry(() => import('./pages/cliente/ClienteCriarSenha'));
 // Cliente Webposto
-import WpDashboard from './pages/cliente/webposto/ClienteDashboard';
-import WpDRE from './pages/cliente/webposto/ClienteDRE';
-import WpFluxoCaixa from './pages/cliente/webposto/ClienteFluxoCaixa';
-import WpDocumentos from './pages/cliente/webposto/ClienteDocumentos';
-import WpContasPagar from './pages/cliente/webposto/ClienteContasPagar';
-import WpContasReceber from './pages/cliente/webposto/ClienteContasReceber';
-import WpSangrias from './pages/cliente/webposto/ClienteSangrias';
-import ClienteFechamentoCaixa from './pages/cliente/ClienteFechamentoCaixa';
-import WpUsuarios from './pages/cliente/webposto/ClienteUsuarios';
-import WpComercialVendas from './pages/cliente/webposto/ClienteComercialVendas';
-import WpPendencias from './pages/cliente/webposto/ClientePendencias';
-import WpComercialOperacao from './pages/cliente/webposto/ClienteComercialOperacao';
-import WpComercialProdutividade from './pages/cliente/webposto/ClienteComercialProdutividade';
-import WpEstoques from './pages/cliente/webposto/ClienteEstoques';
-import WpNotasFiscais from './pages/cliente/webposto/ClienteNotasFiscais';
-import WpNotaFiscalDetalhe from './pages/cliente/webposto/ClienteNotaFiscalDetalhe';
-import AdminNfManifestacao from './pages/AdminNfManifestacao';
-import AdminNfManifestacaoDetalhe from './pages/AdminNfManifestacaoDetalhe';
-import WpOutrasContas from './pages/cliente/webposto/ClienteOutrasContas';
-import AdminOutrasContas from './pages/AdminOutrasContas';
-import AdminWebpostoSync from './pages/AdminWebpostoSync';
-import AdminPortalDemo from './pages/AdminPortalDemo';
-import AdminPendencias from './pages/AdminPendencias';
-import AdminExportacaoContabil from './pages/AdminExportacaoContabil';
+const WpDashboard = lazyComRetry(() => import('./pages/cliente/webposto/ClienteDashboard'));
+const WpDRE = lazyComRetry(() => import('./pages/cliente/webposto/ClienteDRE'));
+const WpFluxoCaixa = lazyComRetry(() => import('./pages/cliente/webposto/ClienteFluxoCaixa'));
+const WpDocumentos = lazyComRetry(() => import('./pages/cliente/webposto/ClienteDocumentos'));
+const WpContasPagar = lazyComRetry(() => import('./pages/cliente/webposto/ClienteContasPagar'));
+const WpContasReceber = lazyComRetry(() => import('./pages/cliente/webposto/ClienteContasReceber'));
+const WpSangrias = lazyComRetry(() => import('./pages/cliente/webposto/ClienteSangrias'));
+const ClienteFechamentoCaixa = lazyComRetry(() => import('./pages/cliente/ClienteFechamentoCaixa'));
+const WpUsuarios = lazyComRetry(() => import('./pages/cliente/webposto/ClienteUsuarios'));
+const WpComercialVendas = lazyComRetry(() => import('./pages/cliente/webposto/ClienteComercialVendas'));
+const WpPendencias = lazyComRetry(() => import('./pages/cliente/webposto/ClientePendencias'));
+const WpComercialOperacao = lazyComRetry(() => import('./pages/cliente/webposto/ClienteComercialOperacao'));
+const WpComercialProdutividade = lazyComRetry(() => import('./pages/cliente/webposto/ClienteComercialProdutividade'));
+const WpEstoques = lazyComRetry(() => import('./pages/cliente/webposto/ClienteEstoques'));
+const WpNotasFiscais = lazyComRetry(() => import('./pages/cliente/webposto/ClienteNotasFiscais'));
+const WpNotaFiscalDetalhe = lazyComRetry(() => import('./pages/cliente/webposto/ClienteNotaFiscalDetalhe'));
+const AdminNfManifestacao = lazyComRetry(() => import('./pages/AdminNfManifestacao'));
+const AdminNfManifestacaoDetalhe = lazyComRetry(() => import('./pages/AdminNfManifestacaoDetalhe'));
+const WpOutrasContas = lazyComRetry(() => import('./pages/cliente/webposto/ClienteOutrasContas'));
+const AdminOutrasContas = lazyComRetry(() => import('./pages/AdminOutrasContas'));
+const AdminWebpostoSync = lazyComRetry(() => import('./pages/AdminWebpostoSync'));
+const AdminPortalDemo = lazyComRetry(() => import('./pages/AdminPortalDemo'));
+const AdminPendencias = lazyComRetry(() => import('./pages/AdminPendencias'));
+const AdminExportacaoContabil = lazyComRetry(() => import('./pages/AdminExportacaoContabil'));
 // import AdminOrcamentoSolicitacoes from './pages/AdminOrcamentoSolicitacoes'; // INATIVO — uso futuro
-import WpConfiguracoes from './pages/cliente/webposto/ClienteConfiguracoes';
-import ClienteRelatoriosBi from './pages/cliente/webposto/ClienteRelatoriosBi';
+const WpConfiguracoes = lazyComRetry(() => import('./pages/cliente/webposto/ClienteConfiguracoes'));
+const ClienteRelatoriosBi = lazyComRetry(() => import('./pages/cliente/webposto/ClienteRelatoriosBi'));
 // Cliente Autosystem (esqueletos — implementados página a página)
-import AsDashboard from './pages/cliente/autosystem/ClienteDashboard';
-import AsDRE from './pages/cliente/autosystem/ClienteDRE';
-import AsCompras from './pages/cliente/autosystem/ClienteCompras';
-import AsFluxoCaixa from './pages/cliente/autosystem/ClienteFluxoCaixa';
-import AsDocumentos from './pages/cliente/autosystem/ClienteDocumentos';
-import AsContasPagar from './pages/cliente/autosystem/ClienteContasPagar';
-import AsContasReceber from './pages/cliente/autosystem/ClienteContasReceber';
-import AsNotasFiscais from './pages/cliente/autosystem/ClienteNotasFiscais';
-import AsSangrias from './pages/cliente/autosystem/ClienteSangrias';
-import ClienteTarefas from './pages/cliente/ClienteTarefas';
-import AdminTarefas from './pages/AdminTarefas';
-import ClienteAcessos from './pages/cliente/ClienteAcessos';
-import ClienteBpoContasPagar from './pages/cliente/ClienteBpoContasPagar';
-import ClienteBpoContasReceber from './pages/cliente/ClienteBpoContasReceber';
-import BpoContasPagar from './pages/BpoContasPagar';
-import BpoContasReceber from './pages/BpoContasReceber';
-import AdminAcessos from './pages/AdminAcessos';
-import AdminLmc from './pages/AdminLmc';
-import WpLmc from './pages/cliente/webposto/ClienteLmc';
-import AsUsuarios from './pages/cliente/autosystem/ClienteUsuarios';
-import AsComercialVendas from './pages/cliente/autosystem/ClienteComercialVendas';
-import AsComercialOperacao from './pages/cliente/autosystem/ClienteComercialOperacao';
-import AsComercialProdutividade from './pages/cliente/autosystem/ClienteComercialProdutividade';
-import AsEstoques from './pages/cliente/autosystem/ClienteEstoques';
-import AsConfiguracoes from './pages/cliente/autosystem/ClienteConfiguracoes';
+const AsDashboard = lazyComRetry(() => import('./pages/cliente/autosystem/ClienteDashboard'));
+const AsDRE = lazyComRetry(() => import('./pages/cliente/autosystem/ClienteDRE'));
+const AsCompras = lazyComRetry(() => import('./pages/cliente/autosystem/ClienteCompras'));
+const AsFluxoCaixa = lazyComRetry(() => import('./pages/cliente/autosystem/ClienteFluxoCaixa'));
+const AsDocumentos = lazyComRetry(() => import('./pages/cliente/autosystem/ClienteDocumentos'));
+const AsContasPagar = lazyComRetry(() => import('./pages/cliente/autosystem/ClienteContasPagar'));
+const AsContasReceber = lazyComRetry(() => import('./pages/cliente/autosystem/ClienteContasReceber'));
+const AsNotasFiscais = lazyComRetry(() => import('./pages/cliente/autosystem/ClienteNotasFiscais'));
+const AsSangrias = lazyComRetry(() => import('./pages/cliente/autosystem/ClienteSangrias'));
+const ClienteTarefas = lazyComRetry(() => import('./pages/cliente/ClienteTarefas'));
+const AdminTarefas = lazyComRetry(() => import('./pages/AdminTarefas'));
+const ClienteAcessos = lazyComRetry(() => import('./pages/cliente/ClienteAcessos'));
+const ClienteBpoContasPagar = lazyComRetry(() => import('./pages/cliente/ClienteBpoContasPagar'));
+const ClienteBpoContasReceber = lazyComRetry(() => import('./pages/cliente/ClienteBpoContasReceber'));
+const BpoContasPagar = lazyComRetry(() => import('./pages/BpoContasPagar'));
+const BpoContasReceber = lazyComRetry(() => import('./pages/BpoContasReceber'));
+const AdminAcessos = lazyComRetry(() => import('./pages/AdminAcessos'));
+const AdminLmc = lazyComRetry(() => import('./pages/AdminLmc'));
+const WpLmc = lazyComRetry(() => import('./pages/cliente/webposto/ClienteLmc'));
+const AsUsuarios = lazyComRetry(() => import('./pages/cliente/autosystem/ClienteUsuarios'));
+const AsComercialVendas = lazyComRetry(() => import('./pages/cliente/autosystem/ClienteComercialVendas'));
+const AsComercialOperacao = lazyComRetry(() => import('./pages/cliente/autosystem/ClienteComercialOperacao'));
+const AsComercialProdutividade = lazyComRetry(() => import('./pages/cliente/autosystem/ClienteComercialProdutividade'));
+const AsEstoques = lazyComRetry(() => import('./pages/cliente/autosystem/ClienteEstoques'));
+const AsConfiguracoes = lazyComRetry(() => import('./pages/cliente/autosystem/ClienteConfiguracoes'));
 
 // Auth
 import { RequireAdmin, RequireNivelAdmin, RequirePermissaoAdmin, RequireDashboardAdmin, RequireCliente, RequirePermissaoCliente, RequireDashboardCliente } from './components/auth/RequireAuth';
@@ -114,6 +119,10 @@ export default function App() {
   return (
     <BrowserRouter>
       <ManifestoPortal />
+      {/* Páginas carregam sob demanda (lazyComRetry). Este Suspense cobre a
+          troca de LAYOUT (ex.: login → portal); dentro do AppLayout/ClienteLayout
+          há outro em volta do <Outlet>, pra o menu não sumir ao trocar de página. */}
+      <Suspense fallback={<CarregandoPagina />}>
       <Routes>
         {/* Landing comercial pública */}
         <Route path="/" element={<LandingPage />} />
@@ -318,6 +327,7 @@ export default function App() {
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
       {/* Toast "Nova versão disponível" (PWA) — dentro do Router pra ocultar
           em login, página inicial, BPO e política de privacidade. */}
       <NovaVersaoToast />
