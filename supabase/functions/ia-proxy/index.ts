@@ -15,6 +15,7 @@
 // Resp: SSE da Anthropic repassado (o parse fica no cliente)
 // ============================================================
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { claimsVerificados } from "../_shared/auth-jwt.ts";
 
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
 const MODEL_DEFAULT = "claude-opus-4-7";
@@ -30,24 +31,14 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-// Decodifica o payload do JWT (assinatura já validada pelo gateway).
-function claimsDoToken(req: Request): Record<string, unknown> | null {
-  const auth = req.headers.get("Authorization") || "";
-  const token = auth.replace(/^Bearer\s+/i, "");
-  const parts = token.split(".");
-  if (parts.length !== 3) return null;
-  try {
-    const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
-    return JSON.parse(atob(b64));
-  } catch { return null; }
-}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Método não permitido." }, 405);
 
-  // Exige usuário logado (claim cci_tipo presente).
-  const claims = claimsDoToken(req);
+  // Exige usuário logado (claim cci_tipo presente) — com a ASSINATURA do JWT
+  // conferida aqui (não depende só do verify_jwt do gateway).
+  const claims = await claimsVerificados(req);
   if (!claims?.cci_tipo) return json({ error: "Não autenticado." }, 401);
 
   try {

@@ -20,7 +20,7 @@
 // deno-lint-ignore-file no-explicit-any
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { obterRede, executarQuery, decodeRowText } from '../_shared/autosystem-query.ts';
+import { obterRede, executarQuery, decodeRowText, autorizarAcesso } from '../_shared/autosystem-query.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -93,7 +93,9 @@ serve(async (req) => {
   });
 
   try {
-    const rede = await obterRede(supabase, redeId, req);
+    // Rede + empresas_permitidas (usuário restrito só consulta as empresas liberadas).
+    await autorizarAcesso(supabase, req, redeId, { empresasCodigos: Array.isArray(empresaCodigos) ? empresaCodigos : [], exigirEmpresas: true });
+    const rede = await obterRede(supabase, redeId);
 
     // Normaliza códigos como TEXT (campo `conta_debitar`/`conta_creditar` em
     // `movto` é varchar/text com formato "1.1.2.001").

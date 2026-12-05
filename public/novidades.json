@@ -2,6 +2,43 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.36.2",
+      "data": "2026-12-05",
+      "resumo": "Mais segurança no acesso aos dados e avisos mais claros quando algo não carrega.",
+      "itens": [
+        {
+          "tipo": "melhoria",
+          "publico": "todos",
+          "titulo": "Trocar a senha encerra as outras sessões",
+          "descricao": "Quando a senha é trocada (pelo link do e-mail ou pelo administrador), os outros aparelhos em que a conta estava conectada precisam entrar de novo com a senha nova."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "cliente",
+          "titulo": "Cada usuário vê só as empresas liberadas para ele",
+          "descricao": "Nos relatórios da rede Autosystem, usuários com acesso a apenas algumas empresas não conseguem mais consultar dados das demais."
+        },
+        {
+          "tipo": "correcao",
+          "publico": "admin",
+          "titulo": "DRE avisa quando um mês não carregou",
+          "descricao": "Se a busca dos dados de algum mês falhar, o DRE agora mostra um aviso amarelo com os meses afetados, em vez de exibir valores zerados. Clique em Atualizar para tentar de novo."
+        },
+        {
+          "tipo": "correcao",
+          "publico": "cliente",
+          "titulo": "Vendas sempre da seleção atual",
+          "descricao": "Na tela de Vendas, ao trocar rápido de empresa ou de período, os números da seleção anterior não aparecem mais por engano."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "todos",
+          "titulo": "Consultas demoradas não travam mais a tela",
+          "descricao": "Quando o servidor da rede demora demais ou está fora do ar, o portal agora avisa em poucos segundos, em vez de ficar carregando por vários minutos."
+        }
+      ]
+    },
+    {
       "versao": "1.36.1",
       "data": "2026-12-05",
       "resumo": "Correções de segurança e nos painéis do portal Webposto.",

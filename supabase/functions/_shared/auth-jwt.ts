@@ -60,6 +60,21 @@ export async function verificarAccessToken(token: string): Promise<Record<string
   return await verify(token, key) as Record<string, unknown>;
 }
 
+// Lê os claims do `Authorization: Bearer <jwt>` CONFERINDO a assinatura (e o
+// exp). Antes cada função só fazia atob() do payload e confiava no gateway
+// (verify_jwt) — se alguma fosse publicada com --no-verify-jwt por engano, um
+// token forjado {"cci_tipo":"admin"} sem assinatura passava. Agora a função
+// se protege sozinha. Devolve null se ausente/inválido/expirado.
+export async function claimsVerificados(req: Request): Promise<Record<string, any> | null> {
+  const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
+  if (!token || token.split(".").length !== 3) return null;
+  try {
+    return await verificarAccessToken(token) as Record<string, any>;
+  } catch {
+    return null;
+  }
+}
+
 // SHA-256 hex — usado pra guardar só o hash do refresh token.
 export async function sha256Hex(s: string): Promise<string> {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));

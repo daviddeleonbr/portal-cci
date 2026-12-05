@@ -249,8 +249,23 @@ Deno.serve(async (req) => {
       }
       const usuario = data.cci_usuarios_sistema as { id: string; status?: string } | null;
       if (!usuarioValido(usuario)) return json({ ok: false, motivo: "usuario_invalido" }, 400);
-      await supabase.rpc("cci_definir_senha", { p_usuario_id: usuario!.id, p_senha: novaSenha });
-      await supabase.from("password_reset_tokens").update({ consumed_at: new Date().toISOString() }).eq("id", data.id);
+      // Consome o token ANTES (condicional): dois cliques/abas com o mesmo link
+      // não redefinem duas vezes.
+      const { data: consumido } = await supabase.from("password_reset_tokens")
+        .update({ consumed_at: new Date().toISOString() })
+        .eq("id", data.id).is("consumed_at", null).select("id");
+      if (!consumido || consumido.length === 0) return json({ ok: false, motivo: "ja_usado" }, 400);
+      // Antes o erro daqui era ignorado e a resposta era ok:true mesmo sem trocar a senha.
+      const { error: errSenha } = await supabase.rpc("cci_definir_senha", { p_usuario_id: usuario!.id, p_senha: novaSenha });
+      if (errSenha) {
+        console.error("[auth-reset] cci_definir_senha falhou:", errSenha.message);
+        return json({ ok: false, error: "Não foi possível salvar a nova senha. Solicite um novo link." }, 500);
+      }
+      // Senha trocada → encerra as sessões abertas (refresh tokens de 30 dias).
+      // Quem tinha a senha antiga (ou roubou uma sessão) perde o acesso.
+      await supabase.from("cci_refresh_tokens")
+        .update({ revoked_at: new Date().toISOString() })
+        .eq("usuario_id", usuario!.id).is("revoked_at", null);
       return json({ ok: true, usuario });
     }
 

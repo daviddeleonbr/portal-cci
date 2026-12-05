@@ -1,6 +1,6 @@
 # Banco de dados — Portal CCI
 
-> Estado analisado: migrations `001` → `249` (247 arquivos; não existem `024` e `136`), commit `598f41c` + migrations 246–249 (pendências; 248–249 = endurecimento de segurança), 03/12/2026. Atualizações pontuais depois disso: 253 (05/12/2026 — fecha `ofx_correlacoes_listar`, ver Parte C).
+> Estado analisado: migrations `001` → `249` (247 arquivos; não existem `024` e `136`), commit `598f41c` + migrations 246–249 (pendências; 248–249 = endurecimento de segurança), 03/12/2026. Atualizações pontuais depois disso: 253 (05/12/2026 — fecha `ofx_correlacoes_listar`, ver Parte C); 254 (05/12/2026 — limite do gerente cliente e revogação de sessões na troca de senha).
 > **Fonte:** o estado final foi **derivado das migrations** em `supabase/migrations/`, aplicadas em ordem (parser de statements + revisão manual dos blocos `DO $$`). Não há arquivo de schema base nem dump do banco no repositório.
 > Legenda: **(inferido)** = não explícito no SQL · ⚠ = inconsistência/risco · ❓ = depende do estado real do banco (objetos criados pelo painel, ACLs default do Supabase).
 > Regras de negócio que usam estas tabelas → [BUSINESS_RULES.md](BUSINESS_RULES.md). Problemas abertos → [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).
@@ -3632,12 +3632,12 @@ Legenda: **SD** = `SECURITY DEFINER`; **sp** = tem `set search_path`. Chamador =
 |---|---|---|---|---|---|
 | `cci_verificar_senha(email, senha)` → (id, valido) | SD sp | 131 | service_role (248) | compara bcrypt (hash-only) | `functions/auth-login` |
 | `cci_definir_senha(usuario_id, senha)` → void | SD sp | 131 | service_role (248) | grava bcrypt de qualquer usuário, sem checagem interna (por isso só service_role) | `functions/auth-reset`, `functions/auth-primeiro-acesso` |
-| `cci_admin_definir_senha(usuario_id, senha)` | SD sp | 234 | authenticated (+anon\*) | só quem gere o alvo (`cci_pode_gerir_usuario`) ou o criador antes da 1ª senha | `src/services/usuariosSistemaService.js` |
+| `cci_admin_definir_senha(usuario_id, senha)` | SD sp | 234, 254 | authenticated (anon revogado na 254) | só quem gere o alvo (`cci_pode_gerir_usuario`) ou o criador antes da 1ª senha. **254:** revoga os `cci_refresh_tokens` abertos do alvo | `src/services/usuariosSistemaService.js` |
 | `cci_alterar_minha_senha(atual, nova)` | SD sp | 202 | authenticated | confere a atual (bcrypt) do usuário do JWT | `usuariosSistemaService.js` |
 | `cci_gerir_criar_usuario(jsonb)` → uuid | SD sp | 234 | authenticated (+anon\*) | hierarquia + `cci_validar_concessao`; cliente não troca rede | `usuariosSistemaService.js` |
 | `cci_gerir_atualizar_usuario(id, jsonb)` → uuid | SD sp | 234 | authenticated (+anon\*) | idem; sem `permissoes` no payload = mantém | `usuariosSistemaService.js` |
 | `cci_gerir_excluir_usuario(id)` | SD sp | 149 | authenticated (+anon\*) | `cci_pode_gerir_usuario`, sem self-delete | `usuariosSistemaService.js` |
-| `cci_pode_gerir_usuario(alvo)` | SD sp | 234 | authenticated, service_role (+anon\*) | helper | — |
+| `cci_pode_gerir_usuario(alvo)` | SD sp | 234, 254 | authenticated, service_role (anon revogado na 254) | helper. **254:** gerente cliente não gere outro gerente (`gerenciar_usuarios`) nem alvo com empresas fora das suas (`empresas_permitidas ⊆ cci_jwt_empresas()`) | — |
 | `cci_validar_concessao(...)` | invoker sp | 234 | anon\*, authenticated\* | helper (levanta exceção) | — |
 | `cci_definir_acesso_redes(id, jsonb)` | SD sp | 238 | authenticated (+anon\*) | N2 gere N1; N3 gere N1/N2 | `usuariosSistemaService.js` |
 | `cci_definir_expediente(usuario, jsonb)` | SD sp | 230 | authenticated (+anon\*) | CCI ou gestor da rede; valida JSON de horários | `usuariosSistemaService.js` |

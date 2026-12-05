@@ -304,9 +304,11 @@ export default function ClienteComercialVendas() {
       setMapaNomeGrupos(new Map());
       return;
     }
+    let cancelado = false; // troca de rede no meio: ignora a resposta antiga
     (async () => {
       try {
         const lista = await autosystemService.listarGruposProdutoRede(redeId);
+        if (cancelado) return;
         const mCat = new Map();
         const mNome = new Map();
         (lista || []).forEach(g => {
@@ -318,13 +320,21 @@ export default function ClienteComercialVendas() {
         setMapaGrupos(mCat);
         setMapaNomeGrupos(mNome);
       } catch {
+        if (cancelado) return;
         setMapaGrupos(new Map());
         setMapaNomeGrupos(new Map());
       }
     })();
+    return () => { cancelado = true; };
   }, [redeId]);
 
+  // Nº da carga mais recente: se o usuário troca empresa/período enquanto uma
+  // carga anterior ainda está em voo, a resposta velha chega depois e NÃO pode
+  // sobrescrever a nova (antes mostrava as vendas da seleção anterior).
+  const cargaSeqRef = useRef(0);
   const carregar = useCallback(async () => {
+    const seq = ++cargaSeqRef.current;
+    const atual = () => seq === cargaSeqRef.current;
     if (!redeId) return;
     if (empresasSel.length === 0) {
       setErro('Selecione ao menos uma empresa.');
@@ -355,16 +365,18 @@ export default function ClienteComercialVendas() {
           agregado: true,
         }).catch(() => []),
       ]);
+      if (!atual()) return;
       setVendas(rows);
       setVendasMesAnterior(rowsMA);
       setVendasAnoAnterior(rowsAA);
     } catch (err) {
+      if (!atual()) return;
       setErro(err.message || 'Falha ao buscar vendas');
       setVendas([]);
       setVendasMesAnterior([]);
       setVendasAnoAnterior([]);
     } finally {
-      setLoading(false);
+      if (atual()) setLoading(false);
     }
   }, [redeId, empresasSel, dataDe, dataAteEfetivo]);
 

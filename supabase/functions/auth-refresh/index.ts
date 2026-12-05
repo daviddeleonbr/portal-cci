@@ -62,12 +62,20 @@ Deno.serve(async (req) => {
     const novoHash = await sha256Hex(novoRaw);
     const expiraEm = new Date(Date.now() + REFRESH_TTL_MS).toISOString();
 
-    const { error: errRev } = await supabase.from("cci_refresh_tokens")
+    // Revogação CONDICIONAL (só se ainda não revogado): se duas requisições
+    // chegam com o mesmo refresh token, só a primeira ganha — antes as duas
+    // emitiam tokens novos e uma cadeia ficava órfã mas válida por 30 dias.
+    const { data: revogados, error: errRev } = await supabase.from("cci_refresh_tokens")
       .update({ revoked_at: new Date().toISOString(), last_used_at: new Date().toISOString() })
-      .eq("id", rt.id);
+      .eq("id", rt.id)
+      .is("revoked_at", null)
+      .select("id");
     if (errRev) {
       console.error("[auth-refresh] erro ao revogar refresh token:", errRev.message);
       return json({ error: "Falha ao renovar sessão." }, 500);
+    }
+    if (!revogados || revogados.length === 0) {
+      return json({ error: "Sessão encerrada. Faça login novamente." }, 401);
     }
     const { error: errIns } = await supabase.from("cci_refresh_tokens").insert({
       usuario_id: usuario.id,

@@ -27,6 +27,34 @@
 
 // deno-lint-ignore-file no-explicit-any
 import { Client as PgClient } from 'https://deno.land/x/postgres@v0.17.0/mod.ts';
+import { claimsVerificados } from './auth-jwt.ts';
+
+// ─── Limites de tempo (Edge Function morre em ~150s sem resposta) ─────
+// Sem isso, ERP inacessível ou query pesada pendurava a função até o limite
+// e a query seguia rodando no Postgres de produção do posto.
+const CONNECT_TIMEOUT_MS   = 15_000;   // abrir conexão TCP + auth
+const STATEMENT_TIMEOUT    = '110s';   // cada query no ERP (TCP); setup pode sobrescrever
+const HTTPS_TIMEOUT_MS     = 120_000;  // request ao proxy (modo HTTPS)
+
+async function conectarComTimeout(pg: PgClient): Promise<void> {
+  let timer: number | undefined;
+  try {
+    await Promise.race([
+      pg.connect(),
+      new Promise<never>((_, rej) => {
+        timer = setTimeout(
+          () => rej(new Error('Tempo esgotado ao conectar no servidor da rede (15s). Verifique se o banco do cliente está acessível.')),
+          CONNECT_TIMEOUT_MS,
+        );
+      }),
+    ]);
+  } catch (e) {
+    try { await pg.end(); } catch { /* noop */ }
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export interface RedeCredenciais {
   id: string;
@@ -65,19 +93,9 @@ export class EmpresaNaoAutorizadaError extends Error {
   constructor(codigo?: number | string) { super(`Empresa não autorizada para este usuário${codigo != null ? ` (código ${codigo})` : ''}.`); this.name = 'EmpresaNaoAutorizadaError'; }
 }
 
-function claimsDoToken(req: Request): Record<string, any> | null {
-  const auth = req.headers.get('Authorization') || '';
-  const token = auth.replace(/^Bearer\s+/i, '');
-  const parts = token.split('.');
-  if (parts.length !== 3) return null;
-  try {
-    const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-    return JSON.parse(atob(b64));
-  } catch { return null; }
-}
-
-export function autorizarRede(req: Request, redeId: string): void {
-  const claims = claimsDoToken(req);
+// Claims com a ASSINATURA conferida (não depende mais do verify_jwt do gateway).
+export async function autorizarRede(req: Request, redeId: string): Promise<void> {
+  const claims = await claimsVerificados(req);
   if (claims?.cci_tipo === 'admin') return;             // admin: qualquer rede
   const asRedeId = claims?.as_rede_id;
   if (!asRedeId || String(asRedeId) !== String(redeId)) {
@@ -94,9 +112,15 @@ export async function autorizarAcesso(
   supabase: any,
   req: Request,
   redeId: string,
-  opts: { permissoes?: string[]; empresasCodigos?: (number | string)[] } = {},
+  opts: {
+    permissoes?: string[];
+    empresasCodigos?: (number | string)[];
+    // A função trata lista vazia/ausente como "todas as empresas da rede" →
+    // usuário com empresas_permitidas restrito TEM que mandar a lista.
+    exigirEmpresas?: boolean;
+  } = {},
 ): Promise<void> {
-  const claims = claimsDoToken(req);
+  const claims = await claimsVerificados(req);
   if (claims?.cci_tipo === 'admin') return;
 
   // 1) Rede
@@ -116,8 +140,14 @@ export async function autorizarAcesso(
   // a um `clientes` (mesma rede) cujo id esteja na lista permitida do usuário.
   const permitidas = claims?.empresas_permitidas;
   const restrito = Array.isArray(permitidas) && permitidas.length > 0;
-  if (restrito && opts.empresasCodigos && opts.empresasCodigos.length > 0) {
-    const codigos = [...new Set(opts.empresasCodigos.map(Number).filter(Number.isFinite))];
+  const pedidas = (opts.empresasCodigos || []).filter((v) => v != null && v !== '');
+  if (restrito && opts.exigirEmpresas && pedidas.length === 0) {
+    throw new EmpresaNaoAutorizadaError();
+  }
+  if (restrito && pedidas.length > 0) {
+    // Código não numérico não "some" da checagem: recusa (senão passaria vazio).
+    if (pedidas.some((v) => !Number.isFinite(Number(v)))) throw new EmpresaNaoAutorizadaError();
+    const codigos = [...new Set(pedidas.map(Number))];
     const { data, error } = await supabase
       .from('clientes')
       .select('id, empresa_codigo')
@@ -138,7 +168,7 @@ export async function autorizarAcesso(
 // Busca credenciais decifradas via RPC. Lança erro se a rede não existir.
 // Se `req` for passado, valida a POSSE da rede pelo chamador (autorizarRede).
 export async function obterRede(supabase: any, redeId: string, req?: Request): Promise<RedeCredenciais> {
-  if (req) autorizarRede(req, redeId);
+  if (req) await autorizarRede(req, redeId);
   const { data, error } = await supabase.rpc('as_rede_get_credenciais', { p_id: redeId });
   if (error) throw new Error(`Falha ao buscar credenciais: ${error.message}`);
   const rede = Array.isArray(data) ? data[0] : data;
@@ -191,11 +221,14 @@ async function executarTcp(
     password: rede.conexao_senha!,
     tls:      { enabled: false },
   });
-  await pg.connect();
+  await conectarComTimeout(pg);
   try {
     const enc = opts.encoding || 'UTF8';
     // queryArray pra evitar parsing de tipos quando só queremos SET
     await pg.queryArray(`set client_encoding to '${enc}'`);
+    // Corta query pesada no ERP antes do limite da Edge Function (o servidor
+    // cancela sozinho — não fica rodando no Postgres do posto).
+    await pg.queryArray(`set statement_timeout = '${STATEMENT_TIMEOUT}'`);
     if (opts.setup) {
       for (const stmt of opts.setup) await pg.queryArray(stmt);
     }
@@ -237,10 +270,13 @@ export async function withConexao<T>(
     password: rede.conexao_senha!,
     tls:      { enabled: false },
   });
-  await pg.connect();
+  await conectarComTimeout(pg);
   try {
     const enc = opts.encoding || 'UTF8';
     await pg.queryArray(`set client_encoding to '${enc}'`);
+    // Corta query pesada no ERP antes do limite da Edge Function (o servidor
+    // cancela sozinho — não fica rodando no Postgres do posto).
+    await pg.queryArray(`set statement_timeout = '${STATEMENT_TIMEOUT}'`);
     if (opts.setup) {
       for (const stmt of opts.setup) await pg.queryArray(stmt);
     }
@@ -314,14 +350,23 @@ async function executarHttps(
 ): Promise<Record<string, unknown>[]> {
   const base = normalizarUrlProxy(rede.conexao_https_url!);
   const url = `${base}/query`;
-  const resp = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${rede.conexao_https_token}`,
-      'Content-Type':  'application/json',
-    },
-    body: JSON.stringify({ sql, params }),
-  });
+  let resp: Response;
+  try {
+    resp = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${rede.conexao_https_token}`,
+        'Content-Type':  'application/json',
+      },
+      body: JSON.stringify({ sql, params }),
+      signal: AbortSignal.timeout(HTTPS_TIMEOUT_MS),
+    });
+  } catch (e) {
+    if ((e as Error)?.name === 'TimeoutError') {
+      throw new Error('Tempo esgotado aguardando o servidor da rede (120s). Tente um período menor.');
+    }
+    throw new Error('Não foi possível conectar ao servidor da rede (túnel/proxy indisponível).');
+  }
   const text = await resp.text();
   const ct = resp.headers.get('content-type') || '';
   const server = resp.headers.get('server') || '';
@@ -343,11 +388,13 @@ async function executarHttps(
         `Verifique se o agente de conexão (Cloudflare Tunnel) e o serviço de banco de dados do cliente estão ativos.`
       );
     }
+    // Detalhe completo (com a URL do proxy) só no log do servidor — a URL é
+    // dado de infraestrutura do cliente e não deve voltar pro navegador.
     const snippet = (text || '').replace(/\s+/g, ' ').slice(0, 300) || '<vazio>';
+    console.error(`[autosystem-query] proxy sem JSON: HTTP ${resp.status} ct="${ct}" server="${server}" cf-ray="${cfRay}" url=${url} corpo=${snippet}`);
     throw new Error(
-      `Proxy não retornou JSON (HTTP ${resp.status}, content-type="${ct || 'n/a'}", ` +
-      `server="${server}", cf-ray="${cfRay}"). URL chamada: ${url}. ` +
-      `Corpo: ${snippet}`
+      `O servidor da rede respondeu num formato inesperado (HTTP ${resp.status}). ` +
+      `Verifique se o agente de conexão do cliente está atualizado e ativo.`
     );
   }
 

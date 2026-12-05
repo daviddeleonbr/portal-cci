@@ -250,14 +250,6 @@ function LancamentosTree({ resultado, lancamentosPorConta, meses }) {
     });
   }, [contasProcessadas, ocultarSemMov, filtros]);
 
-  if ((resultado.contasAnalisadas || []).length === 0) {
-    return (
-      <div className="bg-gray-50 border border-gray-100 rounded-xl px-6 py-12 text-center">
-        <p className="text-sm text-gray-500">Nenhuma conta marcada para análise.</p>
-      </div>
-    );
-  }
-
   const toggleConta = (codigo) => {
     setContasExpandidas(prev => {
       const next = new Set(prev);
@@ -290,6 +282,17 @@ function LancamentosTree({ resultado, lancamentosPorConta, meses }) {
     return () => window.removeEventListener('beforeprint', onBefore);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contasVisiveis, meses]);
+
+  // Return antecipado só DEPOIS de todos os hooks (rules-of-hooks): antes ele
+  // vinha antes do useEffect acima e o React quebrava ("Rendered more hooks")
+  // quando a lista passava de vazia para preenchida sem desmontar.
+  if ((resultado.contasAnalisadas || []).length === 0) {
+    return (
+      <div className="bg-gray-50 border border-gray-100 rounded-xl px-6 py-12 text-center">
+        <p className="text-sm text-gray-500">Nenhuma conta marcada para análise.</p>
+      </div>
+    );
+  }
 
   const totalLancsFiltrados = contasVisiveis.reduce((s, c) => s + c.qtdTotalPeriodo, 0);
 

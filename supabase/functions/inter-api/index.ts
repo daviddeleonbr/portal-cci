@@ -21,7 +21,7 @@
 // ============================================================
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { X509Certificate } from "node:crypto";
-import { CORS, json } from "../_shared/auth-jwt.ts";
+import { CORS, json, claimsVerificados } from "../_shared/auth-jwt.ts";
 import { hojeBR } from '../_shared/dataBR.ts';
 
 // Host por ambiente (coluna cci_inter_conta.ambiente).
@@ -35,15 +35,8 @@ const MAX_DIAS_POR_CHAMADA = 89;      // extrato: janela máx. por requisição
 const TAMANHO_PAGINA = 1000;
 
 // ─── Autorização ──────────────────────────────────────────────
-// O gateway (verify_jwt) já validou a assinatura; aqui checamos os claims.
-function claimsDoToken(req: Request): Record<string, unknown> | null {
-  const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
-  const partes = token.split(".");
-  if (partes.length !== 3) return null;
-  try {
-    return JSON.parse(atob(partes[1].replace(/-/g, "+").replace(/_/g, "/")));
-  } catch { return null; }
-}
+// Claims via claimsVerificados (_shared/auth-jwt.ts): a assinatura do JWT é
+// conferida aqui, sem depender só do verify_jwt do gateway.
 
 // ─── Estado por instância (cache de cliente mTLS e de token) ─────
 type Conta = {
@@ -473,7 +466,7 @@ Deno.serve(async (req) => {
 
   // SÓ admin da CCI. N3 = acesso total. Extrato/saldo/config: permissão
   // 'banco_inter'. Boletos (Contas a Receber): 'contas_receber' ou 'banco_inter'.
-  const claims = claimsDoToken(req);
+  const claims = await claimsVerificados(req); // assinatura conferida aqui
   const perms = Array.isArray(claims?.cci_permissoes) ? claims!.cci_permissoes as string[] : [];
   const n3 = Number(claims?.cci_nivel_admin) === 3;
   const podeBanco = n3 || perms.includes(PERMISSAO);

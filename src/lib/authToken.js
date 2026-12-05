@@ -73,8 +73,14 @@ async function renovar(portal, session, key) {
       });
       if (!res.ok) return null; // refresh inválido/expirado → deixa o token antigo cair
       const data = await res.json();
-      // Relê a sessão (pode ter mudado) e atualiza só os campos de token.
-      const atual = lerSessao(key) || session;
+      // Relê a sessão: ela pode ter mudado enquanto o refresh estava em voo.
+      //  - sumiu (logout nesse meio-tempo) → NÃO regrava (antes ressuscitava a
+      //    sessão removida com `|| session`);
+      //  - refresh_token diferente (outro login/aba renovou) → não mistura o
+      //    token deste usuário na sessão de outro; usa o da sessão atual.
+      const atual = lerSessao(key);
+      if (!atual) return null;
+      if (atual.refresh_token !== session.refresh_token) return atual.access_token || null;
       const nova = {
         ...atual,
         access_token: data.access_token,

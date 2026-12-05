@@ -1,0 +1,116 @@
+# Config do Supabase CLI — versionada só pelo `verify_jwt` de cada Edge Function.
+# Assim um `supabase functions deploy <nome>` nunca publica uma função protegida
+# sem verificação de JWT por engano. As pré-login (auth-*) ficam com false.
+# Os demais blocos usam o default do CLI. Função nova → adicione aqui.
+project_id = "tyfqqezwekzycfmhehfk"
+
+[functions.agendamentos-nf-emitir]
+verify_jwt = true
+
+[functions.auth-login]
+verify_jwt = false
+
+[functions.auth-primeiro-acesso]
+verify_jwt = false
+
+[functions.auth-refresh]
+verify_jwt = false
+
+[functions.auth-reset]
+verify_jwt = false
+
+[functions.autosystem-bombas]
+verify_jwt = true
+
+[functions.autosystem-cartoes-baixas]
+verify_jwt = true
+
+[functions.autosystem-compras-fornecedor]
+verify_jwt = true
+
+[functions.autosystem-contas-pagar]
+verify_jwt = true
+
+[functions.autosystem-contas-receber]
+verify_jwt = true
+
+[functions.autosystem-contas]
+verify_jwt = true
+
+[functions.autosystem-empresas]
+verify_jwt = true
+
+[functions.autosystem-estoque-analise]
+verify_jwt = true
+
+[functions.autosystem-estoque-produto]
+verify_jwt = true
+
+[functions.autosystem-fluxo-caixa]
+verify_jwt = true
+
+[functions.autosystem-grupos-produto]
+verify_jwt = true
+
+[functions.autosystem-lancamentos]
+verify_jwt = true
+
+[functions.autosystem-movto-export]
+verify_jwt = true
+
+[functions.autosystem-movto-flow]
+verify_jwt = true
+
+[functions.autosystem-nfe-manifestacao]
+verify_jwt = true
+
+[functions.autosystem-outras-entradas]
+verify_jwt = true
+
+[functions.autosystem-pessoas-catalogo]
+verify_jwt = true
+
+[functions.autosystem-plano-gerencial]
+verify_jwt = true
+
+[functions.autosystem-produtividade-detalhe]
+verify_jwt = true
+
+[functions.autosystem-produtividade]
+verify_jwt = true
+
+[functions.autosystem-produto-busca]
+verify_jwt = true
+
+[functions.autosystem-produtos-catalogo]
+verify_jwt = true
+
+[functions.autosystem-produtos-combustivel]
+verify_jwt = true
+
+[functions.autosystem-recebimentos]
+verify_jwt = true
+
+[functions.autosystem-sangrias-dia]
+verify_jwt = true
+
+[functions.autosystem-vendas]
+verify_jwt = true
+
+[functions.boavista-eextrato]
+verify_jwt = true
+
+[functions.ia-proxy]
+verify_jwt = true
+
+[functions.inter-api]
+verify_jwt = true
+
+[functions.push-enviar]
+verify_jwt = true
+
+[functions.webposto-sync-vendas-batch]
+verify_jwt = true
+
+[functions.webposto-sync-vendas]
+verify_jwt = true

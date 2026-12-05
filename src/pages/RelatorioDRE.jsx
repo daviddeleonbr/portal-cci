@@ -766,6 +766,15 @@ export default function RelatorioDRE({ clienteIdOverride, backHref, redeContexto
       let concluidas = 0;
       setLoadingProgress({ atual: 0, total, mensagem: `Buscando lançamentos de ${meses.length} mês(es)...` });
 
+      // Períodos em que alguma busca da Quality falhou — antes o .catch(() => [])
+      // engolia o erro e o DRE mostrava receita/CMV zerados sem aviso. Agora
+      // continua montando, mas acende o mesmo aviso amarelo do Autosystem.
+      const periodosComFalhaWp = [];
+      const falhou = (p, oque) => (e) => {
+        console.error(`Falha na busca da Quality (${oque})`, e);
+        if (!p.isPrev) periodosComFalhaWp.push(p.label);
+        return null;
+      };
       const results = await Promise.all(
         promises.map(async (p) => {
           // Em modo rede iteramos os empresaCodigos da rede e concatenamos os resultados.
@@ -779,15 +788,15 @@ export default function RelatorioDRE({ clienteIdOverride, backHref, redeContexto
 
             // Webposto: fonte oficial classificada do Quality (endpoint DRE), com
             // as taxas de cartão reais das remessas (dreWebpostoService).
-            const ap = await buscarApuracaoWebposto(chave.chave, filtros)
-              .catch((e) => { console.error('Falha na apuração DRE Quality', e); return { apuracaoDespesas: [], apuracaoReceitas: [] }; });
+            const ap = (await buscarApuracaoWebposto(chave.chave, filtros)
+              .catch(falhou(p, 'apuração DRE'))) || { apuracaoDespesas: [], apuracaoReceitas: [] };
             allApuDespesas.push(...annot(ap.apuracaoDespesas));
             allApuReceitas.push(...annot(ap.apuracaoReceitas));
             // Vendas + CMV têm parametrização própria (mapeamentoVendas) e NÃO
             // vêm na apuração de títulos — busca à parte pra receita/custo aparecerem.
             const [vendaItens, vendas] = await Promise.all([
-              qualityApi.buscarVendaItens(chave.chave, filtros).catch(() => []),
-              qualityApi.buscarVendas(chave.chave, filtros).catch(() => []),
+              qualityApi.buscarVendaItens(chave.chave, filtros).catch(falhou(p, 'itens de venda')).then(r => r || []),
+              qualityApi.buscarVendas(chave.chave, filtros).catch(falhou(p, 'vendas')).then(r => r || []),
             ]);
             allVendaItens.push(...annot(vendaItens));
             allVendas.push(...annot(vendas));
@@ -815,7 +824,7 @@ export default function RelatorioDRE({ clienteIdOverride, backHref, redeContexto
       setDadosPorMes(atual);
       setDadosPorMesAnterior(anterior);
       setContasMovimentoAutosystem({}); // Webposto usa o caminho legado (índice)
-      setMesesComFalha([]);
+      setMesesComFalha(Array.from(new Set(periodosComFalhaWp)));
       setDadosCarregados(true);
       setTempoGeracao(performance.now() - _t0);
     } catch (err) {
