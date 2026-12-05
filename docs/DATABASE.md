@@ -1,6 +1,6 @@
 # Banco de dados — Portal CCI
 
-> Estado analisado: migrations `001` → `249` (247 arquivos; não existem `024` e `136`), commit `598f41c` + migrations 246–249 (pendências; 248–249 = endurecimento de segurança), 03/12/2026.
+> Estado analisado: migrations `001` → `249` (247 arquivos; não existem `024` e `136`), commit `598f41c` + migrations 246–249 (pendências; 248–249 = endurecimento de segurança), 03/12/2026. Atualizações pontuais depois disso: 253 (05/12/2026 — fecha `ofx_correlacoes_listar`, ver Parte C).
 > **Fonte:** o estado final foi **derivado das migrations** em `supabase/migrations/`, aplicadas em ordem (parser de statements + revisão manual dos blocos `DO $$`). Não há arquivo de schema base nem dump do banco no repositório.
 > Legenda: **(inferido)** = não explícito no SQL · ⚠ = inconsistência/risco · ❓ = depende do estado real do banco (objetos criados pelo painel, ACLs default do Supabase).
 > Regras de negócio que usam estas tabelas → [BUSINESS_RULES.md](BUSINESS_RULES.md). Problemas abertos → [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).
@@ -3653,7 +3653,8 @@ Legenda: **SD** = `SECURITY DEFINER`; **sp** = tem `set search_path`. Chamador =
 | `cci_purgar_redes_excluidas(lote)` → int | SD sp | 200 | service_role\* (cron roda como postgres) | apaga `cci_webposto_venda(_item)` em lotes (≤40 s), depois a `chaves_api` | cron |
 | `cliente_apelido_salvar(cliente, text)` / `cliente_ordem_salvar(cliente, int)` | SD sp | 150/171 | anon, authenticated | `cci_pode_ver_cliente` | `clientesService.js` |
 | `chave_api_produto_mix_listar(chave)` / `_salvar(chave, jsonb)` | SD | 045 | PUBLIC, anon\*, authenticated\* | **sem checagem** (bypassa RLS 120) | `src/services/mapeamentoService.js` |
-| `ofx_correlacoes_listar(cliente, conta)` / `ofx_correlacao_criar(...)` / `ofx_correlacao_excluir(id)` | SD | 046 | PUBLIC, anon\*, authenticated\* | **sem checagem** (bypassa RLS 120) | `src/services/ofxCorrelacaoService.js` |
+| `ofx_correlacao_criar(...)` / `ofx_correlacao_excluir(id)` | SD sp | 046, 249 | authenticated, service_role (anon revogado) | `cci_is_admin()` (249) | `src/services/ofxCorrelacaoService.js` |
+| `ofx_correlacoes_listar(cliente, conta)` | SD sp | 046, **253** | authenticated, service_role (anon revogado na 253) | `cci_is_admin()` (253). ⚠ Até a 253 ficou **sem checagem** e executável por anon — a 249 fechou só criar/excluir | `src/services/ofxCorrelacaoService.js` (código morto) |
 | `cci_inter_set_segredos(secret, cert, key)` / `cci_inter_get_segredos()` | SD sp | 186 | service_role | grava/lê `inter_client_secret`, `inter_cert`, `inter_key` no Vault | `functions/inter-api` |
 | `calcular_proxima_emissao_nf(base, periodicidade, dia)` → date | invoker | 101 | PUBLIC… | próxima emissão NFS-e com clamp de fim de mês | — (trigger) |
 | `verificar_status_cron_nf()` → jsonb | SD (sem sp) | 102 | authenticated, service_role (anon revogado na 248) | lê `cron.job`, `cron.job_run_details`, existência do segredo `service_role_key` | `src/services/agendamentosNfService.js` |

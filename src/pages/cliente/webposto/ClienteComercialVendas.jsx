@@ -47,7 +47,7 @@ import EmpresaMultiSelect from '../../../components/vendas/EmpresaMultiSelect';
 import SeletorMesAno from '../../../components/vendas/SeletorMesAno';
 import { primeiroDiaMesIso, ultimoDiaMesIso } from '../../../utils/periodoMes';
 import SkeletonComercial from '../../../components/vendas/SkeletonComercial';
-import { lerCache as lerCacheV2, salvarCache as salvarCacheV2 } from '../../../services/webpostoCacheV3';
+import { lerCache as lerCacheV2, salvarCache as salvarCacheV2, chaveEscopo } from '../../../services/webpostoCacheV3';
 import { useAutoRefresh } from '../../../hooks/useAutoRefresh';
 import { useAtualizarDados } from '../../../hooks/useAtualizarDados';
 import { useEmpresasSelecionadas } from '../../../hooks/useEmpresasSelecionadas';
@@ -115,11 +115,16 @@ export default function ClienteComercialVendas() {
 
   const [loadingDados, setLoadingDados] = useState(false);
   const [erro, setErro]                 = useState(null);
-  // Cache v3 — chave determinística (pagina + chaveApiId)
+  // Cache v3 — chave inclui empresas + período (ver chaveEscopo). No mount
+  // o período é o default dos filtros abaixo: mês atual, apenas fechados.
   const chaveApiIdAtiva = empresasDisponiveis[0]?.chave_api_id || null;
   const cacheInicialVendas = useMemo(() => {
     try {
-      return chaveApiIdAtiva ? lerCacheV2('vendas', chaveApiIdAtiva) : null;
+      if (!chaveApiIdAtiva) return null;
+      const hoje = new Date();
+      const deIni = primeiroDiaMesIso(hoje.getFullYear(), hoje.getMonth() + 1);
+      const ateIni = minIso(ultimoDiaMesIso(hoje.getFullYear(), hoje.getMonth() + 1), ontemIso());
+      return lerCacheV2(chaveEscopo('vendas', { empresas: empresasSel, de: deIni, ate: ateIni }), chaveApiIdAtiva);
     } catch (err) {
       console.error('[Vendas] erro ao ler cache inicial:', err);
       return null;
@@ -185,6 +190,7 @@ export default function ClienteComercialVendas() {
     const empIds = empresasSel.map(e => e.id);
     const key = chaveCache(empIds, dataDe, dataAteEfetivo);
     const chaveApiIdAtual = empresasSel[0].chave_api_id;
+    const paginaCache = chaveEscopo('vendas', { empresas: empresasSel, de: dataDe, ate: dataAteEfetivo });
 
     if (!force) {
       // 1) cache em memória (rápido, mesma sessão da page)
@@ -198,7 +204,7 @@ export default function ClienteComercialVendas() {
         return; // cache hit memória — sem fetch
       }
       // 2) cache v2 em localStorage
-      const persisted = lerCacheV2('vendas', chaveApiIdAtual);
+      const persisted = lerCacheV2(paginaCache, chaveApiIdAtual);
       if (persisted?.dadosRaw) {
         setDadosRaw(persisted.dadosRaw);
         if (persisted.produtosMap instanceof Map) setProdutosMap(persisted.produtosMap);
@@ -271,7 +277,7 @@ export default function ClienteComercialVendas() {
       setDadosRaw(dadosRawNew);
       _cache.set(key, { timestamp: Date.now(), dadosRaw: dadosRawNew, produtosMap: pMap, gruposMap: gMap });
       // Persiste em localStorage v2
-      salvarCacheV2('vendas', chaveApiIdAtual, {
+      salvarCacheV2(paginaCache, chaveApiIdAtual, {
         dadosRaw: dadosRawNew,
         produtosMap: pMap,
         gruposMap: gMap,
@@ -356,6 +362,11 @@ export default function ClienteComercialVendas() {
   const dataDeAplicada  = filtrosAplicados.dataDe;
   const dataAteAplicada = filtrosAplicados.dataAte;
   const qtdEmpresasAplicadas = filtrosAplicados.empresasIds.size;
+  // Chave do cache dos dados EXIBIDOS (filtros aplicados) — pro IndicadorAtualizacao
+  const paginaCacheAplicada = useMemo(() => chaveEscopo('vendas', {
+    empresas: empresasDisponiveis.filter(c => filtrosAplicados.empresasIds.has(c.id)),
+    de: filtrosAplicados.dataDe, ate: filtrosAplicados.dataAte,
+  }), [empresasDisponiveis, filtrosAplicados]);
 
   // ─── Constrói árvore (a partir das rows do RPC) ──────────
   const arvore = useMemo(() => {
@@ -462,7 +473,7 @@ export default function ClienteComercialVendas() {
             )}
           />
         )}
-        <IndicadorAtualizacao pagina="vendas" chaveApiId={chaveApiIdAtiva} />
+        <IndicadorAtualizacao pagina={paginaCacheAplicada} chaveApiId={chaveApiIdAtiva} />
       </PageHeader>
 
       {/* Tabs */}

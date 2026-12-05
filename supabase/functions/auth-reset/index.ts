@@ -161,13 +161,28 @@ Deno.serve(async (req) => {
       const primeiro = primeiroAcesso === true;
       const emailNorm = String(email || "").trim().toLowerCase();
       if (!emailNorm) return json({ ok: false, motivo: "email_vazio" });
+      // Resposta "genérica" do reset normal: igual exista ou não o e-mail (a UI
+      // já diz "se este e-mail existir, enviamos um link"). Antes devolvia
+      // motivo=usuario_invalido e dava pra enumerar contas.
+      const respostaGenerica = () => json({ ok: true, enviado: true });
+      // ilike = comparação sem caixa, mas %, _ (e * no PostgREST) são CURINGAS:
+      // "a%" casava com qualquer e-mail começando com "a" (extração letra a
+      // letra) e "%" disparava reset pra um usuário real. Recusa % * \ (não
+      // aparecem em e-mail real) e escapa _ (aparece) → match exato.
+      if (emailNorm.length > 254 || /[%*\\]/.test(emailNorm) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailNorm)) {
+        return primeiro ? json({ ok: false, motivo: "nao_elegivel" }) : respostaGenerica();
+      }
+      const emailPadrao = emailNorm.replace(/_/g, "\\_");
       const { data: usuario } = await supabase
         .from("cci_usuarios_sistema")
         .select("id, email, tipo, status, senha_hash")
-        .ilike("email", emailNorm)
+        .ilike("email", emailPadrao)
         .limit(1)
         .maybeSingle();
-      if (!usuarioValido(usuario)) return json({ ok: false, motivo: "usuario_invalido" });
+      // Defesa extra: o e-mail achado tem que ser EXATAMENTE o pedido.
+      if (!usuarioValido(usuario) || String(usuario!.email || "").trim().toLowerCase() !== emailNorm) {
+        return primeiro ? json({ ok: false, motivo: "nao_elegivel" }) : respostaGenerica();
+      }
       // Primeiro acesso: só cliente ativo que ainda não tem senha. Quem já tem
       // senha usa o "Esqueceu a senha?" normal.
       if (primeiro) {
@@ -176,6 +191,21 @@ Deno.serve(async (req) => {
           return json({ ok: false, motivo: "nao_elegivel" });
         }
       }
+      // Anti-spam: no máx. 1 link por usuário a cada 2 min (e 5 por hora). Fora
+      // disso responde igual a um envio normal, sem gerar token nem e-mail.
+      const desde1h = new Date(Date.now() - 3600 * 1000).toISOString();
+      const { data: recentes } = await supabase
+        .from("password_reset_tokens")
+        .select("created_at")
+        .eq("usuario_id", usuario!.id)
+        .gte("created_at", desde1h)
+        .order("created_at", { ascending: false })
+        .limit(5);
+      const ultimo = recentes?.[0]?.created_at ? new Date(recentes[0].created_at).getTime() : 0;
+      if ((recentes?.length || 0) >= 5 || Date.now() - ultimo < 2 * 60 * 1000) {
+        return json({ ok: true, enviado: true });
+      }
+
       const tok = gerarToken();
       const ttl = primeiro ? TTL_HORAS_PRIMEIRO_ACESSO : TTL_HORAS;
       const expiresAt = new Date(Date.now() + ttl * 3600 * 1000).toISOString();

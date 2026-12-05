@@ -97,7 +97,7 @@ export default function Parametrizacoes() {
   const deletarMascara = async (id) => {
     try {
       await dreService.excluirMascara(id);
-      if (mascaraSelecionada?.id === id) { setMascaraSelecionada(null); setGrupos([]); setMapeamentos([]); }
+      if (mascaraSelecionada?.id === id) { setMascaraSelecionada(null); setGrupos([]); }
       showToast('success', 'Máscara excluida');
       await carregarMascaras();
     } catch (err) { showToast('error', err.message); }

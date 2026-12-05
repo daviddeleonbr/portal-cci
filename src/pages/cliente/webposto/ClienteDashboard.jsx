@@ -29,7 +29,7 @@ import BannerCarregando, { SkeletonKpi, SkeletonGrafico, SkeletonTabela } from '
 import BarraProgressoFetch from '../../../components/ui/BarraProgressoFetch';
 import { classificarItem } from '../../../services/mapeamentoVendasService';
 import { ehDiaUtil, proximoDiaUtil, isoDate as isoDateUtil } from '../../../utils/diasUteis';
-import { lerCache as lerCacheV2, salvarCache as salvarCacheV2 } from '../../../services/webpostoCacheV3';
+import { lerCache as lerCacheV2, salvarCache as salvarCacheV2, chaveEscopo } from '../../../services/webpostoCacheV3';
 import { useAutoRefresh } from '../../../hooks/useAutoRefresh';
 import { useAtualizarDados } from '../../../hooks/useAtualizarDados';
 import { useEmpresasSelecionadas } from '../../../hooks/useEmpresasSelecionadas';
@@ -328,9 +328,12 @@ export default function ClienteDashboard() {
   useAtualizarDados(() => carregar({ force: true }));
 
   // ─── Contas a pagar (janela atrás 60d + frente 30d) ───────
+  // Chave do cache inclui as empresas selecionadas + o dia (a janela é
+  // relativa a hoje) — antes era só 'contas-pagar' e trocar a empresa
+  // mostrava os títulos da anterior.
   const cacheInicialCP = useMemo(() => {
     return chaveApiIdAtiva && temPermFinanceiro
-      ? lerCacheV2('contas-pagar', chaveApiIdAtiva)
+      ? lerCacheV2(chaveEscopo('contas-pagar', { empresas: empresasSel, de: isoHoje() }), chaveApiIdAtiva)
       : null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -340,7 +343,8 @@ export default function ClienteDashboard() {
     if (!temPermFinanceiro || empresasSel.length === 0) { setContasPagar([]); return; }
     let cancelado = false;
     const chaveApiIdCache = empresasSel[0].chave_api_id;
-    const cache = lerCacheV2('contas-pagar', chaveApiIdCache);
+    const paginaCache = chaveEscopo('contas-pagar', { empresas: empresasSel, de: isoHoje() });
+    const cache = lerCacheV2(paginaCache, chaveApiIdCache);
     if (cache?.lista) {
       setContasPagar(cache.lista);
       return; // cache hit — não faz fetch
@@ -367,7 +371,7 @@ export default function ClienteDashboard() {
         if (!cancelado) {
           const lista = lists.flat();
           setContasPagar(lista);
-          salvarCacheV2('contas-pagar', chaveApiIdCache, { lista });
+          salvarCacheV2(paginaCache, chaveApiIdCache, { lista });
         }
       } finally { if (!cancelado) setLoadingCP(false); }
     })();
@@ -379,7 +383,7 @@ export default function ClienteDashboard() {
   // igual contas a pagar — mostra cache imediato, atualiza em background.
   const cacheInicialCR = useMemo(() => {
     return chaveApiIdAtiva && temPermFinanceiro
-      ? lerCacheV2('contas-receber', chaveApiIdAtiva)
+      ? lerCacheV2(chaveEscopo('contas-receber', { empresas: empresasSel, de: isoHoje() }), chaveApiIdAtiva)
       : null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -389,7 +393,8 @@ export default function ClienteDashboard() {
     if (!temPermFinanceiro || empresasSel.length === 0) { setContasReceberRows([]); return; }
     let cancelado = false;
     const chaveApiIdCache = empresasSel[0].chave_api_id;
-    const cache = lerCacheV2('contas-receber', chaveApiIdCache);
+    const paginaCache = chaveEscopo('contas-receber', { empresas: empresasSel, de: isoHoje() });
+    const cache = lerCacheV2(paginaCache, chaveApiIdCache);
     if (cache?.lista) {
       setContasReceberRows(cache.lista);
       return; // cache hit — não faz fetch
@@ -422,7 +427,7 @@ export default function ClienteDashboard() {
         if (!cancelado) {
           const lista = todas.flat();
           setContasReceberRows(lista);
-          salvarCacheV2('contas-receber', chaveApiIdCache, { lista });
+          salvarCacheV2(paginaCache, chaveApiIdCache, { lista });
         }
       } finally { if (!cancelado) setLoadingCR(false); }
     })();

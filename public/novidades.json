@@ -2,6 +2,37 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.36.1",
+      "data": "2026-12-05",
+      "resumo": "Correções de segurança e nos painéis do portal Webposto.",
+      "itens": [
+        {
+          "tipo": "correcao",
+          "publico": "cliente",
+          "titulo": "Painéis sempre com os dados da empresa e do período escolhidos",
+          "descricao": "Ao trocar a empresa ou as datas, as telas de Operação, Vendas e as contas a pagar e a receber do Dashboard às vezes continuavam mostrando os dados da seleção anterior. Agora cada empresa e período têm seus próprios dados."
+        },
+        {
+          "tipo": "correcao",
+          "publico": "todos",
+          "titulo": "Sair do portal apaga os dados guardados no aparelho",
+          "descricao": "Ao sair (ou ao entrar com outro usuário), os dados que o portal guarda no navegador para abrir mais rápido são apagados, para que a próxima pessoa que usar o mesmo computador não veja as informações da anterior. O primeiro carregamento depois de entrar pode levar alguns segundos a mais."
+        },
+        {
+          "tipo": "correcao",
+          "publico": "admin",
+          "titulo": "Excluir máscara de DRE sem mensagem de erro",
+          "descricao": "Excluir a máscara que estava selecionada em Parâmetros mostrava um erro e não atualizava a lista, mesmo tendo excluído. Agora funciona normalmente."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "todos",
+          "titulo": "Recuperação de senha mais segura",
+          "descricao": "O pedido de nova senha agora responde sempre da mesma forma e envia no máximo um link a cada 2 minutos para o mesmo e-mail. Se pedir de novo logo em seguida, use o link do e-mail que já chegou."
+        }
+      ]
+    },
+    {
       "versao": "1.36.0",
       "data": "2026-12-04",
       "resumo": "Caixa Administrativo com sangria por sangria, conciliação de entradas e saídas, filtro de contas e tela fixa.",

@@ -4,6 +4,8 @@ import { expandirSessaoAdmin } from '../services/usuariosSistemaService';
 import { removerAoSair as removerPushAoSair } from '../services/pushService';
 import { forcarRenovacao } from './authToken';
 import { limparFluxoCache } from '../services/fluxoCaixaCacheService';
+import { limparTodos as limparCacheV3 } from '../services/webpostoCacheV3';
+import { limparCache as limparCacheQuality } from '../services/qualityApiService';
 
 // Chaves de sessao no localStorage (portais independentes)
 const ADMIN_KEY = 'cci_session_admin';
@@ -63,18 +65,31 @@ export function logoutAdmin() {
   emitSessionChange();
 }
 
+// Apaga TODOS os dados de cliente guardados neste aparelho: cache v3 das
+// páginas Webposto (RAM + IndexedDB — antes ficava pra trás e o próximo
+// usuário da mesma rede via dados de empresas que não pode ver), cache da
+// Quality (memória + catálogos q3_ no localStorage) e as chaves legadas.
+// Chamado no logout, na entrada/saída do modo demo e no login do cliente
+// (cobre quem fechou o navegador sem sair).
+function limparCachesCliente() {
+  limparCacheV3().catch(() => { /* noop */ });
+  try { limparCacheQuality(); } catch { /* noop */ }
+  try {
+    Object.keys(localStorage)
+      .filter(k => k.startsWith('webposto-cache-v1:') || k.startsWith('webposto-v2:') || k.startsWith('webposto-v3:'))
+      .forEach(k => localStorage.removeItem(k));
+    sessionStorage.removeItem('webposto-paginas-visitadas-v1');
+    sessionStorage.removeItem('webposto-prefetched-v1');
+    sessionStorage.removeItem('webposto-prefetched-v3');
+  } catch { /* noop */ }
+  limparFluxoCache();
+}
+
 export function logoutCliente() {
   // para de receber push neste aparelho (sessão demo não tem inscrição própria)
   try { const s = getClienteSession(); if (!s?._demo) removerPushAoSair(s?.usuario?.id); } catch { /* noop */ }
   localStorage.removeItem(CLIENTE_KEY);
-  // Limpa cache de páginas Webposto pra evitar vazamento entre sessões
-  try {
-    Object.keys(localStorage)
-      .filter(k => k.startsWith('webposto-cache-v1:'))
-      .forEach(k => localStorage.removeItem(k));
-    sessionStorage.removeItem('webposto-paginas-visitadas-v1');
-  } catch { /* noop */ }
-  limparFluxoCache();
+  limparCachesCliente();
   emitSessionChange();
 }
 
@@ -163,6 +178,9 @@ export async function loginCliente(email, senha) {
     access_exp: expiraEmSeg(expires_in),
     loggedAt: new Date().toISOString(),
   };
+  // Zera caches de um usuário anterior neste aparelho (pode ter fechado o
+  // navegador sem sair) antes de gravar a sessão nova.
+  limparCachesCliente();
   setClienteSession(base);
 
   // Carrega empresas da rede respeitando empresas_permitidas.
@@ -270,6 +288,7 @@ export async function acessarPortalDemo({ chaveApiId, asRedeId }) {
       email:     sessaoAdmin.usuario.email,
     },
   };
+  limparCachesCliente(); // não mistura cache de outra rede com a demo
   setClienteSession(sessionDemo);
   return sessionDemo;
 }
@@ -280,13 +299,7 @@ export function sairModoDemo() {
   if (!session?._demo) return;
   localStorage.removeItem(CLIENTE_KEY);
   // Limpa cache webposto pra evitar vazar dados entre redes demo
-  try {
-    Object.keys(localStorage)
-      .filter(k => k.startsWith('webposto-v2:') || k.startsWith('webposto-v3:') || k.startsWith('webposto-cache-v1:'))
-      .forEach(k => localStorage.removeItem(k));
-    sessionStorage.removeItem('webposto-paginas-visitadas-v1');
-    sessionStorage.removeItem('webposto-prefetched-v1');
-  } catch { /* noop */ }
+  limparCachesCliente();
   emitSessionChange();
 }
 

@@ -84,9 +84,23 @@ Deno.serve(async (req) => {
     if (!apiKey) return json({ error: { message: "Chave de API não configurada" } }, 400);
     if (cfg?.ativo === false) return json({ error: { message: "IA desativada pelo administrador." } }, 403);
 
-    const finalModel = modelo || cfg?.modelo || MODEL_DEFAULT;
-    const finalMax = Number(maxTokens) || Number(cfg?.max_tokens) || 20000;
-    const finalThink = adaptiveThinking ?? (cfg?.adaptive_thinking !== false);
+    // Parâmetros de custo são decididos AQUI, não pelo navegador (antes
+    // modelo/maxTokens vinham do body sem teto — qualquer cliente logado podia
+    // pedir o modelo mais caro com max_tokens enorme na chave da CCI):
+    //  - modelo: o da config admin. Override do body só pra ADMIN (nenhuma tela
+    //    de cliente manda modelo — iaSharedHelpers usa sempre a config).
+    //  - max_tokens: o do body é limitado ao teto (config admin ou 32k, o que
+    //    for maior — 32k é o que o chat do Fluxo de Caixa pede).
+    //  - adaptive thinking: o body só pode DESLIGAR (mais barato), nunca ligar
+    //    se o admin desligou.
+    const ehAdmin = claims.cci_tipo === "admin";
+    const cfgMax = Number(cfg?.max_tokens) || 20000;
+    const tetoMax = Math.max(cfgMax, 32000);
+    const pedidoMax = Number(maxTokens);
+    const modeloBody = typeof modelo === "string" && /^claude-[a-z0-9.-]+$/i.test(modelo) ? modelo : null;
+    const finalModel = (ehAdmin && modeloBody) || cfg?.modelo || MODEL_DEFAULT;
+    const finalMax = Math.min(pedidoMax > 0 ? Math.floor(pedidoMax) : cfgMax, tetoMax);
+    const finalThink = (cfg?.adaptive_thinking !== false) && adaptiveThinking !== false;
 
     // system: string ou array de blocos; cache_control no último bloco.
     let blocks = Array.isArray(system) ? [...system] : [{ type: "text", text: String(system ?? "") }];

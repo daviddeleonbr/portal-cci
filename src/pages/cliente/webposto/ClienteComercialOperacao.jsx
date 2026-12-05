@@ -10,7 +10,7 @@ import PageHeader from '../../../components/ui/PageHeader';
 import BarraProgressoTopo from '../../../components/ui/BarraProgressoTopo';
 import BannerCarregando from '../../../components/vendas/BannerCarregando';
 import BarraProgressoFetch from '../../../components/ui/BarraProgressoFetch';
-import { lerCache as lerCacheV2, salvarCache as salvarCacheV2 } from '../../../services/webpostoCacheV3';
+import { lerCache as lerCacheV2, salvarCache as salvarCacheV2, chaveEscopo } from '../../../services/webpostoCacheV3';
 import { useAutoRefresh } from '../../../hooks/useAutoRefresh';
 import { useAtualizarDados } from '../../../hooks/useAtualizarDados';
 import { useEmpresasSelecionadas } from '../../../hooks/useEmpresasSelecionadas';
@@ -117,10 +117,13 @@ export default function ClienteComercialOperacao() {
   // Progresso do fetch
   const [progresso, setProgresso] = useState({ feitos: 0, total: 0 });
   // dadosPorEmpresa: Map<empresaId, { empresa, caixas, vendas, funcionariosMap }>
-  // Cache v2 — chave determinística (pagina + chaveApiId)
+  // Cache v3 — chave inclui empresas + período (senão trocar a seleção
+  // devolvia o cache da seleção anterior)
   const chaveApiIdAtiva = clientesRede[0]?.chave_api_id || null;
   const cacheInicialOperacao = useMemo(() => {
-    return chaveApiIdAtiva ? lerCacheV2('operacao', chaveApiIdAtiva) : null;
+    if (!chaveApiIdAtiva) return null;
+    const empsIni = clientesRede.filter(c => empresasSelIds.has(c.id));
+    return lerCacheV2(chaveEscopo('operacao', { empresas: empsIni, de: dataInicial, ate: dataFinal }), chaveApiIdAtiva);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const dadosInicialMap = cacheInicialOperacao?.dadosPorEmpresaArr
@@ -142,8 +145,9 @@ export default function ClienteComercialOperacao() {
       return;
     }
     const chaveApiIdCache = empresasSel[0].chave_api_id;
+    const paginaCache = chaveEscopo('operacao', { empresas: empresasSel, de: dataInicial, ate: dataFinal });
     if (!force) {
-      const cache = lerCacheV2('operacao', chaveApiIdCache);
+      const cache = lerCacheV2(paginaCache, chaveApiIdCache);
       if (cache?.dadosPorEmpresaArr) {
         const restored = deserializeDadosPorEmpresa(cache.dadosPorEmpresaArr);
         setDadosPorEmpresa(restored);
@@ -232,7 +236,7 @@ export default function ClienteComercialOperacao() {
       setDadosPorEmpresa(novoMap);
       setEmpresasExpandidas(new Set(resultados.map(r => r.empresa.id)));
       // Salva cache v2
-      salvarCacheV2('operacao', chaveApiIdCache, {
+      salvarCacheV2(paginaCache, chaveApiIdCache, {
         dadosPorEmpresaArr: serializeDadosPorEmpresa(novoMap),
       });
     } catch (err) {
@@ -560,7 +564,7 @@ export default function ClienteComercialOperacao() {
             onChange={(e) => e.target.value && setDataFinal(e.target.value)}
             className="h-9 rounded-lg border border-gray-200 bg-white px-2.5 text-xs text-gray-700 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100" />
         </label>
-        <IndicadorAtualizacao pagina="operacao" chaveApiId={chaveApiIdAtiva} />
+        <IndicadorAtualizacao pagina={chaveEscopo('operacao', { empresas: empresasSel, de: dataInicial, ate: dataFinal })} chaveApiId={chaveApiIdAtiva} />
       </PageHeader>
 
       {erro && (

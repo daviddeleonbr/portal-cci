@@ -50,6 +50,20 @@ function montarChave(pagina, chaveApiId) {
   return `${pagina}:${chaveApiId}`;
 }
 
+// Nome de "página" com o ESCOPO do dado embutido (empresas + período).
+// Sem isso, 'operacao' / 'contas-pagar' etc. devolviam o cache da seleção
+// anterior ao trocar empresa/datas (vazamento entre empresas por até 24h).
+// Use o retorno como `pagina` em lerCache/salvarCache/IndicadorAtualizacao.
+export function chaveEscopo(pagina, { empresas = [], de = '', ate = '' } = {}) {
+  const emps = (empresas || [])
+    .map(e => (e && typeof e === 'object') ? (e.empresa_codigo ?? e.id) : e)
+    .filter(v => v != null)
+    .map(String)
+    .sort()
+    .join('_');
+  return `${pagina}:${de}:${ate}:${emps}`;
+}
+
 // ─── Hidratação (chamar 1x na inicialização da app) ──────
 
 export async function hidratarRAM() {
