@@ -1,113 +1,127 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Este arquivo orienta o Claude Code (claude.ai/code) ao trabalhar com o código deste repositório.
 
-## Project documentation — read at the start of every session
+## Sincronize com o GitHub PRIMEIRO — antes de qualquer coisa
 
-Before any development, read in this order: [docs/README.md](docs/README.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DATABASE.md](docs/DATABASE.md) (Part A; Parts B/C only for the tables involved), [docs/BUSINESS_RULES.md](docs/BUSINESS_RULES.md) (the module's section), [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md), [docs/DECISIONS.md](docs/DECISIONS.md). If docs and code disagree, the **code is the reference** — flag the divergence and fix the doc.
-
-Keep them current without being asked: DEVELOPMENT_STATUS on starting/finishing features or finding bugs; DATABASE on every migration; BUSINESS_RULES on rule/calculation/permission changes; ARCHITECTURE on architectural changes; DECISIONS (new entry on top, never delete old ones) on relevant technical decisions. Don't touch docs needlessly; never write secret values in them. Some statements further down this file are outdated (tests exist — `npm test`; AI goes through `ia-proxy`; the plaintext `senha` column was dropped in migration 131) — see DEVELOPMENT_STATUS §2.5.
-
-## Language & conventions
-
-The entire codebase is in **Brazilian Portuguese** — identifiers, comments, UI strings, table/column names, and route segments. Match this when writing new code (e.g. `listarClientes`, `salvarMapeamento`, `chaveApiId`). Comments are written casually and densely; follow the surrounding style. This is `.jsx`/JavaScript with ESM (`"type": "module"`) — there is **no TypeScript** in the frontend (only the Deno Edge Functions are `.ts`), and there are **no tests**.
-
-## Commands
+Mais de uma pessoa/máquina faz push para o `origin` (`github.com/daviddeleonbr/portal-cci`), direto na `main`. **No início de toda sessão e antes de qualquer tarefa** (ler código para uma análise, editar, fazer commit), sincronize:
 
 ```bash
-npm run dev        # Vite dev server (HMR). Proxies /api/quality, /api/asaas[-sandbox] — see vite.config.js
-npm run build      # Production build (vite build)
-npm run preview    # Serve the production build locally
-npm run lint       # ESLint over the whole repo (eslint.config.js, flat config)
+git fetch --all --prune
+git status -sb                # atrás do remoto? alterações locais?
+git pull --ff-only            # traz a origin/main
 ```
 
-There is no test runner. Verification is manual via `npm run dev`.
+- Se o pull não for fast-forward (commits locais ou alterações não commitadas em conflito), **pare e avise o usuário** — nunca faça `reset --hard`, `stash` ou force-push por conta própria.
+- Faça `git pull --ff-only` de novo logo **antes de todo commit/push**, para nunca fazer push em cima de uma `main` desatualizada.
+- Depois de sincronizar, conte brevemente ao usuário o que chegou (commits e qualquer migration nova em `supabase/migrations/` que talvez ainda precise de `db push`).
 
-Supabase CLI (`supabase` is a dev dependency) manages the backend:
+## Documentação do projeto — leia no início de toda sessão
+
+Antes de qualquer desenvolvimento, leia nesta ordem: [docs/README.md](docs/README.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DATABASE.md](docs/DATABASE.md) (Parte A; Partes B/C só para as tabelas envolvidas), [docs/BUSINESS_RULES.md](docs/BUSINESS_RULES.md) (a seção do módulo), [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md), [docs/DECISIONS.md](docs/DECISIONS.md). Se docs e código divergirem, o **código é a referência** — sinalize a divergência e corrija o doc.
+
+Mantenha-os atualizados sem que peçam: DEVELOPMENT_STATUS ao iniciar/concluir features ou encontrar bugs; DATABASE a cada migration; BUSINESS_RULES em mudanças de regra/cálculo/permissão; ARCHITECTURE em mudanças arquiteturais; DECISIONS (entrada nova no topo, nunca apague as antigas) em decisões técnicas relevantes. Não mexa nos docs sem necessidade; nunca escreva valores de segredos neles. Algumas afirmações mais abaixo neste arquivo estão desatualizadas (existem testes — `npm test`; a IA passa pelo `ia-proxy`; a coluna `senha` em texto puro foi removida na migration 131) — veja DEVELOPMENT_STATUS §2.5.
+
+## Idioma e convenções
+
+Todo o código está em **português do Brasil** — identificadores, comentários, textos da UI, nomes de tabelas/colunas e segmentos de rota. Siga isso ao escrever código novo (ex.: `listarClientes`, `salvarMapeamento`, `chaveApiId`). Os comentários são escritos de forma informal e densa; siga o estilo ao redor. É `.jsx`/JavaScript com ESM (`"type": "module"`) — **não há TypeScript** no frontend (só as Edge Functions em Deno são `.ts`), e **não há testes**.
+
+## Comandos
+
 ```bash
-npx supabase db push                       # apply migrations in supabase/migrations/ (numbered NNN_*.sql)
-npx supabase functions deploy <name>       # deploy an Edge Function from supabase/functions/<name>
+npm run dev        # Servidor de dev do Vite (HMR). Faz proxy de /api/quality, /api/asaas[-sandbox] — veja vite.config.js
+npm run build      # Build de produção (vite build)
+npm run preview    # Serve o build de produção localmente
+npm run lint       # ESLint no repositório inteiro (eslint.config.js, flat config)
 ```
 
-### Environment
+Não há test runner. A verificação é manual via `npm run dev`.
 
-Frontend needs `.env` with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (see `.env.example`). Edge Functions read `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` from the Deno env. The Anthropic API key for AI features is **not** an env var — it is stored admin-side in the `configuracoes_ia` table (see AI section).
+A Supabase CLI (`supabase` é dependência de dev) gerencia o backend:
+```bash
+npx supabase db push                       # aplica as migrations em supabase/migrations/ (numeradas NNN_*.sql)
+npx supabase functions deploy <name>       # faz deploy de uma Edge Function de supabase/functions/<name>
+```
 
-## Architecture
+### Ambiente
 
-A single-page React app (React 19, React Router 7, Tailwind 4, Vite 8, PWA via `vite-plugin-pwa`) backed entirely by **Supabase** (Postgres + Edge Functions). There is no custom backend server — the browser talks to Supabase directly, plus a few external APIs through the Vite dev proxy / Edge Functions.
+O frontend precisa de um `.env` com `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (veja `.env.example`). As Edge Functions leem `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` do env do Deno. A chave da API da Anthropic para os recursos de IA **não** é variável de ambiente — ela fica armazenada do lado admin na tabela `configuracoes_ia` (veja a seção de IA).
 
-### Two portals, custom auth
+## Arquitetura
 
-The app is split into an **Admin portal** (`/admin/*`, the CCI consultancy's internal tooling) and a **Client portal** (`/cliente/*`, for gas-station network owners). Routing for everything lives in [src/App.jsx](src/App.jsx).
+Uma SPA React (React 19, React Router 7, Tailwind 4, Vite 8, PWA via `vite-plugin-pwa`) com backend inteiramente no **Supabase** (Postgres + Edge Functions). Não há servidor de backend próprio — o navegador fala direto com o Supabase, além de algumas APIs externas via o proxy de dev do Vite / Edge Functions.
 
-Auth is **custom, not Supabase Auth** — see [src/lib/auth.js](src/lib/auth.js). Login queries the `cci_usuarios_sistema` table and compares the password directly. Sessions are plain objects in `localStorage` under two independent keys (`cci_session_admin`, `cci_session_cliente`), so a person can be logged into both portals at once. [src/hooks/useAuth.js](src/hooks/useAuth.js) exposes the session reactively via `useSyncExternalStore` (listening to `storage` and a custom `cci:session-change` event). Route guards live in [src/components/auth/RequireAuth.jsx](src/components/auth/RequireAuth.jsx): `RequireAdmin`, `RequireCliente`, `RequirePermissaoCliente` (per-feature gating), and `RequireDashboardCliente`.
+### Dois portais, auth própria
 
-Permissions are string keys checked against `usuario.permissoes`. The canonical catalogs (`PERMISSOES_ADMIN`, `PERMISSOES_CLIENTE`) live in [src/services/usuariosSistemaService.js](src/services/usuariosSistemaService.js) — keep route guards, sidebar visibility, and these catalogs in sync when adding a feature.
+O app é dividido em um **Portal Admin** (`/admin/*`, as ferramentas internas da consultoria CCI) e um **Portal do Cliente** (`/cliente/*`, para donos de redes de postos de combustível). Todo o roteamento fica em [src/App.jsx](src/App.jsx).
 
-### Client portal: two backend "tipos" (webposto vs autosystem)
+A auth é **própria, não Supabase Auth** — veja [src/lib/auth.js](src/lib/auth.js). O login consulta a tabela `cci_usuarios_sistema` e compara a senha diretamente. As sessões são objetos simples no `localStorage` sob duas chaves independentes (`cci_session_admin`, `cci_session_cliente`), então uma pessoa pode estar logada nos dois portais ao mesmo tempo. [src/hooks/useAuth.js](src/hooks/useAuth.js) expõe a sessão de forma reativa via `useSyncExternalStore` (ouvindo `storage` e um evento customizado `cci:session-change`). Os guards de rota ficam em [src/components/auth/RequireAuth.jsx](src/components/auth/RequireAuth.jsx): `RequireAdmin`, `RequireCliente`, `RequirePermissaoCliente` (bloqueio por feature) e `RequireDashboardCliente`.
 
-A client user is bound to exactly one ERP source — either **Webposto** (`chaves_api` row → `tipoCliente: 'webposto'`) or **Autosystem** (`as_rede` row → `tipoCliente: 'autosystem'`); a schema XOR constraint enforces exclusivity. `loginCliente` detects which one and stores `tipoCliente` in the session; this governs the URL prefix (`/cliente/webposto/*` vs `/cliente/autosystem/*`) and which page implementations render. Page components are duplicated under [src/pages/cliente/webposto/](src/pages/cliente/webposto/) and [src/pages/cliente/autosystem/](src/pages/cliente/autosystem/), with shared pieces in [src/components/vendas/](src/components/vendas/). The session also carries `clientesRede` (all empresas the user may see) and an active `cliente`; the header lets the user switch the active empresa via `trocarEmpresaAtiva`.
+Permissões são chaves string verificadas contra `usuario.permissoes`. Os catálogos canônicos (`PERMISSOES_ADMIN`, `PERMISSOES_CLIENTE`) ficam em [src/services/usuariosSistemaService.js](src/services/usuariosSistemaService.js) — mantenha os guards de rota, a visibilidade na sidebar e esses catálogos sincronizados ao adicionar uma feature.
 
-### Data sources & the Edge Function layer
+### Portal do Cliente: dois "tipos" de backend (webposto vs autosystem)
 
-Two external ERP integrations feed the client portal, and they work very differently:
+Um usuário cliente fica vinculado a exatamente uma fonte de ERP — ou **Webposto** (linha em `chaves_api` → `tipoCliente: 'webposto'`) ou **Autosystem** (linha em `as_rede` → `tipoCliente: 'autosystem'`); uma constraint XOR no schema garante a exclusividade. `loginCliente` detecta qual é e grava `tipoCliente` na sessão; isso define o prefixo da URL (`/cliente/webposto/*` vs `/cliente/autosystem/*`) e quais implementações de página são renderizadas. Os componentes de página são duplicados em [src/pages/cliente/webposto/](src/pages/cliente/webposto/) e [src/pages/cliente/autosystem/](src/pages/cliente/autosystem/), com partes compartilhadas em [src/components/vendas/](src/components/vendas/). A sessão também carrega `clientesRede` (todas as empresas que o usuário pode ver) e um `cliente` ativo; o header permite trocar a empresa ativa via `trocarEmpresaAtiva`.
 
-- **Webposto → Quality API** (REST). The browser calls it through the Vite proxy (`/api/quality` in dev) via [src/services/qualityApiService.js](src/services/qualityApiService.js), which has its own in-memory cache + semaphore (HTTP/2 multiplexing, chunked by date range). Sales data is **also synced into Supabase cache tables** (`cci_webposto_venda*`) by Edge Function workers ([webposto-sync-vendas](supabase/functions/webposto-sync-vendas), `*-batch`); syncs are idempotent UPSERTs and the client reads aggregates back via Postgres RPCs (see migrations `070`–`081`).
-- **Autosystem → remote Postgres** (live query). Each `as_rede` stores **encrypted** DB credentials (`*_enc` columns, key in `supabase_vault`); the frontend never reads them — it goes through RPCs (`as_rede_get_credenciais`, `as_rede_set_credenciais`, `as_rede_create_full`). The `autosystem-*` Edge Functions run live SQL against the client's Postgres via [supabase/functions/_shared/autosystem-query.ts](supabase/functions/_shared/autosystem-query.ts), which abstracts the transport (direct TCP or HTTPS-via-Cloudflare-tunnel). Note the documented encoding caveat (`convert_to(..., 'LATIN1')` only works in TCP mode).
+### Fontes de dados e a camada de Edge Functions
 
-### Service layer
+Duas integrações externas de ERP alimentam o Portal do Cliente, e funcionam de formas bem diferentes:
 
-`src/services/*.js` is the data-access layer — one module per domain, each a thin wrapper over `supabase.from(...)` calls (or Edge Function / external API calls). The shared client is the singleton in [src/lib/supabase.js](src/lib/supabase.js). Pages and components import services; **they do not call `supabase` directly**. Follow this pattern: a new feature gets a `xxxService.js` exporting `listar/buscar/criar/atualizar/excluir`-style functions that `throw` on error.
+- **Webposto → API Quality** (REST). O navegador chama via o proxy do Vite (`/api/quality` em dev) através de [src/services/qualityApiService.js](src/services/qualityApiService.js), que tem seu próprio cache em memória + semáforo (multiplexação HTTP/2, em blocos por intervalo de datas). Os dados de vendas **também são sincronizados em tabelas de cache no Supabase** (`cci_webposto_venda*`) por workers em Edge Functions ([webposto-sync-vendas](supabase/functions/webposto-sync-vendas), `*-batch`); os syncs são UPSERTs idempotentes e o cliente lê os agregados de volta via RPCs do Postgres (veja as migrations `070`–`081`).
+- **Autosystem → Postgres remoto** (consulta ao vivo). Cada `as_rede` guarda credenciais de banco **criptografadas** (colunas `*_enc`, chave no `supabase_vault`); o frontend nunca as lê — passa por RPCs (`as_rede_get_credenciais`, `as_rede_set_credenciais`, `as_rede_create_full`). As Edge Functions `autosystem-*` rodam SQL ao vivo contra o Postgres do cliente via [supabase/functions/_shared/autosystem-query.ts](supabase/functions/_shared/autosystem-query.ts), que abstrai o transporte (TCP direto ou HTTPS via túnel Cloudflare). Atenção à ressalva de encoding documentada (`convert_to(..., 'LATIN1')` só funciona no modo TCP).
 
-### Webposto client-side cache (v3)
+### Camada de serviços
 
-[src/services/webpostoCacheV3.js](src/services/webpostoCacheV3.js) is a two-tier cache (RAM `Map` for synchronous reads + IndexedDB for persistence, 24h TTL) because Webposto datasets blow past the localStorage quota. [src/main.jsx](src/main.jsx) **hydrates RAM from IndexedDB before rendering** (races a 500ms timeout). Keys are `pagina:chaveApiId`. On logout, webposto caches are cleared to prevent cross-session leakage. (`webpostoCacheV2.js` is the older localStorage version; v3 cleans up its leftover keys.)
+`src/services/*.js` é a camada de acesso a dados — um módulo por domínio, cada um um wrapper fino sobre chamadas `supabase.from(...)` (ou chamadas a Edge Functions / APIs externas). O client compartilhado é o singleton em [src/lib/supabase.js](src/lib/supabase.js). Páginas e componentes importam serviços; **eles não chamam o `supabase` diretamente**. Siga esse padrão: uma feature nova ganha um `xxxService.js` exportando funções no estilo `listar/buscar/criar/atualizar/excluir` que fazem `throw` em caso de erro.
 
-### AI features (Claude)
+### Cache client-side do Webposto (v3)
 
-Several reports offer an "Análise com IA" view. [src/services/iaSharedHelpers.js](src/services/iaSharedHelpers.js) calls the Anthropic API **directly from the browser** (`anthropic-dangerous-direct-browser-access`). The API key, model, and params are admin-managed in the `configuracoes_ia` Supabase table (with a localStorage fallback/hydration for legacy sync code). Domain-specific prompt builders live in `vendasInsightsService.js`, `dreInsightsService.js`, `fluxoInsightsService.js`, `diagnosticoGeralService.js`. When touching model IDs or API params here, consult the `claude-api` skill rather than relying on memory.
+[src/services/webpostoCacheV3.js](src/services/webpostoCacheV3.js) é um cache em dois níveis (`Map` em RAM para leituras síncronas + IndexedDB para persistência, TTL de 24h) porque os datasets do Webposto estouram a cota do localStorage. [src/main.jsx](src/main.jsx) **hidrata a RAM a partir do IndexedDB antes de renderizar** (em corrida com um timeout de 500ms). As chaves são `pagina:chaveApiId`. No logout, os caches do webposto são limpos para evitar vazamento entre sessões. (`webpostoCacheV2.js` é a versão antiga em localStorage; a v3 limpa as chaves que sobraram dela.)
 
-### Domain concepts
+### Recursos de IA (Claude)
 
-This is a **BPO contábil** (accounting outsourcing) product for fuel-station networks. Recurring concepts:
-- **DRE** (income statement) and **Fluxo de Caixa** (cash flow): built from configurable **máscaras** (templates of `grupos_dre`) plus **mapeamento** rules that map source accounts/sales categories into those groups. See `mascaraDreService`, `mascaraFluxoCaixaService`, `mapeamento*Service`, and the `/admin/parametros` pages.
-- **Rede** = a client network (a `chaves_api` for Webposto or an `as_rede` for Autosystem); reports exist in per-empresa and consolidated **rede** variants (`Relatorio*Rede`, `Relatorio*AsRede`).
-- **BPO** admin tools: conciliação bancária/caixas, manifestação de NF, caixa administrativo (`Bpo*` pages, `bpoConciliacaoService`, `extratosBancariosService`, `ofxCorrelacaoService`).
-- **Asaas** integration for boletos (via the `/api/asaas` proxy and `asaasApiService` / `asaasConfigService`).
+Vários relatórios oferecem uma visão "Análise com IA". [src/services/iaSharedHelpers.js](src/services/iaSharedHelpers.js) chama a API da Anthropic **direto do navegador** (`anthropic-dangerous-direct-browser-access`). A chave da API, o modelo e os parâmetros são gerenciados pelo admin na tabela `configuracoes_ia` do Supabase (com fallback/hidratação em localStorage para o código de sync legado). Os montadores de prompt específicos de cada domínio ficam em `vendasInsightsService.js`, `dreInsightsService.js`, `fluxoInsightsService.js`, `diagnosticoGeralService.js`. Ao mexer em IDs de modelo ou parâmetros da API aqui, consulte a skill `claude-api` em vez de confiar na memória.
 
-### Release notes ("O que há de novo")
+### Conceitos de domínio
 
-[public/novidades.json](public/novidades.json) is the single source of release notes; its **first** entry is the app version. On every deploy with user-visible changes, add a new entry at the top (`versao`, `data`, `resumo`, `itens[]` with `tipo` novidade|melhoria|correcao and `publico` cliente|admin|todos), written in plain language for end users. It's embedded in the bundle at build time (`__NOVIDADES__` in vite.config.js) and also fetched live by the old bundle when the service worker finds an update, so users see the new version's notes before updating ([NovaVersaoToast](src/components/ui/NovaVersaoToast.jsx) → [TelaNovidades](src/components/ui/TelaNovidades.jsx), logic in [src/lib/novidades.js](src/lib/novidades.js)). Keep `.json` out of the workbox `globPatterns` or the live fetch would get a stale copy.
+Este é um produto de **BPO contábil** (terceirização contábil) para redes de postos de combustível. Conceitos recorrentes:
+- **DRE** (demonstração de resultado) e **Fluxo de Caixa**: montados a partir de **máscaras** configuráveis (templates de `grupos_dre`) mais regras de **mapeamento** que mapeiam contas de origem/categorias de venda nesses grupos. Veja `mascaraDreService`, `mascaraFluxoCaixaService`, `mapeamento*Service` e as páginas de `/admin/parametros`.
+- **Rede** = uma rede cliente (uma `chaves_api` para Webposto ou uma `as_rede` para Autosystem); os relatórios existem em variantes por empresa e consolidadas por **rede** (`Relatorio*Rede`, `Relatorio*AsRede`).
+- Ferramentas admin de **BPO**: conciliação bancária/caixas, manifestação de NF, caixa administrativo (páginas `Bpo*`, `bpoConciliacaoService`, `extratosBancariosService`, `ofxCorrelacaoService`).
+- Integração com o **Asaas** para boletos (via o proxy `/api/asaas` e `asaasApiService` / `asaasConfigService`).
 
-### Routing notes
+### Notas de versão ("O que há de novo")
 
-Many legacy paths `<Navigate>`-redirect to current ones, and several admin "tab" pages (Cadastros, Financeiro, Parâmetros) are reached by multiple URLs that all render one component — the URL just picks the initial tab. When adding routes, mirror this and keep the `webposto`/`autosystem` pair in sync.
+[public/novidades.json](public/novidades.json) é a fonte única das notas de versão; sua **primeira** entrada é a versão do app. A cada deploy com mudanças visíveis ao usuário, adicione uma entrada nova no topo (`versao`, `data`, `resumo`, `itens[]` com `tipo` novidade|melhoria|correcao e `publico` cliente|admin|todos), escrita em linguagem simples para o usuário final. Ele é embutido no bundle em tempo de build (`__NOVIDADES__` em vite.config.js) e também buscado ao vivo pelo bundle antigo quando o service worker encontra uma atualização, para que os usuários vejam as notas da nova versão antes de atualizar ([NovaVersaoToast](src/components/ui/NovaVersaoToast.jsx) → [TelaNovidades](src/components/ui/TelaNovidades.jsx), lógica em [src/lib/novidades.js](src/lib/novidades.js)). Mantenha `.json` fora dos `globPatterns` do workbox, senão a busca ao vivo receberia uma cópia desatualizada.
 
-## Security (READ FIRST when touching auth, RLS, secrets, or Edge Functions)
+### Notas de roteamento
 
-> The app was hardened in Fases 1–5 of a phased plan (see [docs/seguranca/](docs/seguranca/) — `PLANO_OPCAO2.md` is the index). Auth is now a **custom signed JWT** (NOT Supabase Auth), passwords are **bcrypt-hashed**, RLS is **enforced by tenant on every table**, secrets are **server-side**, and Edge Functions **authorize the caller**. The rules below are how it works now and must stay true — do not reintroduce the old `using(true)` / plaintext / key-in-browser patterns. Full history and per-table policy map in `docs/seguranca/`.
+Muitos caminhos legados fazem redirect via `<Navigate>` para os atuais, e várias páginas admin com "abas" (Cadastros, Financeiro, Parâmetros) são acessadas por múltiplas URLs que renderizam um único componente — a URL só escolhe a aba inicial. Ao adicionar rotas, espelhe isso e mantenha o par `webposto`/`autosystem` sincronizado.
 
-### The identity model (how RLS actually works)
+## Segurança (LEIA PRIMEIRO ao mexer em auth, RLS, segredos ou Edge Functions)
 
-Login goes through the **`auth-login` Edge Function** ([supabase/functions/auth-login](supabase/functions/auth-login)): it verifies the password hash server-side (RPC `cci_verificar_senha`) and mints a JWT **signed with the project JWT secret** (`APP_JWT_SECRET`), carrying claims `cci_tipo`, `cci_usuario_id`, `chave_api_id`, `as_rede_id`, `empresas_permitidas`, `cci_permissoes`. The frontend stores it and [src/lib/authToken.js](src/lib/authToken.js) injects it into every Supabase request via the supabase-js `accessToken` option (picking the admin vs cliente token by route; silent refresh via `auth-refresh`). So PostgREST/RPCs see a **real identity**, and RLS policies read it through helper functions (migration `111`): `cci_is_admin()`, `cci_jwt_chave_api_id()`, `cci_jwt_as_rede_id()`, `cci_jwt_usuario_id()`, `cci_rede_bate(...)`, `cci_pode_ver_cliente(cliente_id)`. **Route guards (`RequireAdmin`, etc.) are still UI-only — the DB enforcement is the RLS.**
+> O app foi endurecido nas Fases 1–5 de um plano faseado (veja [docs/seguranca/](docs/seguranca/) — `PLANO_OPCAO2.md` é o índice). A auth agora é um **JWT assinado próprio** (NÃO Supabase Auth), as senhas têm **hash bcrypt**, a RLS é **aplicada por tenant em toda tabela**, os segredos ficam **no servidor** e as Edge Functions **autorizam quem chama**. As regras abaixo descrevem como funciona hoje e precisam continuar valendo — não reintroduza os padrões antigos de `using(true)` / texto puro / chave no navegador. Histórico completo e mapa de policies por tabela em `docs/seguranca/`.
 
-Migrations `107`–`129` carry the whole RLS rollout (canário → B/C/D/E/F/G → segredos/H). Every table is `enable row level security` with tenant-scoped policies; the old `"Allow all"` policies are gone.
+### O modelo de identidade (como a RLS realmente funciona)
 
-### Mandatory rules for new code
+O login passa pela **Edge Function `auth-login`** ([supabase/functions/auth-login](supabase/functions/auth-login)): ela verifica o hash da senha no servidor (RPC `cci_verificar_senha`) e emite um JWT **assinado com o JWT secret do projeto** (`APP_JWT_SECRET`), com as claims `cci_tipo`, `cci_usuario_id`, `chave_api_id`, `as_rede_id`, `empresas_permitidas`, `cci_permissoes`. O frontend o armazena e [src/lib/authToken.js](src/lib/authToken.js) o injeta em toda requisição ao Supabase via a opção `accessToken` do supabase-js (escolhendo o token admin vs cliente pela rota; refresh silencioso via `auth-refresh`). Assim o PostgREST/as RPCs enxergam uma **identidade real**, e as policies de RLS a leem por meio de funções auxiliares (migration `111`): `cci_is_admin()`, `cci_jwt_chave_api_id()`, `cci_jwt_as_rede_id()`, `cci_jwt_usuario_id()`, `cci_rede_bate(...)`, `cci_pode_ver_cliente(cliente_id)`. **Os guards de rota (`RequireAdmin` etc.) continuam sendo só de UI — quem garante no banco é a RLS.**
 
-1. **Passwords: hash, server-side only.** Verify via `cci_verificar_senha` / set via `cci_definir_senha` (both `SECURITY DEFINER`, service_role-only) inside an Edge Function. Never compare/store plaintext, never `select senha`/`senha_hash` into the browser (a column-level `REVOKE SELECT (senha, senha_hash)` enforces this — keep table reads to explicit column lists, never `select('*')` on `cci_usuarios_sistema`; see the `COLS` const in `usuariosSistemaService.js`).
-2. **RLS by tenant on every new table.** `enable row level security` + policies using the helper functions. **Never** `using (true) with check (true)`, never `grant ... to anon` on data. Pattern: `using (cci_is_admin() or cci_rede_bate(chave_api_id, as_rede_id))` for tenant tables, `cci_pode_ver_cliente(cliente_id)` for por-empresa, `cci_is_admin()` for admin-global. Client-written tables need the tenant predicate in `with check` too. Drop the allow-all policy **by its exact name** when tightening (some are `"todos"`, `p_*_all`, etc. — see `docs/seguranca/FASE3_RLS.md`).
-3. **Secrets never reach the browser.** Vendor keys (Anthropic, Asaas, Quality) live in DB tables read only by `service_role`, or in Vault. Call vendors through an Edge Function that injects the key and authorizes the caller (e.g. `ia-proxy` for Claude — note it **streams** SSE to dodge the 150s idle timeout). The secret tables (`configuracoes_ia`, `configuracoes_asaas`, `chaves_api`, `as_rede`, `cci_usuarios_sistema`, `password_reset_tokens`) are admin-only or tenant-scoped + revoked from anon.
-4. **Edge Functions must authorize the caller.** Decode the JWT, check `cci_tipo === 'admin'` OR that the requested `rede_id`/`cliente_id` belongs to the caller — never trust a tenant id from the body alone. For Autosystem functions this is centralized in `obterRede(supabase, redeId, req)` → `autorizarRede(req, redeId)` in [supabase/functions/_shared/autosystem-query.ts](supabase/functions/_shared/autosystem-query.ts); pass `req`. Public/pre-login functions (`auth-login`, `auth-refresh`, `auth-reset`, `auth-primeiro-acesso`) deploy with `--no-verify-jwt`; everything else keeps `verify_jwt` on.
-5. **`SECURITY DEFINER` functions stay locked down.** `REVOKE EXECUTE ... FROM public;` + grant only to the intended role (see migration `107` for the `as_rede_*` crypto primitives). Never expose a decrypt/crypto-key primitive to `anon`, never accept a caller-supplied URL/credential to a definer function (SSRF).
-6. **Keep SQL parameterized** (`$1..$n`), sanitize file names (`sanitizarNomeArquivo`), no `dangerouslySetInnerHTML`/`eval` (there are none — keep it that way).
+As migrations `107`–`129` trazem todo o rollout de RLS (canário → B/C/D/E/F/G → segredos/H). Toda tabela tem `enable row level security` com policies por tenant; as antigas policies `"Allow all"` não existem mais.
 
-### Known residuals (not yet done — Fases 6–7)
+### Regras obrigatórias para código novo
 
-- **Key rotation pending** (`docs/seguranca/ROTACAO_CHAVES.md`): Quality/Asaas/Anthropic keys and Autosystem ERP passwords were readable by anon historically — treat as compromised until rotated.
-- Autosystem TCP is still `tls: { enabled: false }` (`_shared/autosystem-query.ts`) — enable per-rede after testing.
-- The plaintext `cci_usuarios_sistema.senha` column still exists (self-heals to hash on login) — drop it once all users have logged in.
-- Storage buckets are tenant-scoped since migration 249 (path folder = `cliente_id`, checked by `cci_storage_empresa_visivel`). New buckets must follow the same pattern.
-- `cci_usuarios_sistema` and `configuracoes_ia` use **column-level SELECT grants** (249) so `senha_hash` / `api_key` never reach the browser. A new column on those tables needs `grant select (col) on <table> to authenticated`, or PostgREST reads of it fail.
-- Edge Function CORS is still `*` — tighten to known origins.
+1. **Senhas: hash, só no servidor.** Verifique via `cci_verificar_senha` / defina via `cci_definir_senha` (ambas `SECURITY DEFINER`, só service_role) dentro de uma Edge Function. Nunca compare/armazene texto puro, nunca traga `select senha`/`senha_hash` para o navegador (um `REVOKE SELECT (senha, senha_hash)` em nível de coluna garante isso — mantenha as leituras da tabela com listas explícitas de colunas, nunca `select('*')` em `cci_usuarios_sistema`; veja a const `COLS` em `usuariosSistemaService.js`).
+2. **RLS por tenant em toda tabela nova.** `enable row level security` + policies usando as funções auxiliares. **Nunca** `using (true) with check (true)`, nunca `grant ... to anon` em dados. Padrão: `using (cci_is_admin() or cci_rede_bate(chave_api_id, as_rede_id))` para tabelas de tenant, `cci_pode_ver_cliente(cliente_id)` para as por empresa, `cci_is_admin()` para as globais de admin. Tabelas escritas pelo cliente precisam do predicado de tenant também no `with check`. Ao restringir, remova a policy allow-all **pelo nome exato** (algumas são `"todos"`, `p_*_all` etc. — veja `docs/seguranca/FASE3_RLS.md`).
+3. **Segredos nunca chegam ao navegador.** Chaves de fornecedores (Anthropic, Asaas, Quality) ficam em tabelas do banco lidas só pelo `service_role`, ou no Vault. Chame os fornecedores por uma Edge Function que injeta a chave e autoriza quem chama (ex.: `ia-proxy` para o Claude — note que ele faz **streaming** de SSE para driblar o idle timeout de 150s). As tabelas de segredos (`configuracoes_ia`, `configuracoes_asaas`, `chaves_api`, `as_rede`, `cci_usuarios_sistema`, `password_reset_tokens`) são só admin ou por tenant + com acesso revogado do anon.
+4. **Edge Functions precisam autorizar quem chama.** Decodifique o JWT, verifique `cci_tipo === 'admin'` OU que o `rede_id`/`cliente_id` solicitado pertence a quem chama — nunca confie só num id de tenant vindo do body. Para as funções do Autosystem isso está centralizado em `obterRede(supabase, redeId, req)` → `autorizarRede(req, redeId)` em [supabase/functions/_shared/autosystem-query.ts](supabase/functions/_shared/autosystem-query.ts); passe o `req`. As funções públicas/pré-login (`auth-login`, `auth-refresh`, `auth-reset`, `auth-primeiro-acesso`) fazem deploy com `--no-verify-jwt`; todas as outras mantêm `verify_jwt` ligado.
+5. **Funções `SECURITY DEFINER` continuam trancadas.** `REVOKE EXECUTE ... FROM public;` + grant só para o role pretendido (veja a migration `107` para as primitivas de criptografia `as_rede_*`). Nunca exponha uma primitiva de decrypt/chave criptográfica ao `anon`, nunca aceite URL/credencial fornecida por quem chama numa função definer (SSRF).
+6. **Mantenha o SQL parametrizado** (`$1..$n`), sanitize nomes de arquivo (`sanitizarNomeArquivo`), nada de `dangerouslySetInnerHTML`/`eval` (não há nenhum — mantenha assim).
+
+### Pendências conhecidas (ainda não feitas — Fases 6–7)
+
+- **Rotação de chaves pendente** (`docs/seguranca/ROTACAO_CHAVES.md`): as chaves da Quality/Asaas/Anthropic e as senhas de ERP do Autosystem já foram legíveis pelo anon no passado — trate-as como comprometidas até serem rotacionadas.
+- O TCP do Autosystem ainda está com `tls: { enabled: false }` (`_shared/autosystem-query.ts`) — habilite por rede depois de testar.
+- A coluna `cci_usuarios_sistema.senha` em texto puro ainda existe (se autocorrige para hash no login) — remova-a quando todos os usuários tiverem feito login.
+- Os buckets de Storage são restritos por tenant desde a migration 249 (pasta do path = `cliente_id`, verificado por `cci_storage_empresa_visivel`). Buckets novos devem seguir o mesmo padrão.
+- `cci_usuarios_sistema` e `configuracoes_ia` usam **grants de SELECT em nível de coluna** (249) para que `senha_hash` / `api_key` nunca cheguem ao navegador. Uma coluna nova nessas tabelas precisa de `grant select (col) on <table> to authenticated`, senão as leituras dela via PostgREST falham.
+- O CORS das Edge Functions ainda é `*` — restrinja às origens conhecidas.
