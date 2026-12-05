@@ -809,9 +809,11 @@ export async function buscarVendaItensHibrido(apiKey, params = {}, urlBase = DEF
 // Movimentacoes das contas bancarias - base do Fluxo de Caixa.
 // mostraSaldo=true faz a API retornar o saldo (anterior/posterior) por movimento,
 // usado na "Composição do saldo" (saldo inicial e saldo atual reais do extrato).
-export async function buscarMovimentoConta(apiKey, { dataInicial, dataFinal, empresaCodigo } = {}, urlBase = DEFAULT_URL_BASE) {
+// contaCodigo (opcional): só os movimentos de UMA conta — a API aceita uma por chamada
+// (com várias, "a,b" volta lixo e contaCodigo repetido pega só a primeira).
+export async function buscarMovimentoConta(apiKey, { dataInicial, dataFinal, empresaCodigo, contaCodigo } = {}, urlBase = DEFAULT_URL_BASE) {
   const raw = await fetchPagParalelo(urlBase, 'MOVIMENTO_CONTA', apiKey, {
-    limite: LIMITE_PADRAO, dataInicial, dataFinal, empresaCodigo, mostraSaldo: true,
+    limite: LIMITE_PADRAO, dataInicial, dataFinal, empresaCodigo, contaCodigo, mostraSaldo: true,
   });
   // O período é buscado em CHUNKS paralelos (DIAS_POR_CHUNK). A API devolve certos
   // lançamentos — ex.: recebíveis com data FUTURA — em TODO chunk, então o mesmo

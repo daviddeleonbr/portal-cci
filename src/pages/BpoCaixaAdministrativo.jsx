@@ -1,8 +1,12 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
-  Wallet, Loader2, AlertCircle, RefreshCw, ArrowDownToLine, ArrowUpFromLine, Calendar, Building2,
+  Wallet, Loader2, AlertCircle, RefreshCw, ArrowDownToLine, ArrowUpFromLine, Calendar, Building2, ChevronDown, Check,
+  CheckCircle2, Link2, X, FileText,
 } from 'lucide-react';
+import * as conciliacaoService from '../services/caixaAdmConciliacaoService';
+import { getAdminSession } from '../lib/auth';
 import PageHeader from '../components/ui/PageHeader';
+import VidroLiquido from '../components/ui/VidroLiquido';
 import Modal from '../components/ui/Modal';
 import * as clientesService from '../services/clientesService';
 import * as mapService from '../services/mapeamentoService';
@@ -12,12 +16,17 @@ import * as contasBancariasService from '../services/clienteContasBancariasServi
 import { formatCurrency } from '../utils/format';
 import { useAnonimizador } from '../services/anonimizarService';
 import SeletorRedeBPO from '../components/ui/SeletorRedeBPO';
+import { detalharSangrias } from '../utils/caixaAdministrativo';
 
 function toLocalDateStr(d) {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
+}
+function somarDias(s, n) {
+  const d = new Date(`${s}T00:00:00`); d.setDate(d.getDate() + n);
+  return toLocalDateStr(d);
 }
 function ontemStr() {
   const d = new Date(); d.setDate(d.getDate() - 1);
@@ -95,6 +104,15 @@ export default function BpoCaixaAdministrativo() {
   const [carregado, setCarregado] = useState(false);
   const [error, setError] = useState(null);
   const [detalheMov, setDetalheMov] = useState(null);
+  // Contas caixa escolhidas no filtro ([] = todas). Filtra na tela, sem recarregar.
+  const [contasSel, setContasSel] = useState([]);
+  const [carregandoContas, setCarregandoContas] = useState(false);
+  // Conciliação: entradas × saídas de UMA conta caixa (bloco). Seleção vale só dentro do bloco.
+  const [conciliacoes, setConciliacoes] = useState([]);
+  const [selecao, setSelecao] = useState({ bloco: null, chaves: [] });
+  const [conciliando, setConciliando] = useState(false);
+  // Conciliação destacada em amarelo na tabela (clique numa linha conciliada)
+  const [destaque, setDestaque] = useState(null);
 
   useEffect(() => {
     (async () => {
@@ -140,13 +158,46 @@ export default function BpoCaixaAdministrativo() {
       .sort((a, b) => (a.nome || '').localeCompare(b.nome || ''));
   }, [redeSel, clientes]);
 
-  // Trocar de rede zera a empresa escolhida.
-  useEffect(() => { setEmpresaSel(''); }, [redeSel]);
+  // Trocar de rede zera a empresa e as contas escolhidas.
+  useEffect(() => { setEmpresaSel(''); setContasSel([]); }, [redeSel]);
+
+  // Contas caixa da rede já no filtro (antes do "Carregar"): classificação da CCI
+  // (Cadastros > Empresas, por rede) + catálogo CONTA da Quality p/ saber a empresa
+  // de cada conta e o nome dela no Webposto.
+  useEffect(() => {
+    const chave = chavesApi.find(c => c.id === redeId)?.chave;
+    if (!redeId || !chave) { setContasClassificadas([]); setContas([]); return undefined; }
+    let vivo = true;
+    setCarregandoContas(true);
+    Promise.all([
+      contasBancariasService.listarPorRede(redeId).catch(() => []),
+      qualityApi.buscarContas(chave).catch(() => []),
+    ]).then(([classif, ctas]) => {
+      if (!vivo) return;
+      setContasClassificadas(classif || []);
+      setContas(ctas || []);
+    }).finally(() => { if (vivo) setCarregandoContas(false); });
+    return () => { vivo = false; };
+  }, [redeId, chavesApi]);
 
   useEffect(() => {
     setCarregado(false);
     setMovimentos([]);
-  }, [redeSel, empresaSel, dataInicial, dataFinal]);
+    setConciliacoes([]);
+    setSelecao({ bloco: null, chaves: [] });
+    setDestaque(null);
+  }, [redeSel, empresaSel, dataInicial, dataFinal, contasSel]); // contas entram na busca: trocar pede novo "Carregar"
+
+  // Conciliações que tocam o período, de todas as contas caixa da rede.
+  const recarregarConciliacoes = useCallback(async (classif) => {
+    const contaCodigos = (classif || [])
+      .filter(c => c.ativo !== false && contasBancariasService.TIPOS_PARA_CAIXA_ADMIN.includes(c.tipo))
+      .map(c => Number(c.conta_codigo));
+    const lista = await conciliacaoService.listarPorPeriodo({ chaveApiId: redeId, contaCodigos, de: dataInicial, ate: dataFinal });
+    setConciliacoes(lista);
+    // conciliação desfeita some do destaque
+    setDestaque(d => (d && lista.some(c => c.id === d) ? d : null));
+  }, [redeId, dataInicial, dataFinal]);
 
   const carregar = useCallback(async () => {
     if (redeSel?.tipo === 'autosystem') {
@@ -166,22 +217,48 @@ export default function BpoCaixaAdministrativo() {
 
       // Catálogos (são por rede, não por empresa — busca uma vez só)
       setLoadingProgress({ atual: 0, total: alvo.length + 1, mensagem: 'Carregando catálogos da rede...' });
-      const [plano, ctas, cliQ, forn, classif] = await Promise.all([
+      const [plano, ctas, cliQ, forn, classif, funcs] = await Promise.all([
         qualityApi.buscarPlanoContasGerencial(chave.chave).catch(() => []),
         qualityApi.buscarContas(chave.chave).catch(() => []),
         qualityApi.buscarClientesQuality(chave.chave).catch(() => []),
         qualityApi.buscarFornecedoresQuality(chave.chave).catch(() => []),
         contasBancariasService.listarPorRede(redeId).catch(() => []),
+        qualityApi.buscarFuncionarios(chave.chave).catch(() => []),
       ]);
+      const nomesFuncionarios = new Map((funcs || []).map(f => [String(f.funcionarioCodigo ?? f.codigo), f.nome]));
 
-      // Movimentos por empresa em paralelo
+      // Só as contas caixa escolhidas no filtro (nenhuma = todas as contas caixa da rede).
+      // A conta é da empresa que a Quality informa; sem essa info, consulta em todas as empresas-alvo.
+      const empresaDaConta = new Map((ctas || []).map(c => [Number(c.contaCodigo ?? c.codigo), c.empresaCodigo != null ? Number(c.empresaCodigo) : null]));
+      const contasCaixaRede = (classif || [])
+        .filter(c => c.ativo !== false && contasBancariasService.TIPOS_PARA_CAIXA_ADMIN.includes(c.tipo))
+        .map(c => Number(c.conta_codigo));
+      const ehDaEmpresa = (c, emp) => { const e = empresaDaConta.get(c); return e == null || e === Number(emp.empresa_codigo); };
+      // Marcadas que valem para as empresas-alvo (mesma regra do seletor: se nenhuma vale, é "todas")
+      const marcadas = contasCaixaRede.filter(c => contasSel.includes(c) && alvo.some(emp => ehDaEmpresa(c, emp)));
+      const escolhidas = marcadas.length ? marcadas : contasCaixaRede;
+      const contasDaEmpresa = (emp) => escolhidas.filter(c => ehDaEmpresa(c, emp));
+
+      // Movimentos (uma chamada por conta: a API filtra uma conta por vez) e sangrias,
+      // p/ abrir a transferência do turno sangria por sangria, por empresa em paralelo.
+      // Sangrias com +1 dia: o caixa que vira a meia-noite tem sangria datada no dia
+      // seguinte. Falha nas sangrias → fica o total do turno.
       let atual = 0;
       const movsPorEmpresa = await Promise.all(alvo.map(async (emp) => {
         const filtros = { dataInicial, dataFinal, empresaCodigo: emp.empresa_codigo };
-        const m = await qualityApi.buscarMovimentoConta(chave.chave, filtros).catch(() => []);
+        const contasEmp = contasDaEmpresa(emp);
+        if (!contasEmp.length) { atual++; return []; } // empresa sem conta caixa escolhida: nem consulta
+        const [porConta, sangrias] = await Promise.all([
+          Promise.all(contasEmp.map(conta => qualityApi.buscarMovimentoConta(chave.chave, { ...filtros, contaCodigo: conta })
+            .then(lista => (lista || []).filter(mv => Number(mv.contaCodigo) === conta)) // garante: a API vaza fora do filtro às vezes
+            .catch(() => []))),
+          qualityApi.buscarSangriasCaixa(chave.chave, { ...filtros, dataFinal: somarDias(dataFinal, 1) })
+            .catch(e => { console.warn('[caixa adm] sangrias', e); return []; }),
+        ]);
+        const m = porConta.flat();
         atual++;
-        setLoadingProgress({ atual, total: alvo.length, mensagem: `${emp.nome}: ${m?.length || 0} movimentos` });
-        return (m || []).map((mv, ordem) => ({
+        setLoadingProgress({ atual, total: alvo.length, mensagem: `${emp.nome}: ${m.length} movimentos` });
+        const movs = m.map((mv, ordem) => ({
           ...mv,
           _ordem: ordem, // ordem original da API (desempate dentro do mesmo dia)
           _empresaId: emp.id,
@@ -189,6 +266,7 @@ export default function BpoCaixaAdministrativo() {
           _empresaCnpj: emp.cnpj,
           empresaCodigo: Number(emp.empresa_codigo),
         }));
+        return detalharSangrias(movs, sangrias || [], nomesFuncionarios);
       }));
 
       setMovimentos(movsPorEmpresa.flat());
@@ -197,13 +275,19 @@ export default function BpoCaixaAdministrativo() {
       setClientesQuality(cliQ || []);
       setFornecedoresQuality(forn || []);
       setContasClassificadas(classif || []);
+      setSelecao({ bloco: null, chaves: [] });
+      // Falha nas conciliações não derruba o extrato: avisa e segue sem elas.
+      await recarregarConciliacoes(classif).catch(e => {
+        setConciliacoes([]);
+        setError('Movimentos carregados, mas as conciliações não: ' + e.message);
+      });
       setCarregado(true);
     } catch (err) {
       setError('Erro ao carregar movimentos: ' + err.message);
     } finally {
       setLoadingDados(false);
     }
-  }, [redeSel, redeId, empresaSel, empresasDaRede, dataInicial, dataFinal, labelEmpresa]);
+  }, [redeSel, redeId, empresaSel, empresasDaRede, dataInicial, dataFinal, contasSel, labelEmpresa, recarregarConciliacoes]);
 
   const mapaPlanoContas = useMemo(() => {
     const m = new Map();
@@ -246,6 +330,31 @@ export default function BpoCaixaAdministrativo() {
     return m;
   }, [contasClassificadas]);
 
+  // Opções do filtro de contas: contas caixa da rede, só as da empresa escolhida
+  // (quando a Quality informa a empresa da conta).
+  const opcoesContas = useMemo(() => {
+    const codEmpresa = empresaSel ? Number(empresasDaRede.find(e => e.id === empresaSel)?.empresa_codigo) : null;
+    const nomeEmpresa = new Map(empresasDaRede.map(e => [Number(e.empresa_codigo), labelEmpresa(e)]));
+    return Array.from(contasCaixa.values()).map(c => {
+      const q = mapaContas.get(Number(c.conta_codigo));
+      const empresaCodigo = q?.empresaCodigo != null ? Number(q.empresaCodigo) : null;
+      return {
+        codigo: Number(c.conta_codigo),
+        nome: q?.descricao || c.descricao || `Caixa #${c.conta_codigo}`,
+        empresaCodigo,
+        empresaNome: empresaCodigo != null ? nomeEmpresa.get(empresaCodigo) || '' : '',
+      };
+    })
+      .filter(o => codEmpresa == null || o.empresaCodigo == null || o.empresaCodigo === codEmpresa)
+      .sort((a, b) => (a.empresaNome || '').localeCompare(b.empresaNome || '') || a.nome.localeCompare(b.nome));
+  }, [contasCaixa, mapaContas, empresaSel, empresasDaRede, labelEmpresa]);
+
+  // Seleção valendo: só o que ainda existe nas opções (trocar de empresa não deixa lixo); vazio = todas.
+  const contasFiltro = useMemo(() => {
+    const disponiveis = new Set(opcoesContas.map(o => o.codigo));
+    return new Set(contasSel.filter(c => disponiveis.has(c)));
+  }, [contasSel, opcoesContas]);
+
   // Um bloco por (empresa, conta caixa): saldo anterior + lançamentos em ordem
   // de data com saldo composto (saldo anterior + entradas − saídas, linha a linha).
   //   saldo final    = saldo da API no ÚLTIMO movimento do período (confiável)
@@ -255,6 +364,7 @@ export default function BpoCaixaAdministrativo() {
     const blocos = new Map();
     movimentos.forEach(m => {
       if (!contasCaixa.has(Number(m.contaCodigo))) return;
+      if (contasFiltro.size && !contasFiltro.has(Number(m.contaCodigo))) return;
       const k = `${m._empresaId}|${Number(m.contaCodigo)}`;
       let b = blocos.get(k);
       if (!b) {
@@ -263,6 +373,7 @@ export default function BpoCaixaAdministrativo() {
           chave: k,
           empresaId: m._empresaId,
           empresaNome: m._empresaNome,
+          empresaCodigo: Number(m.empresaCodigo),
           contaCodigo: Number(m.contaCodigo),
           contaNome: conta?.descricao || conta?.nome || conta?.contaDescricao || `Caixa #${m.contaCodigo}`,
           brutos: [],
@@ -291,13 +402,15 @@ export default function BpoCaixaAdministrativo() {
         const plano = mapaPlanoContas.get(m.planoContaGerencialCodigo);
         const isCredito = m.tipo === 'Crédito' || m.tipo === 'Credito' || m.tipo === 'C';
         const pessoa = resolvePessoa(m, mapaClientesQ, mapaFornecedores);
+        const sg = m._sangria;
         return {
-          id: `${m._empresaId}-${m.movimentoContaCodigo ?? m.codigo ?? m._ordem}`,
+          id: `${m._empresaId}-${m.movimentoContaCodigo ?? m.codigo ?? m._ordem}${sg ? `-s${sg.codigo}` : ''}`,
           empresaId: m._empresaId,
           empresaNome: m._empresaNome,
           empresaCnpj: m._empresaCnpj,
           data: String(m.dataMovimento || '').slice(0, 10),
-          descricao: (m.descricao || '').trim() || '—',
+          // sangria aberta: some o "TRANSF." — a linha é a sangria, não a transferência
+          descricao: (sg ? (m.descricao || '').trim().replace(/^TRANSF\.?\s*/i, '') : (m.descricao || '').trim()) || '—',
           documento: m.documento || m.numeroDocumento || '',
           tipo: isCredito ? 'credito' : 'debito',
           valor: Math.abs(Number(m.valor || 0)),
@@ -305,10 +418,16 @@ export default function BpoCaixaAdministrativo() {
           planoNome: plano?.planoContaGerencialNome || plano?.nome || plano?.descricao || '—',
           contaCodigo: b.contaCodigo,
           contaNome: b.contaNome,
-          pessoaTipo: pessoa.tipo,
-          pessoaRazao: pessoa.razao,
-          pessoaCnpj: sanitizarCnpj(pessoa.cnpj),
-          saldoApi: saldoDepoisApi(m),
+          pessoaTipo: sg ? 'Funcionário' : pessoa.tipo,
+          pessoaRazao: sg ? sg.funcionarioNome : pessoa.razao,
+          pessoaCnpj: sg ? '' : sanitizarCnpj(pessoa.cnpj),
+          saldoApi: m._semSaldoApi ? null : saldoDepoisApi(m),
+          sangria: sg || null,
+          sangriasNaoConferem: m._sangriasNaoConferem || null,
+          // Chave estável p/ conciliação (o lançamento vem da API, não do banco)
+          movimentoContaCodigo: m.movimentoContaCodigo ?? m.codigo ?? null,
+          chaveItem: (m.movimentoContaCodigo ?? m.codigo) != null
+            ? `m:${m.movimentoContaCodigo ?? m.codigo}${sg ? `:s:${sg.codigo}` : ''}` : null,
         };
       });
       const entradas = lancs.reduce((s, l) => s + (l.tipo === 'credito' ? l.valor : 0), 0);
@@ -320,10 +439,11 @@ export default function BpoCaixaAdministrativo() {
         ? ultimoComSaldo.saldoApi + lancs.slice(lancs.indexOf(ultimoComSaldo) + 1)
           .reduce((s, l) => s + (l.tipo === 'credito' ? l.valor : -l.valor), 0)
         : null;
-      const saldoAnterior = saldoFinalApi != null ? saldoFinalApi - (entradas - saidas) : 0;
+      const saldoAnterior = saldoFinalApi != null ? Math.round((saldoFinalApi - (entradas - saidas)) * 100) / 100 || 0 : 0;
       let corrente = saldoAnterior;
       const linhas = lancs.map(l => {
-        corrente += l.tipo === 'credito' ? l.valor : -l.valor;
+        // em centavos: somas de float deixavam "-R$ 0,00" quando o caixa zera
+        corrente = Math.round((corrente + (l.tipo === 'credito' ? l.valor : -l.valor)) * 100) / 100 || 0;
         return { ...l, saldo: corrente };
       });
       // Agrupa por dia: entradas, saídas e saldo no fim do dia.
@@ -338,9 +458,89 @@ export default function BpoCaixaAdministrativo() {
       return { ...b, linhas, dias, entradas, saidas, saldoAnterior, saldoFinal: corrente, semSaldoApi };
     }).sort((a, b) => (a.empresaNome || '').localeCompare(b.empresaNome || '')
       || (a.contaNome || '').localeCompare(b.contaNome || ''));
-  }, [movimentos, contasCaixa, mapaContas, mapaPlanoContas, mapaClientesQ, mapaFornecedores]);
+  }, [movimentos, contasCaixa, contasFiltro, mapaContas, mapaPlanoContas, mapaClientesQ, mapaFornecedores]);
 
   const variasEmpresas = new Set(contasComMovimento.map(b => b.empresaId)).size > 1;
+
+  // item_chave -> conciliação (com todos os itens dela)
+  const conciliacaoPorItem = useMemo(() => {
+    const m = new Map();
+    conciliacoes.forEach(c => (c.itens || []).forEach(i => m.set(i.item_chave, c)));
+    return m;
+  }, [conciliacoes]);
+
+  // Totais por bloco: entradas já conciliadas × pendentes (do período na tela).
+  const resumoConciliacao = useMemo(() => {
+    const r = new Map();
+    contasComMovimento.forEach(b => {
+      let conc = 0, pend = 0;
+      b.linhas.forEach(l => {
+        if (l.tipo !== 'credito') return;
+        if (l.chaveItem && conciliacaoPorItem.has(l.chaveItem)) conc += l.valor; else pend += l.valor;
+      });
+      r.set(b.chave, { conc, pend });
+    });
+    return r;
+  }, [contasComMovimento, conciliacaoPorItem]);
+
+  // Linhas marcadas (só do bloco da seleção) e o "saldo conciliado" = entradas − saídas marcadas.
+  const blocoSel = contasComMovimento.find(b => b.chave === selecao.bloco) || null;
+  const linhasSel = useMemo(() => {
+    if (!blocoSel) return [];
+    const chaves = new Set(selecao.chaves);
+    return blocoSel.linhas.filter(l => chaves.has(l.chaveItem));
+  }, [blocoSel, selecao.chaves]);
+  const selEntradas = linhasSel.filter(l => l.tipo === 'credito');
+  const selSaidas = linhasSel.filter(l => l.tipo === 'debito');
+  const totSelEntradas = selEntradas.reduce((s, l) => s + l.valor, 0);
+  const totSelSaidas = selSaidas.reduce((s, l) => s + l.valor, 0);
+  const saldoSel = Math.round((totSelEntradas - totSelSaidas) * 100) / 100;
+
+  const alternarSelecao = (bloco, l) => {
+    if (!l.chaveItem || conciliacaoPorItem.has(l.chaveItem)) return;
+    setSelecao(s => {
+      const base = s.bloco === bloco ? s.chaves : []; // marcar em outra conta recomeça a seleção
+      const chaves = base.includes(l.chaveItem) ? base.filter(c => c !== l.chaveItem) : [...base, l.chaveItem];
+      return { bloco: chaves.length ? bloco : null, chaves };
+    });
+  };
+  const limparSelecao = () => setSelecao({ bloco: null, chaves: [] });
+
+  const conciliarSelecionados = async () => {
+    if (!blocoSel || !selEntradas.length || !selSaidas.length) return;
+    setConciliando(true);
+    setError(null);
+    try {
+      await conciliacaoService.conciliar({
+        chaveApiId: redeId,
+        empresaCodigo: blocoSel.empresaCodigo,
+        contaCodigo: blocoSel.contaCodigo,
+        criadoPorNome: getAdminSession()?.usuario?.nome || null,
+        itens: linhasSel.map(l => ({
+          item_chave: l.chaveItem,
+          lado: l.tipo === 'credito' ? 'entrada' : 'saida',
+          movimento_conta_codigo: l.movimentoContaCodigo,
+          sangria_codigo: l.sangria?.codigo ?? null,
+          data: l.data,
+          valor: l.valor,
+          descricao: l.sangria
+            ? `${l.descricao} · ${[l.sangria.hora, l.sangria.funcionarioNome].filter(Boolean).join(' · ')}`
+            : l.descricao,
+        })),
+      });
+      limparSelecao();
+      await recarregarConciliacoes(contasClassificadas);
+    } catch (err) {
+      setError('Erro ao conciliar: ' + err.message);
+    } finally {
+      setConciliando(false);
+    }
+  };
+
+  const desfazerConciliacao = async (conciliacaoId) => {
+    await conciliacaoService.desfazer(conciliacaoId);
+    await recarregarConciliacoes(contasClassificadas);
+  };
 
   if (loading) {
     return <div className="flex items-center justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-blue-500" /></div>;
@@ -353,9 +553,17 @@ export default function BpoCaixaAdministrativo() {
     <div>
       <PageHeader title="Caixa Administrativo" description="Movimento do período nas contas caixa, por conta, com saldo anterior e saldo composto" />
 
-      {/* Filtros: rede, empresa (opcional) e período */}
-      <div className="bg-white rounded-xl border border-gray-200/60 p-4 mb-4 shadow-sm">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_150px_150px_auto] gap-3 items-end">
+      {/* Filtros: rede, empresa (opcional), contas caixa e período, FIXOS onde nascem.
+          O sticky começa colado no header (top-16) e "puxa" o padding do <main> para
+          dentro dele (-mt/pt casam com p-4/sm:p-6/lg:p-8), então a barra não sobe nada
+          ao rolar; a faixa de cima tem a cor do fundo da página e cobre o que passa por
+          baixo entre o header e a barra. O vidro fica numa camada de FUNDO (absolute):
+          ele tem overflow hidden, e por cima cortaria os menus da rede e das contas. */}
+      <div className="sticky top-16 z-20 mb-4 -mt-4 pt-4 sm:-mt-6 sm:pt-6 lg:-mt-8 lg:pt-8">
+        <div aria-hidden="true" className="absolute inset-x-0 top-0 h-4 sm:h-6 lg:h-8 bg-[#f8fafc] dark:bg-[#0b1220]" />
+        <div className="relative">
+        <VidroLiquido raio={16} aria-hidden="true" style={{ position: 'absolute', inset: 0 }} />
+        <div className="relative z-[1] p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1fr_150px_150px_auto] gap-3 items-end">
           <div>
             <label className={lblFiltro}>Rede</label>
             <SeletorRedeBPO
@@ -374,6 +582,11 @@ export default function BpoCaixaAdministrativo() {
             </select>
           </div>
           <div>
+            <label className={lblFiltro}>Contas caixa</label>
+            <SeletorContasCaixa opcoes={opcoesContas} selecionadas={contasFiltro} onChange={setContasSel}
+              desabilitado={!redeId} carregando={carregandoContas} mostrarEmpresa={!empresaSel && empresasDaRede.length > 1} />
+          </div>
+          <div>
             <label className={lblFiltro}>De</label>
             <input type="date" value={dataInicial} onChange={(e) => setDataInicial(e.target.value)} className={inpFiltro} />
           </div>
@@ -386,6 +599,7 @@ export default function BpoCaixaAdministrativo() {
             {loadingDados ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
             Carregar
           </button>
+        </div>
         </div>
       </div>
 
@@ -420,7 +634,7 @@ export default function BpoCaixaAdministrativo() {
           <p className="text-sm font-semibold text-gray-900 mb-1">Clique em "Carregar" para buscar os movimentos</p>
         </div>
       ) : contasCaixa.size === 0 ? (
-        <div className="bg-white rounded-2xl border border-amber-200/60 px-6 py-16 text-center shadow-sm">
+        <div className="bg-white rounded-2xl border border-amber-200/60 dark:border-amber-500/30 px-6 py-16 text-center shadow-sm">
           <AlertCircle className="h-8 w-8 text-amber-500 mx-auto mb-2" />
           <p className="text-sm font-semibold text-gray-900 mb-1">Nenhuma conta classificada como "Conta caixa"</p>
           <p className="text-xs text-gray-500 max-w-md mx-auto">
@@ -435,8 +649,11 @@ export default function BpoCaixaAdministrativo() {
       ) : (
         <div className="space-y-5">
           {contasComMovimento.map(b => (
-            <div key={b.chave} className="bg-white rounded-2xl border border-gray-200/60 shadow-sm overflow-hidden">
-              <div className="px-5 py-3 border-b border-gray-100 flex flex-wrap items-center gap-x-3 gap-y-1">
+            // Card com altura da janela (abaixo da barra de filtros fixa; 15rem = header + padding
+            // + barra + margens, p/ a página não rolar com uma conta só): fica parado e só as
+            // linhas rolam por dentro; cabeçalho das colunas e "Total do período" ficam presos.
+            <div key={b.chave} className="bg-white rounded-2xl border border-gray-200/60 shadow-sm overflow-hidden flex flex-col max-h-[calc(100dvh-15rem)]">
+              <div className="shrink-0 px-5 py-3 border-b border-gray-100 flex flex-wrap items-center gap-x-3 gap-y-1">
                 <Wallet className="h-4 w-4 text-blue-500" />
                 <h3 className="text-sm font-semibold text-gray-800">{b.contaNome}</h3>
                 {variasEmpresas && (
@@ -444,13 +661,26 @@ export default function BpoCaixaAdministrativo() {
                     <Building2 className="h-3 w-3" /> {b.empresaNome}
                   </span>
                 )}
-                <span className="ml-auto text-[11px] text-gray-400">{b.linhas.length} lançamento{b.linhas.length !== 1 ? 's' : ''}</span>
+                <span className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+                  {resumoConciliacao.get(b.chave)?.conc > 0 && (
+                    <span className="inline-flex items-center gap-1 text-emerald-700" title="Entradas do período já conciliadas com saídas">
+                      <CheckCircle2 className="h-3 w-3" /> Entradas conciliadas {formatCurrency(resumoConciliacao.get(b.chave).conc)}
+                    </span>
+                  )}
+                  {resumoConciliacao.get(b.chave)?.pend > 0 && (
+                    <span className="text-amber-600" title="Entradas do período ainda sem saída conciliada">
+                      A conciliar {formatCurrency(resumoConciliacao.get(b.chave).pend)}
+                    </span>
+                  )}
+                  <span className="text-gray-400">{b.linhas.length} lançamento{b.linhas.length !== 1 ? 's' : ''}</span>
+                </span>
               </div>
-              <div className="overflow-x-auto">
+              <div className="min-h-0 flex-1 overflow-auto overscroll-contain">
                 <table className="w-full text-sm">
-                  <thead>
-                    <tr className="bg-gray-50/60 border-b border-gray-100 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
+                  <thead className="sticky top-0 z-10">
+                    <tr className="bg-gray-50 border-b border-gray-100 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
                       <th className="text-left px-5 py-2.5 w-[110px]">Data</th>
+                      <th className="text-center px-2 py-2.5 w-[90px]" title="Marque entradas e saídas e clique em Conciliar valores">Conciliado</th>
                       <th className="text-left px-3 py-2.5">Histórico</th>
                       <th className="text-left px-3 py-2.5">Conta</th>
                       <th className="text-right px-3 py-2.5 w-[140px]">Entrada</th>
@@ -461,7 +691,7 @@ export default function BpoCaixaAdministrativo() {
                   <tbody className="divide-y divide-gray-50">
                     <tr className="bg-blue-50/30">
                       <td className="px-5 py-2 text-[12px] text-gray-500 font-mono">{formatDataBR(dataInicial)}</td>
-                      <td className="px-3 py-2 text-[12px] font-semibold text-gray-700" colSpan={4}>
+                      <td className="px-3 py-2 text-[12px] font-semibold text-gray-700" colSpan={5}>
                         Saldo anterior
                         {b.semSaldoApi && <span className="ml-2 font-normal text-amber-600" title="A API não informou o saldo desta conta no período; o saldo composto parte de zero.">(sem saldo informado pela API — considerado 0)</span>}
                       </td>
@@ -470,25 +700,79 @@ export default function BpoCaixaAdministrativo() {
                     {b.dias.map(d => (
                       <React.Fragment key={d.data}>
                         <tr className="bg-gray-50 border-t border-gray-200">
-                          <td className="px-5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-600" colSpan={6}>
+                          <td className="px-5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-600" colSpan={7}>
                             <span className="inline-flex items-center gap-1.5"><Calendar className="h-3 w-3 text-gray-400" />{formatDataBR(d.data)} · {DIAS_SEMANA_NOME[new Date(`${d.data}T00:00:00`).getDay()] || ''}</span>
                           </td>
                         </tr>
-                        {d.linhas.map(l => (
-                          <tr key={l.id} onClick={() => setDetalheMov(l)} className="hover:bg-gray-50/70 cursor-pointer">
+                        {d.linhas.map(l => {
+                          const conc = l.chaveItem ? conciliacaoPorItem.get(l.chaveItem) : null;
+                          const marcada = selecao.bloco === b.chave && selecao.chaves.includes(l.chaveItem);
+                          const destacada = !!conc && conc.id === destaque;
+                          // Linha conciliada: o clique destaca (ou tira o destaque) da conciliação
+                          // inteira em amarelo; o modal abre pelo ✓ ou pelo ícone de relatório da saída.
+                          // Linha comum: o clique abre o modal, como antes.
+                          return (
+                          <tr key={l.id}
+                            onClick={() => (conc ? setDestaque(d => (d === conc.id ? null : conc.id)) : setDetalheMov(l))}
+                            title={conc ? (destacada ? 'Clique para tirar o destaque' : 'Clique para destacar a conciliação') : undefined}
+                            className={`cursor-pointer ${destacada
+                              ? 'bg-[rgba(253,230,138,0.55)] hover:bg-[rgba(253,230,138,0.75)] dark:bg-[rgba(245,158,11,0.2)] dark:hover:bg-[rgba(245,158,11,0.28)] shadow-[inset_3px_0_0_#f59e0b]'
+                              : marcada ? 'bg-blue-50/70 hover:bg-blue-50' : 'hover:bg-gray-50/70'}`}>
                             <td className="px-5 py-2 text-[12px] text-gray-600 font-mono whitespace-nowrap">{formatDataBR(l.data)}</td>
+                            <td className="px-2 py-2 text-center" onClick={e => e.stopPropagation()}>
+                              {conc ? (
+                                <button type="button" onClick={() => { setDestaque(conc.id); setDetalheMov(l); }}
+                                  title={`Conciliado${conc.criado_por_nome ? ` por ${conc.criado_por_nome}` : ''} em ${new Date(conc.criado_em).toLocaleDateString('pt-BR')} — clique para ver`}
+                                  className="inline-flex h-6 w-6 items-center justify-center rounded-full text-emerald-600 hover:bg-emerald-50">
+                                  <CheckCircle2 className="h-4 w-4" />
+                                </button>
+                              ) : l.chaveItem ? (
+                                <input type="checkbox" checked={marcada} onChange={() => alternarSelecao(b.chave, l)}
+                                  aria-label={`Marcar ${l.tipo === 'credito' ? 'entrada' : 'saída'} de ${formatCurrency(l.valor)} para conciliar`}
+                                  className="h-4 w-4 cursor-pointer rounded border-gray-300 accent-blue-600" />
+                              ) : null}
+                            </td>
                             <td className="px-3 py-2 text-[12.5px] text-gray-800">
                               <span className="line-clamp-2">{l.descricao}</span>
+                              {l.sangria && (
+                                <span className="block text-[11px] text-gray-500">
+                                  Sangria {l.sangria.indice}/{l.sangria.total}
+                                  {l.sangria.hora && <> · {l.sangria.data && l.sangria.data !== l.data ? `${formatDataBR(l.sangria.data).slice(0, 5)} ` : ''}{l.sangria.hora}</>}
+                                  {l.sangria.funcionarioNome && <> · {l.sangria.funcionarioNome}</>}
+                                  {l.sangria.coo && <> · COO {l.sangria.coo}</>}
+                                  {l.sangria.observacao && <> · Obs.: {l.sangria.observacao}</>}
+                                </span>
+                              )}
+                              {l.sangriasNaoConferem && (
+                                <span className="block text-[11px] text-amber-600" title="As sangrias do caixa não somam o valor transferido; por isso a linha mostra o total do turno.">
+                                  Sangrias do caixa somam {formatCurrency(l.sangriasNaoConferem.soma)} ({l.sangriasNaoConferem.qtd}) — mostrando o total
+                                </span>
+                              )}
                               {l.documento && <span className="text-[10.5px] text-gray-400 font-mono">Doc. {l.documento}</span>}
                             </td>
                             <td className="px-3 py-2 text-[12px] text-gray-600">{l.planoNome}</td>
                             <td className="px-3 py-2 text-right font-mono tabular-nums text-[12.5px] text-emerald-700">{l.tipo === 'credito' ? formatCurrency(l.valor) : ''}</td>
-                            <td className="px-3 py-2 text-right font-mono tabular-nums text-[12.5px] text-red-600">{l.tipo === 'debito' ? formatCurrency(l.valor) : ''}</td>
+                            <td className="px-3 py-2 text-right font-mono tabular-nums text-[12.5px] text-red-600 whitespace-nowrap">
+                              {l.tipo === 'debito' && (
+                                <span className="inline-flex items-center justify-end gap-1.5 font-mono tabular-nums">
+                                  {conc && (
+                                    <button type="button" onClick={e => { e.stopPropagation(); setDestaque(conc.id); setDetalheMov(l); }}
+                                      title="Ver as entradas desta saída" aria-label={`Ver as entradas conciliadas com a saída de ${formatCurrency(l.valor)}`}
+                                      className="inline-flex h-6 w-6 items-center justify-center rounded-md text-amber-600 hover:bg-amber-100 dark:text-amber-400 dark:hover:bg-amber-500/20">
+                                      <FileText className="h-3.5 w-3.5" />
+                                    </button>
+                                  )}
+                                  {formatCurrency(l.valor)}
+                                </span>
+                              )}
+                            </td>
                             <td className={`px-5 py-2 text-right font-mono tabular-nums text-[12.5px] ${l.saldo < 0 ? 'text-red-600' : 'text-gray-800'}`}>{formatCurrency(l.saldo)}</td>
                           </tr>
-                        ))}
-                        <tr className="bg-blue-50/40 text-[12px] font-semibold">
-                          <td className="px-5 py-2 text-gray-700" colSpan={3}>Total do dia {formatDataBR(d.data)}</td>
+                          );
+                        })}
+                        {/* bg-blue-50/40 não tem conversão no tema escuro do index.css: dark explícito */}
+                        <tr className="bg-blue-50/40 dark:bg-[rgba(47,135,127,0.16)] dark:border-y dark:border-white/5 text-[12px] font-semibold">
+                          <td className="px-5 py-2 text-gray-700" colSpan={4}>Total do dia {formatDataBR(d.data)}</td>
                           <td className="px-3 py-2 text-right font-mono tabular-nums text-emerald-700">{d.entradas ? formatCurrency(d.entradas) : '—'}</td>
                           <td className="px-3 py-2 text-right font-mono tabular-nums text-red-600">{d.saidas ? formatCurrency(d.saidas) : '—'}</td>
                           <td className={`px-5 py-2 text-right font-mono tabular-nums ${d.saldo < 0 ? 'text-red-600' : 'text-gray-900'}`} title="Saldo no fim do dia">{formatCurrency(d.saldo)}</td>
@@ -496,9 +780,9 @@ export default function BpoCaixaAdministrativo() {
                       </React.Fragment>
                     ))}
                   </tbody>
-                  <tfoot>
-                    <tr className="border-t border-gray-200 bg-gray-50/60 text-[12.5px] font-semibold">
-                      <td className="px-5 py-2.5 text-gray-700" colSpan={3}>Total do período</td>
+                  <tfoot className="sticky bottom-0 z-10">
+                    <tr className="border-t border-gray-200 bg-gray-50 text-[12.5px] font-semibold shadow-[0_-1px_0_rgba(0,0,0,0.06)]">
+                      <td className="px-5 py-2.5 text-gray-700" colSpan={4}>Total do período</td>
                       <td className="px-3 py-2.5 text-right font-mono tabular-nums text-emerald-700">{formatCurrency(b.entradas)}</td>
                       <td className="px-3 py-2.5 text-right font-mono tabular-nums text-red-600">{formatCurrency(b.saidas)}</td>
                       <td className={`px-5 py-2.5 text-right font-mono tabular-nums ${b.saldoFinal < 0 ? 'text-red-600' : 'text-gray-900'}`}>{formatCurrency(b.saldoFinal)}</td>
@@ -511,16 +795,133 @@ export default function BpoCaixaAdministrativo() {
         </div>
       )}
 
-      <ModalDetalheMovimento mov={detalheMov} onClose={() => setDetalheMov(null)} />
+      {/* Barra de conciliação: aparece com algo marcado. "Saldo conciliado" = entradas − saídas marcadas. */}
+      {linhasSel.length > 0 && (
+        <div className="fixed bottom-5 left-1/2 z-30 w-[min(860px,calc(100%-2rem))] -translate-x-1/2">
+          <VidroLiquido raio={18} className="vidro-entra">
+            <div className="relative z-[2] flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3">
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-wider vidro-texto-2">Conciliação · {blocoSel?.contaNome}</p>
+                <p className="text-[12px] vidro-texto-2">
+                  {selEntradas.length} entrada{selEntradas.length !== 1 ? 's' : ''} · {selSaidas.length} saída{selSaidas.length !== 1 ? 's' : ''}
+                  {(!selEntradas.length || !selSaidas.length) && <span className="text-amber-600"> — marque ao menos uma de cada</span>}
+                </p>
+              </div>
+              <div className="flex items-center gap-5 font-mono tabular-nums text-[13px]">
+                <span><span className="block text-[10px] font-sans uppercase tracking-wider vidro-texto-2">Entradas</span><span className="text-emerald-700 dark:text-emerald-400">{formatCurrency(totSelEntradas)}</span></span>
+                <span><span className="block text-[10px] font-sans uppercase tracking-wider vidro-texto-2">Saídas</span><span className="text-red-600 dark:text-red-400">{formatCurrency(totSelSaidas)}</span></span>
+                <span title="Entradas marcadas − saídas marcadas">
+                  <span className="block text-[10px] font-sans uppercase tracking-wider vidro-texto-2">Saldo conciliado</span>
+                  <span className={`font-semibold ${saldoSel === 0 ? '' : 'text-amber-600'}`}>{formatCurrency(saldoSel)}</span>
+                </span>
+              </div>
+              <div className="ml-auto flex items-center gap-2">
+                <button type="button" onClick={limparSelecao}
+                  className="vidro-fechar inline-flex h-9 items-center gap-1 rounded-lg px-3 text-[13px]">
+                  <X className="h-4 w-4" /> Limpar
+                </button>
+                <button type="button" onClick={conciliarSelecionados}
+                  disabled={conciliando || !selEntradas.length || !selSaidas.length}
+                  title={saldoSel !== 0 ? 'Entradas e saídas marcadas não batem; a diferença fica registrada na conciliação' : undefined}
+                  className="vidro-acao inline-flex h-9 items-center gap-1.5 rounded-lg px-4 text-[13px] font-semibold disabled:opacity-50 disabled:cursor-not-allowed">
+                  {conciliando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Link2 className="h-4 w-4" />}
+                  Conciliar valores
+                </button>
+              </div>
+            </div>
+          </VidroLiquido>
+        </div>
+      )}
+
+      <ModalDetalheMovimento mov={detalheMov} onClose={() => setDetalheMov(null)}
+        conciliacao={detalheMov?.chaveItem ? conciliacaoPorItem.get(detalheMov.chaveItem) || null : null}
+        onDesfazer={async (id) => { await desfazerConciliacao(id); setDetalheMov(null); }} />
     </div>
   );
 }
 
-function ModalDetalheMovimento({ mov, onClose }) {
+// Conciliação do lançamento aberto no modal. Numa SAÍDA mostra as entradas que a
+// compõem (o pedido principal); numa ENTRADA, a(s) saída(s) a que ela foi ligada.
+// Os itens são os gravados na conciliação (data/valor/descrição do momento), então
+// aparecem mesmo os de fora do período na tela.
+function BlocoConciliacao({ conciliacao, itemAtual, isCredito, onDesfazer }) {
+  const [confirmando, setConfirmando] = useState(false);
+  const [desfazendo, setDesfazendo] = useState(false);
+  const [erro, setErro] = useState(null);
+  const itens = [...(conciliacao.itens || [])].sort((a, b) => String(a.data).localeCompare(String(b.data)) || String(a.item_chave).localeCompare(String(b.item_chave)));
+  const entradas = itens.filter(i => i.lado === 'entrada');
+  const saidas = itens.filter(i => i.lado === 'saida');
+  const principais = isCredito ? saidas : entradas; // o "outro lado" do lançamento aberto
+  const outrosMesmoLado = (isCredito ? entradas : saidas).filter(i => i.item_chave !== itemAtual);
+  const totEnt = Number(conciliacao.total_entradas || 0);
+  const totSai = Number(conciliacao.total_saidas || 0);
+  const diferenca = Math.round((totEnt - totSai) * 100) / 100;
+
+  const desfazer = async () => {
+    setDesfazendo(true); setErro(null);
+    try { await onDesfazer(conciliacao.id); } catch (e) { setErro(e.message); setDesfazendo(false); }
+  };
+
+  const lista = (titulo, itensLista, cor) => (
+    <div>
+      <p className="px-3 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-gray-500">{titulo}</p>
+      <ul className="divide-y divide-gray-100">
+        {itensLista.map(i => (
+          <li key={i.id} className={`flex items-start gap-3 px-3 py-1.5 text-[12.5px] ${i.item_chave === itemAtual ? 'bg-blue-50/60' : ''}`}>
+            <span className="font-mono text-[11.5px] text-gray-500 whitespace-nowrap pt-px">{formatDataBR(i.data)}</span>
+            <span className="flex-1 min-w-0 text-gray-800 line-clamp-2">{i.descricao || '—'}</span>
+            <span className={`font-mono tabular-nums whitespace-nowrap ${cor}`}>{formatCurrency(Number(i.valor))}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+
+  return (
+    <div className="rounded-lg border border-emerald-200 bg-emerald-50/30">
+      <div className="flex items-center gap-2 px-3 py-2 border-b border-emerald-100">
+        <CheckCircle2 className="h-4 w-4 text-emerald-600 flex-shrink-0" />
+        <p className="text-[12.5px] font-semibold text-gray-800 flex-1">
+          {isCredito ? 'Conciliada com' : `Entradas desta saída (${entradas.length})`}
+        </p>
+        <span className="text-[10.5px] text-gray-500">
+          {conciliacao.criado_por_nome ? `${conciliacao.criado_por_nome} · ` : ''}{new Date(conciliacao.criado_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}
+        </span>
+      </div>
+      {lista(isCredito ? 'Saídas' : 'Entradas', principais, isCredito ? 'text-red-600' : 'text-emerald-700')}
+      {outrosMesmoLado.length > 0 && (
+        lista(isCredito ? 'Outras entradas da mesma conciliação' : 'Outras saídas da mesma conciliação',
+          outrosMesmoLado, isCredito ? 'text-emerald-700' : 'text-red-600')
+      )}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-emerald-100 px-3 py-2 text-[12px] font-mono tabular-nums">
+        <span>Entradas <span className="text-emerald-700">{formatCurrency(totEnt)}</span></span>
+        <span>Saídas <span className="text-red-600">{formatCurrency(totSai)}</span></span>
+        <span>Diferença <span className={diferenca ? 'text-amber-600 font-semibold' : 'text-gray-700'}>{formatCurrency(diferenca)}</span></span>
+        <span className="ml-auto font-sans">
+          {!confirmando ? (
+            <button type="button" onClick={() => setConfirmando(true)} className="text-[12px] text-red-600 hover:underline">Desfazer conciliação</button>
+          ) : (
+            <span className="inline-flex items-center gap-2 text-[12px]">
+              <span className="text-gray-600">Desfazer para todos os {itens.length} lançamentos?</span>
+              <button type="button" onClick={desfazer} disabled={desfazendo}
+                className="inline-flex items-center gap-1 rounded-md bg-red-600 px-2 py-1 font-semibold text-white hover:bg-red-700 disabled:opacity-60">
+                {desfazendo && <Loader2 className="h-3 w-3 animate-spin" />} Desfazer
+              </button>
+              <button type="button" onClick={() => setConfirmando(false)} disabled={desfazendo} className="text-gray-500 hover:underline">Cancelar</button>
+            </span>
+          )}
+        </span>
+      </div>
+      {erro && <p className="px-3 pb-2 text-[11.5px] text-red-600">Erro ao desfazer: {erro}</p>}
+    </div>
+  );
+}
+
+function ModalDetalheMovimento({ mov, onClose, conciliacao, onDesfazer }) {
   if (!mov) return null;
   const isCredito = mov.tipo === 'credito';
   return (
-    <Modal open={!!mov} onClose={onClose} title="Detalhes do movimento" size="md">
+    <Modal open={!!mov} onClose={onClose} title="Detalhes do movimento" size={conciliacao ? 'lg' : 'md'}>
       <div className="space-y-3">
         <div className={`rounded-lg border px-4 py-3 ${
           isCredito ? 'border-emerald-200 bg-emerald-50/50' : 'border-red-200 bg-red-50/50'
@@ -546,6 +947,10 @@ function ModalDetalheMovimento({ mov, onClose }) {
           </div>
         </div>
 
+        {conciliacao && (
+          <BlocoConciliacao conciliacao={conciliacao} itemAtual={mov.chaveItem} isCredito={isCredito} onDesfazer={onDesfazer} />
+        )}
+
         <div className="rounded-lg border border-gray-200 divide-y divide-gray-100">
           <DetalheLinha label="Empresa" valor={mov.empresaNome || '—'} hint={mov.empresaCnpj || null} />
           <DetalheLinha label="Caixa" valor={mov.contaNome}
@@ -556,12 +961,94 @@ function ModalDetalheMovimento({ mov, onClose }) {
           <DetalheLinha label={mov.pessoaTipo || 'Pessoa'} valor={mov.pessoaRazao || '—'}
             hint={mov.pessoaCnpj || null} />
           <DetalheLinha label="Documento" valor={mov.documento || '—'} mono />
+          {mov.sangria && (
+            <>
+              <DetalheLinha label="Sangria" valor={`${mov.sangria.indice} de ${mov.sangria.total}${mov.sangria.alterada ? ' · alterada' : ''}`}
+                hint={mov.sangria.codigo != null ? `#${mov.sangria.codigo}` : null} />
+              <DetalheLinha label="Data/hora" valor={`${formatDataBR(mov.sangria.data)} ${mov.sangria.hora || ''}`.trim()} mono />
+              {mov.sangria.coo && <DetalheLinha label="COO" valor={mov.sangria.coo} mono />}
+              {mov.sangria.observacao && <DetalheLinha label="Observação" valor={mov.sangria.observacao} />}
+              <DetalheLinha label="Transferência do turno" valor={formatCurrency(mov.sangria.valorTransferencia)} mono
+                hint={`caixa #${mov.sangria.caixaCodigo}`} />
+            </>
+          )}
           {mov.saldoAnterior != null && (
             <DetalheLinha label="Saldo anterior" valor={formatCurrency(Number(mov.saldoAnterior))} mono />
           )}
         </div>
       </div>
     </Modal>
+  );
+}
+
+// Multisseleção das contas caixa. Nada marcado = todas.
+function SeletorContasCaixa({ opcoes, selecionadas, onChange, desabilitado, carregando, mostrarEmpresa }) {
+  const [aberto, setAberto] = useState(false);
+  const ref = useRef(null);
+
+  useEffect(() => {
+    if (!aberto) return undefined;
+    const fora = (e) => { if (ref.current && !ref.current.contains(e.target)) setAberto(false); };
+    const esc = (e) => { if (e.key === 'Escape') setAberto(false); };
+    document.addEventListener('mousedown', fora);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', fora); document.removeEventListener('keydown', esc); };
+  }, [aberto]);
+
+  const alternar = (codigo) => {
+    const novo = new Set(selecionadas);
+    if (novo.has(codigo)) novo.delete(codigo); else novo.add(codigo);
+    // marcar todas = mesmo que "todas" (fica vazio, e conta nova cadastrada já entra)
+    onChange(novo.size === opcoes.length ? [] : [...novo]);
+  };
+
+  const resumo = carregando ? 'Carregando contas...'
+    : !opcoes.length ? (desabilitado ? 'Selecione a rede' : 'Nenhuma conta caixa')
+      : !selecionadas.size ? 'Todas as contas caixa'
+        : selecionadas.size === 1 ? (opcoes.find(o => selecionadas.has(o.codigo))?.nome || '1 conta')
+          : `${selecionadas.size} de ${opcoes.length} contas`;
+
+  return (
+    <div ref={ref} className="relative">
+      <button type="button" onClick={() => setAberto(a => !a)} disabled={desabilitado || carregando || !opcoes.length}
+        aria-haspopup="listbox" aria-expanded={aberto}
+        className="w-full h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm flex items-center gap-2 text-left focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:bg-gray-50 disabled:text-gray-400">
+        {carregando ? <Loader2 className="h-4 w-4 animate-spin text-gray-400 flex-shrink-0" /> : <Wallet className="h-4 w-4 text-gray-400 flex-shrink-0" />}
+        <span className={`flex-1 truncate ${selecionadas.size ? 'text-gray-900' : 'text-gray-600'}`}>{resumo}</span>
+        <ChevronDown className={`h-4 w-4 text-gray-400 flex-shrink-0 transition-transform ${aberto ? 'rotate-180' : ''}`} />
+      </button>
+      {aberto && (
+        <div role="listbox" aria-multiselectable="true"
+          className="absolute left-0 right-0 top-full mt-1 z-40 min-w-[260px] bg-white rounded-xl border border-gray-200/70 shadow-xl overflow-hidden">
+          <button type="button" onClick={() => onChange([])}
+            className="w-full flex items-center gap-2 px-3 py-2 text-left text-[13px] border-b border-gray-100 hover:bg-gray-50">
+            <Marcador marcado={!selecionadas.size} />
+            <span className="font-medium text-gray-800">Todas as contas caixa</span>
+          </button>
+          <div className="max-h-64 overflow-y-auto py-1">
+            {opcoes.map(o => (
+              <button key={o.codigo} type="button" role="option" aria-selected={selecionadas.has(o.codigo)} onClick={() => alternar(o.codigo)}
+                className="w-full flex items-center gap-2 px-3 py-1.5 text-left text-[13px] hover:bg-gray-50">
+                <Marcador marcado={selecionadas.has(o.codigo)} />
+                <span className="flex-1 min-w-0">
+                  <span className="block truncate text-gray-800">{o.nome}</span>
+                  {mostrarEmpresa && o.empresaNome && <span className="block truncate text-[11px] text-gray-500">{o.empresaNome}</span>}
+                </span>
+                <span className="text-[10.5px] text-gray-400 font-mono">#{o.codigo}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Marcador({ marcado }) {
+  return (
+    <span className={`h-4 w-4 rounded border flex items-center justify-center flex-shrink-0 ${marcado ? 'bg-blue-600 border-blue-600 text-white' : 'border-gray-300 bg-white'}`}>
+      {marcado && <Check className="h-3 w-3" />}
+    </span>
   );
 }
 

@@ -2,6 +2,37 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.36.0",
+      "data": "2026-12-04",
+      "resumo": "Caixa Administrativo com sangria por sangria, conciliação de entradas e saídas, filtro de contas e tela fixa.",
+      "itens": [
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Conciliação de entradas e saídas no Caixa Administrativo",
+          "descricao": "Nova coluna Conciliado: marque as entradas (por exemplo, as sangrias) e a saída correspondente (o depósito ou a transferência para o banco). Uma barra mostra o total das entradas, das saídas e o saldo conciliado; clique em Conciliar valores. Depois, clique numa saída conciliada para ver em amarelo as entradas dela, ou no ícone ao lado do valor para abrir o detalhe. Dá para desfazer a conciliação."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "admin",
+          "titulo": "Sangria por sangria",
+          "descricao": "A transferência de sangria de cada turno agora aparece aberta, uma linha por sangria, com a hora, o funcionário e o COO, em vez de um único valor total do turno."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "admin",
+          "titulo": "Filtro de contas caixa e tela fixa",
+          "descricao": "Escolha quais contas caixa ver: o Carregar busca só as contas escolhidas. A barra de filtros e o cabeçalho da tabela ficam fixos enquanto as linhas rolam."
+        },
+        {
+          "tipo": "correcao",
+          "publico": "admin",
+          "titulo": "Ajustes no tema escuro e no saldo zerado",
+          "descricao": "A linha Total do dia ficou legível no tema escuro, e o saldo zerado deixou de aparecer como -R$ 0,00."
+        }
+      ]
+    },
+    {
       "versao": "1.35.0",
       "data": "2026-12-03",
       "resumo": "Diagnosticar cartões pode buscar as vendas direto da Boa Vista (e-extrato).",
