@@ -1747,6 +1747,7 @@ Convenções nas tabelas de colunas: `NN` = NOT NULL; `PK`; `UQ` = unique na col
 | `beneficiario_tipo` | text |  |  |  | CHECK (beneficiario_tipo in ('pf', 'pj') or beneficiario_tipo is null) | 065 |  |
 | `forma_pagamento` | text |  |  |  |  | 065 |  |
 | `observacao` | text |  |  |  |  | 065 |  |
+| `tem_nota_fiscal` | boolean | ✓ | `false` |  |  | 255 | cliente marca "Com/Sem nota fiscal" no formulário; contas antigas = `false` |
 | `status` | text | ✔ | `'enviada'` |  | CHECK (status in ('enviada', 'lancada', 'devolvida')) | 065 |  |
 | `motivo_devolucao` | text |  |  |  |  | 065 |  |
 | `enviada_em` | timestamptz | ✔ | `now()` |  |  | 065 |  |

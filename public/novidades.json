@@ -2,6 +2,25 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.37.1",
+      "data": "2026-12-07",
+      "resumo": "Outras contas a pagar: informe se a conta tem nota fiscal.",
+      "itens": [
+        {
+          "tipo": "melhoria",
+          "publico": "cliente",
+          "titulo": "Conta com ou sem nota fiscal",
+          "descricao": "Em Outras contas a pagar, ao lançar uma conta, escolha \"Sem nota fiscal\" ou \"Com nota fiscal\". O beneficiário (nome e CPF/CNPJ) continua opcional."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "admin",
+          "titulo": "Outras contas: indicação de nota fiscal",
+          "descricao": "As contas enviadas pelo cliente com nota fiscal aparecem com o selo \"Com NF\" na lista e com o campo Nota fiscal no detalhe."
+        }
+      ]
+    },
+    {
       "versao": "1.37.0",
       "data": "2026-12-05",
       "resumo": "Portal abre bem mais rápido e novos modelos de IA disponíveis.",

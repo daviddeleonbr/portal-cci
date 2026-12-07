@@ -248,7 +248,10 @@ export default function AdminOutrasContas() {
                         <p className="text-[12.5px] font-medium text-gray-900 dark:text-gray-100 truncate max-w-[180px]" title={c.cliente?.nome}>{c.cliente?.nome || '—'}</p>
                         <p className="text-[10.5px] text-gray-400 dark:text-gray-500 font-mono">{c.cliente?.cnpj || '—'}</p>
                       </td>
-                      <td className="px-3 py-3 text-[11.5px] text-gray-700 dark:text-gray-300">{cat?.label || c.categoria}</td>
+                      <td className="px-3 py-3 text-[11.5px] text-gray-700 dark:text-gray-300">
+                        {cat?.label || c.categoria}
+                        {c.tem_nota_fiscal && <span className="ml-1.5 inline-flex px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/15 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 whitespace-nowrap">Com NF</span>}
+                      </td>
                       <td className="px-3 py-3">
                         <p className="text-[12.5px] text-gray-900 dark:text-gray-100 truncate max-w-[260px]" title={c.descricao}>{c.descricao}</p>
                         {c.observacao && <p className="text-[10.5px] text-gray-500 dark:text-gray-400 truncate max-w-[260px]" title={c.observacao}>{c.observacao}</p>}
@@ -353,6 +356,7 @@ function DetalheConta({ conta, onBaixar }) {
         <Field label="Valor" value={formatCurrency(conta.valor)} highlight />
         <Field label="Data pgto" value={fmtData(conta.data_pagamento)} />
         <Field label="Forma" value={conta.forma_pagamento || '—'} />
+        <Field label="Nota fiscal" value={conta.tem_nota_fiscal ? 'Com nota fiscal' : 'Sem nota fiscal'} />
       </div>
       <div>
         <p className="text-[10px] uppercase tracking-wider text-gray-400 dark:text-gray-500 font-semibold">Descrição</p>

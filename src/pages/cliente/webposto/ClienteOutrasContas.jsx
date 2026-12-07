@@ -117,7 +117,7 @@ export default function ClienteOutrasContas() {
 
   return (
     <div>
-      <PageHeader title="Outras contas a pagar" description="Contas sem NF: adiantamentos, empréstimos, transferências">
+      <PageHeader title="Outras contas a pagar" description="Adiantamentos, empréstimos, transferências — com ou sem nota fiscal">
         <button onClick={() => setModalNova(true)}
           className="hidden sm:inline-flex items-center gap-2 rounded-lg bg-blue-700 text-white px-3 sm:px-4 py-2 text-sm font-semibold hover:bg-blue-800 transition-colors min-w-[44px] justify-center">
           <Plus className="h-4 w-4" />
@@ -268,7 +268,10 @@ export default function ClienteOutrasContas() {
                     return (
                       <tr key={c.id} className="hover:bg-blue-50/30 dark:hover:bg-blue-500/[0.07] transition-colors">
                         <td className="px-4 py-3 font-mono tabular-nums text-[12px] text-gray-700 dark:text-gray-300 whitespace-nowrap">{fmtData(c.data_pagamento)}</td>
-                        <td className="px-3 py-3 text-[12px] text-gray-700 dark:text-gray-300">{cat?.label || c.categoria}</td>
+                        <td className="px-3 py-3 text-[12px] text-gray-700 dark:text-gray-300">
+                          {cat?.label || c.categoria}
+                          {c.tem_nota_fiscal && <span className="ml-1.5 inline-flex px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/15 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 whitespace-nowrap">Com NF</span>}
+                        </td>
                         <td className="px-3 py-3">
                           <p className="text-[12.5px] text-gray-900 dark:text-gray-100 truncate max-w-[260px]" title={c.descricao}>{c.descricao}</p>
                           {c.observacao && <p className="text-[10.5px] text-gray-500 dark:text-gray-400 truncate max-w-[260px]" title={c.observacao}>{c.observacao}</p>}
@@ -376,6 +379,7 @@ function CardConta({ conta, onExcluir, onCorrigir }) {
           <Calendar className="h-3.5 w-3.5 text-gray-500" aria-hidden="true" /> {fmtData(conta.data_pagamento)}
         </span>
         {conta.beneficiario_nome && <span className="min-w-0 truncate">{conta.beneficiario_nome}</span>}
+        {conta.tem_nota_fiscal && <span className="inline-flex px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/15 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">Com NF</span>}
       </div>
       {conta.status === 'devolvida' && conta.motivo_devolucao && (
         <p className="mt-2 rounded-lg bg-rose-50 dark:bg-rose-500/10 px-3 py-2 text-[13px] text-rose-800 dark:text-rose-300">
@@ -463,6 +467,7 @@ function ModalNovaConta({ cliente, conta = null, onClose, onCriada, onErro }) {
   const [benefDocDig, setBenefDocDig] = useState(String(conta?.beneficiario_documento || '').replace(/\D/g, '')); // só dígitos
   const [benefTipo, setBenefTipo] = useState(conta?.beneficiario_tipo || 'pj');
   const [formaPgto, setFormaPgto] = useState(conta?.forma_pagamento || 'pix');
+  const [temNota, setTemNota] = useState(conta?.tem_nota_fiscal === true); // padrão: sem nota
   const [observacao, setObservacao] = useState(conta?.observacao || '');
   const anexosAtuais = conta?.arquivos?.length || 0;
   const [arquivo, setArquivo] = useState(null);
@@ -508,6 +513,7 @@ function ModalNovaConta({ cliente, conta = null, onClose, onCriada, onErro }) {
         beneficiario_tipo: benefDoc ? benefTipo : null,
         forma_pagamento: formaPgto || null,
         observacao: observacao.trim() || null,
+        tem_nota_fiscal: temNota,
       };
       // correção: mesma conta volta para "aguardando" (gatilho avisa a CCI)
       const salva = corrigindo
@@ -544,14 +550,14 @@ function ModalNovaConta({ cliente, conta = null, onClose, onCriada, onErro }) {
           </div>
           <div className="flex-1 min-w-0">
             <h2 id="titulo-nova-conta" className="text-base font-semibold text-gray-900 dark:text-gray-100">{etapa === 'confirmar' ? 'Confirme os dados' : corrigindo ? 'Corrigir e reenviar' : 'Nova conta a pagar'}</h2>
-            <p className="text-xs text-gray-600 dark:text-gray-400 mt-0.5">{etapa === 'confirmar' ? 'Confira antes de enviar para a CCI' : corrigindo ? 'Ajuste o que a CCI pediu e reenvie' : 'Contas sem nota fiscal'}</p>
+            <p className="text-xs text-gray-600 dark:text-gray-400 mt-0.5">{etapa === 'confirmar' ? 'Confira antes de enviar para a CCI' : corrigindo ? 'Ajuste o que a CCI pediu e reenvie' : 'Com ou sem nota fiscal'}</p>
           </div>
           <button type="button" onClick={onClose} disabled={salvando} aria-label="Fechar"
             className="h-11 w-11 -mr-2 flex items-center justify-center rounded-lg hover:bg-gray-100 dark:hover:bg-white/[0.06] text-gray-500 dark:text-gray-400 disabled:opacity-50"><X className="h-5 w-5" /></button>
         </div>
 
         {etapa === 'confirmar' ? (
-          <ResumoConta valor={valor} descricao={descricao.trim()} categoria={categoria} dataPgto={dataPgto} formaPgto={formaPgto}
+          <ResumoConta valor={valor} descricao={descricao.trim()} categoria={categoria} dataPgto={dataPgto} formaPgto={formaPgto} temNota={temNota}
             benefNome={benefNome.trim()} benefDoc={benefDoc} benefTipo={benefTipo} observacao={observacao.trim()}
             arquivo={arquivo} tamanhoArquivo={tamanhoArquivo} anexosAtuais={anexosAtuais} />
         ) : (
@@ -587,6 +593,15 @@ function ModalNovaConta({ cliente, conta = null, onClose, onCriada, onErro }) {
             {erroDescricao && <span className="mt-1 block text-xs text-rose-600">Descreva a conta.</span>}
           </label>
 
+          {/* Tem nota fiscal? Só a indicação (o padrão é "sem nota", como a tela era antes) */}
+          <div role="radiogroup" aria-label="Nota fiscal">
+            <span className={CLS_LABEL}>Nota fiscal</span>
+            <div className="mt-1 grid grid-cols-2 gap-2">
+              <Chip ativo={!temNota} onClick={() => setTemNota(false)}><span className="block text-center">Sem nota fiscal</span></Chip>
+              <Chip ativo={temNota} onClick={() => setTemNota(true)}><span className="block text-center">Com nota fiscal</span></Chip>
+            </div>
+          </div>
+
           <div>
             <span className={CLS_LABEL}>Categoria <span className="text-rose-600">*</span></span>
             <div className="mt-1 grid grid-cols-2 gap-2">
@@ -614,7 +629,7 @@ function ModalNovaConta({ cliente, conta = null, onClose, onCriada, onErro }) {
           </div>
 
           <fieldset className="space-y-2">
-            <legend className={CLS_LABEL}>Beneficiário</legend>
+            <legend className={CLS_LABEL}>Beneficiário <span className="normal-case font-normal tracking-normal text-gray-500 dark:text-gray-400">(opcional)</span></legend>
             <input type="text" value={benefNome} onChange={e => setBenefNome(e.target.value)}
               placeholder="Nome ou razão social" autoComplete="off" enterKeyHint="next" aria-label="Nome do beneficiário"
               className={CLS_INPUT} />
@@ -718,7 +733,7 @@ function ModalNovaConta({ cliente, conta = null, onClose, onCriada, onErro }) {
 }
 
 // ─── Revisão antes de enviar ─────────────────────────────────
-function ResumoConta({ valor, descricao, categoria, dataPgto, formaPgto, benefNome, benefDoc, benefTipo, observacao, arquivo, tamanhoArquivo, anexosAtuais = 0 }) {
+function ResumoConta({ valor, descricao, categoria, dataPgto, formaPgto, temNota, benefNome, benefDoc, benefTipo, observacao, arquivo, tamanhoArquivo, anexosAtuais = 0 }) {
   const cat = ocService.CATEGORIAS.find(c => c.key === categoria)?.label || categoria;
   const forma = FORMAS_PGTO.find(f => f.key === formaPgto)?.label || '—';
   const linha = (rotulo, valorTxt, vazio = 'Não informado') => (
@@ -735,6 +750,7 @@ function ResumoConta({ valor, descricao, categoria, dataPgto, formaPgto, benefNo
       </div>
       <dl className="mt-3">
         {linha('Descrição', descricao)}
+        {linha('Nota fiscal', temNota ? 'Com nota fiscal' : 'Sem nota fiscal')}
         {linha('Categoria', cat)}
         {linha('Data do pagamento', dataPgto ? fmtData(dataPgto) : '')}
         {linha('Forma de pagamento', forma)}

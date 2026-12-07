@@ -993,8 +993,8 @@ No relatório geral (`modeloSangrias`): por funcionário `aDepositar = apresenta
 
 ### 4.5 Outras contas a pagar (`outraContaService.js`, `AdminOutrasContas.jsx`, `cliente/webposto/ClienteOutrasContas.jsx`)
 
-**Objetivo:** contas que o cliente precisa pagar e que **não têm NF** (adiantamento a fornecedor, empréstimo, transferência entre empresas, taxa avulsa, reembolso, outros — `CATEGORIAS`).
-- **Criação (cliente, `criar`)**: descrição obrigatória; valor > 0; categoria default `outros`; documento do beneficiário só dígitos; `beneficiario_tipo ∈ {pf, pj}`. Anexos no bucket `outras-contas` (`{cliente}/{conta}/{ts}-{nome}`), rollback do arquivo se o insert falhar.
+**Objetivo:** contas que o cliente envia para a CCI lançar (adiantamento a fornecedor, empréstimo, transferência entre empresas, taxa avulsa, reembolso, outros — `CATEGORIAS`). Nasceu para contas **sem NF**; desde a migration 255 (07/12/2026) o cliente indica **"Sem nota fiscal" / "Com nota fiscal"** (`tem_nota_fiscal`, padrão sem nota); "Com NF" aparece como selo nas listas do cliente e da CCI e como campo no detalhe do admin. É só a indicação — não há vínculo com a nota.
+- **Criação (cliente, `criar`)**: descrição obrigatória; valor > 0; categoria default `outros`; **beneficiário (nome e CPF/CNPJ) opcional** (a tela mostra "(opcional)"); documento do beneficiário só dígitos; `beneficiario_tipo ∈ {pf, pj}`. Anexos no bucket `outras-contas` (`{cliente}/{conta}/{ts}-{nome}`), rollback do arquivo se o insert falhar.
 - **Status (CHECK da migração 065):**
   - `enviada` ("Aguardando lançamento") — ao criar; ou ao **corrigir e reenviar** uma devolvida (`ClienteOutrasContas`: `atualizar(..., { status: 'enviada', enviada_em })`).
   - `lancada` — admin `marcarLancada` (grava `lancada_em/por`, limpa motivo).

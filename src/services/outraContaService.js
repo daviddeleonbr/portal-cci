@@ -1,9 +1,10 @@
 // ============================================================
 // Service de Outras Contas a Pagar (BPO)
 //
-// Contas que o cliente precisa pagar mas não têm NF (adiantamentos,
-// empréstimos, transferências etc). Cliente envia → admin marca como
-// lançada ou devolve com motivo.
+// Contas que o cliente envia pra CCI lançar (adiantamentos, empréstimos,
+// transferências etc). Nasceu só pra contas SEM NF; desde a 255 o cliente
+// marca se a conta tem nota (`tem_nota_fiscal`). Cliente envia → admin marca
+// como lançada ou devolve com motivo.
 // ============================================================
 
 import { supabase } from '../lib/supabase';
@@ -104,6 +105,7 @@ export async function criar(payload) {
     beneficiario_tipo:      payload.beneficiario_tipo || null,
     forma_pagamento:        payload.forma_pagamento || null,
     observacao:             payload.observacao?.trim() || null,
+    tem_nota_fiscal:        payload.tem_nota_fiscal === true,
     status: 'enviada',
     enviada_em: new Date().toISOString(),
   };
