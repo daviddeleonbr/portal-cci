@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detalharSangrias } from './caixaAdministrativo';
+import { detalharSangrias, agruparConciliacoesPorDeposito, agruparEntradasPorTurno, agruparLinhasPorTurno } from './caixaAdministrativo';
 
 // Dados reais (resumidos) da Dona Rosa II em 23/11/2026: 2º turno, caixa 3169593,
 // transferência de 4.740,00 para o CAIXA ESCRITORIO (conta 81879) = 3 sangrias.
@@ -62,5 +62,68 @@ describe('caixa administrativo — sangria por sangria', () => {
   it('ignora sangria sem dinheiro e separa por empresa', () => {
     const extras = [sg(1, 0, '09:00', { cheque: 50 }), sg(2, 4740, '09:00', { empresaCodigo: 999 })];
     expect(detalharSangrias([mov()], [...sangrias, ...extras], nomes)).toHaveLength(3);
+  });
+});
+
+describe('caixa administrativo — relatório de conciliações por depósito', () => {
+  const it_ = (item_chave, lado, data, valor) => ({ item_chave, lado, data, valor, descricao: item_chave });
+  const conc = (id, itens) => ({ id, empresa_codigo: 1, conta_codigo: 9, itens });
+
+  it('agrupa as entradas no dia do depósito, com totais e diferença', () => {
+    const lista = [
+      conc('a', [it_('m:10:s:1', 'entrada', '2026-12-01', 700), it_('m:10:s:2', 'entrada', '2026-12-02', 300.5), it_('m:50', 'saida', '2026-12-03', 1000)]),
+      conc('b', [it_('m:11', 'entrada', '2026-12-03', 200), it_('m:60', 'saida', '2026-12-03', 200)]),
+      conc('c', [it_('m:12', 'entrada', '2026-11-30', 90), it_('m:70', 'saida', '2026-12-01', 90)]),
+    ];
+    const dias = agruparConciliacoesPorDeposito(lista, { de: '2026-12-01', ate: '2026-12-07' });
+    expect(dias.map(d => d.data)).toEqual(['2026-12-01', '2026-12-03']);
+    const d3 = dias[1];
+    expect(d3.grupos.map(g => g.id)).toEqual(['a', 'b']);
+    expect(d3.grupos[0].entradas).toHaveLength(2);
+    expect(d3.grupos[0].totalEntradas).toBe(1000.5);
+    expect(d3.grupos[0].diferenca).toBe(0.5);
+    expect(d3.totalSaidas).toBe(1200);
+    // entrada de antes do período aparece no grupo do depósito
+    expect(dias[0].grupos[0].entradas[0].data).toBe('2026-11-30');
+  });
+
+  it('usa a data da última saída e ignora depósito fora do período', () => {
+    const lista = [
+      conc('x', [it_('m:1', 'entrada', '2026-12-01', 100), it_('m:2', 'saida', '2026-12-02', 50), it_('m:3', 'saida', '2026-12-09', 50)]),
+      conc('y', [it_('m:4', 'entrada', '2026-12-02', 10), it_('m:5', 'saida', '2026-12-04', 10)]),
+    ];
+    const dias = agruparConciliacoesPorDeposito(lista, { de: '2026-12-01', ate: '2026-12-07' });
+    expect(dias.map(d => d.data)).toEqual(['2026-12-04']);
+  });
+});
+
+describe('agruparEntradasPorTurno', () => {
+  it('junta as sangrias da mesma transferência e mantém o resto separado', () => {
+    const en = (item_chave, data, valor, descricao) => ({ item_chave, lado: 'entrada', data, valor, descricao });
+    const g = agruparEntradasPorTurno([
+      en('m:10:s:1', '2026-11-27', 1000, 'SANGRIA CAIXA 27/11/2026 2º TURNO 001 -> ADMIN · 16:54 · FULANO'),
+      en('m:10:s:2', '2026-11-27', 700.1, 'SANGRIA CAIXA 27/11/2026 2º TURNO 001 -> ADMIN · 19:32 · FULANO'),
+      en('m:11', '2026-11-27', 50, 'SUPRIMENTO'),
+      en('m:12:s:9', '2026-11-28', 900, 'SANGRIA CAIXA 28/11/2026 1º TURNO 001 -> ADMIN · 10:04 · BELTRANA'),
+      en('m:10:s:3', '2026-11-27', 0.2, 'SANGRIA CAIXA 27/11/2026 2º TURNO 001 -> ADMIN · 23:34 · FULANO'),
+    ]);
+    expect(g.map(x => x.chave)).toEqual(['m:10', 'i:m:11', 'm:12']);
+    expect(g[0]).toMatchObject({ qtd: 3, valor: 1700.3, turno: true, descricao: 'SANGRIA CAIXA 27/11/2026 2º TURNO 001 -> ADMIN' });
+    expect(g[1]).toMatchObject({ qtd: 1, turno: false, descricao: 'SUPRIMENTO' });
+  });
+});
+
+describe('agruparLinhasPorTurno', () => {
+  it('junta as sangrias consecutivas da mesma transferência numa linha do turno', () => {
+    const sg = (id, mov, valor, saldo) => ({ id, movimentoContaCodigo: mov, tipo: 'credito', valor, saldo, sangria: { codigo: id }, chaveItem: `m:${mov}:s:${id}` });
+    const linhas = agruparLinhasPorTurno([
+      sg(1, 10, 1000, 1000), sg(2, 10, 700.1, 1700.1),
+      { id: 'x', movimentoContaCodigo: 11, tipo: 'debito', valor: 50, saldo: 1650.1, sangria: null, chaveItem: 'm:11' },
+      sg(3, 12, 0.2, 1650.3),
+    ]);
+    expect(linhas.map(l => l.chaveItem)).toEqual(['m:10', 'm:11', 'm:12']);
+    expect(linhas[0]).toMatchObject({ valor: 1700.1, saldo: 1700.1, sangria: null });
+    expect(linhas[0].turno.sangrias).toHaveLength(2);
+    expect(linhas[1].turno).toBeUndefined();
   });
 });

@@ -2,6 +2,25 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.39.0",
+      "data": "2026-12-08",
+      "resumo": "Caixa Administrativo: relatório das conciliações agrupadas por depósito.",
+      "itens": [
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Conciliações por depósito",
+          "descricao": "No Caixa Administrativo, a nova aba \"Conciliações por depósito\" mostra cada depósito no dia em que foi feito, com as entradas que serviram de base para ele logo abaixo, a soma e a diferença, se houver. Dá para ver as entradas sangria por sangria ou somadas por turno."
+        },
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Sangrias agrupadas por turno no Extrato",
+          "descricao": "No Extrato do Caixa Administrativo, escolha ver as sangrias uma a uma ou agrupadas por turno. Conciliando com a visão por turno, o turno entra inteiro na conciliação."
+        }
+      ]
+    },
+    {
       "versao": "1.38.0",
       "data": "2026-12-07",
       "resumo": "Contas recorrentes no Contas a pagar: lembretes para lançar no sistema as contas que se repetem.",

@@ -122,3 +122,90 @@ export function detalharSangrias(movimentos = [], sangrias = [], nomesFuncionari
   });
   return out;
 }
+
+// Relatório de conciliações por DEPÓSITO: cada conciliação vira um grupo no dia da
+// sua saída (depósito/transferência p/ o banco), com as entradas que serviram de
+// base para ela logo abaixo. Com mais de uma saída na mesma conciliação, vale a
+// data da última. Só entram as conciliações cujo depósito cai em [de, ate] — as
+// entradas aparecem mesmo que sejam de antes do período (vêm gravadas na conciliação).
+// conciliacoes: [{ id, empresa_codigo, conta_codigo, total_entradas, total_saidas, observacao,
+//                  criado_por_nome, criado_em, itens: [{ item_chave, lado, data, valor, descricao }] }]
+// Devolve [{ data, grupos: [{ id, conciliacao, saidas, entradas, totalEntradas, totalSaidas, diferenca }],
+//            totalEntradas, totalSaidas }] em ordem de data.
+export function agruparConciliacoesPorDeposito(conciliacoes = [], { de = null, ate = null } = {}) {
+  const porItem = (a, b) => String(a.data).localeCompare(String(b.data)) || String(a.item_chave).localeCompare(String(b.item_chave));
+  const dias = new Map();
+  conciliacoes.forEach(c => {
+    const itens = [...(c.itens || [])].sort(porItem);
+    const saidas = itens.filter(i => i.lado === 'saida');
+    const entradas = itens.filter(i => i.lado === 'entrada');
+    if (!saidas.length) return;
+    const data = String(saidas[saidas.length - 1].data).slice(0, 10);
+    if ((de && data < de) || (ate && data > ate)) return;
+    const totalEntradas = somaCent(entradas.map(i => ({ dinheiro: i.valor }))) / 100;
+    const totalSaidas = somaCent(saidas.map(i => ({ dinheiro: i.valor }))) / 100;
+    const grupo = {
+      id: c.id, conciliacao: c, saidas, entradas, totalEntradas, totalSaidas,
+      diferenca: Math.round((totalEntradas - totalSaidas) * 100) / 100,
+    };
+    if (!dias.has(data)) dias.set(data, { data, grupos: [], totalEntradas: 0, totalSaidas: 0 });
+    const d = dias.get(data);
+    d.grupos.push(grupo);
+    d.totalEntradas = Math.round((d.totalEntradas + totalEntradas) * 100) / 100;
+    d.totalSaidas = Math.round((d.totalSaidas + totalSaidas) * 100) / 100;
+  });
+  return [...dias.values()]
+    .sort((a, b) => a.data.localeCompare(b.data))
+    .map(d => ({ ...d, grupos: d.grupos.sort((a, b) => String(a.saidas[0].item_chave).localeCompare(String(b.saidas[0].item_chave))) }));
+}
+
+// Visão "por turno" do relatório de conciliações: junta as entradas que são sangrias
+// do mesmo turno numa linha só. As sangrias abertas de uma transferência compartilham
+// o movimento na chave (`m:<movimento>:s:<sangria>`); o resto (lançamento inteiro) fica
+// como está. A descrição do turno é a da sangria sem o sufixo " · hora · funcionário".
+// Devolve [{ chave, data, descricao, valor, qtd, turno, itens }] na ordem da 1ª entrada de cada grupo.
+export function agruparEntradasPorTurno(entradas = []) {
+  const grupos = new Map();
+  entradas.forEach(en => {
+    const m = /^(m:[^:]+):s:/.exec(String(en.item_chave || ''));
+    const chave = m ? m[1] : `i:${en.item_chave}`;
+    if (!grupos.has(chave)) {
+      grupos.set(chave, {
+        chave, data: en.data, turno: !!m, itens: [], valorCent: 0,
+        descricao: m ? String(en.descricao || '').split(' · ')[0].trim() : en.descricao,
+      });
+    }
+    const g = grupos.get(chave);
+    g.itens.push(en);
+    g.valorCent += Math.round(Number(en.valor || 0) * 100);
+  });
+  return [...grupos.values()].map(({ valorCent, ...g }) => ({ ...g, valor: valorCent / 100, qtd: g.itens.length }));
+}
+
+// Chave de conciliação do TURNO inteiro (a transferência de sangria do turno, sem abrir
+// por sangria). É a mesma do lançamento não aberto: o dinheiro é o mesmo.
+export const chaveTurno = (movimentoContaCodigo) => `m:${movimentoContaCodigo}`;
+
+// Extrato "agrupado por turno": as linhas de sangria abertas da mesma transferência
+// (consecutivas, mesmo movimento e lado) voltam a ser uma linha só, com a soma, o saldo
+// da última e chaveItem = chaveTurno(movimento). Demais linhas passam como estão.
+// A linha do turno leva `turno: { sangrias: [linhas originais] }` e sangria = null.
+export function agruparLinhasPorTurno(linhas = []) {
+  const out = [];
+  linhas.forEach(l => {
+    if (!l.sangria || l.movimentoContaCodigo == null) { out.push(l); return; }
+    const ult = out[out.length - 1];
+    if (ult?.turno && ult.movimentoContaCodigo === l.movimentoContaCodigo && ult.tipo === l.tipo) {
+      ult.turno.sangrias.push(l);
+      ult.valor = Math.round((ult.valor + Number(l.valor || 0)) * 100) / 100;
+      ult.saldo = l.saldo;
+      ult.saldoApi = l.saldoApi;
+      return;
+    }
+    out.push({
+      ...l, id: `${l.id}-turno`, sangria: null, chaveItem: chaveTurno(l.movimentoContaCodigo),
+      valor: Number(l.valor || 0), turno: { sangrias: [l] },
+    });
+  });
+  return out;
+}

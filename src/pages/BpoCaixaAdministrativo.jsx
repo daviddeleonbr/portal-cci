@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Wallet, Loader2, AlertCircle, RefreshCw, ArrowDownToLine, ArrowUpFromLine, Calendar, Building2, ChevronDown, Check,
-  CheckCircle2, Link2, X, FileText,
+  CheckCircle2, Link2, X, FileText, Layers,
 } from 'lucide-react';
 import * as conciliacaoService from '../services/caixaAdmConciliacaoService';
 import { getAdminSession } from '../lib/auth';
@@ -16,7 +16,7 @@ import * as contasBancariasService from '../services/clienteContasBancariasServi
 import { formatCurrency } from '../utils/format';
 import { useAnonimizador } from '../services/anonimizarService';
 import SeletorRedeBPO from '../components/ui/SeletorRedeBPO';
-import { detalharSangrias } from '../utils/caixaAdministrativo';
+import { detalharSangrias, agruparConciliacoesPorDeposito, agruparEntradasPorTurno, agruparLinhasPorTurno, chaveTurno } from '../utils/caixaAdministrativo';
 
 function toLocalDateStr(d) {
   const y = d.getFullYear();
@@ -113,6 +113,12 @@ export default function BpoCaixaAdministrativo() {
   const [conciliando, setConciliando] = useState(false);
   // Conciliação destacada em amarelo na tabela (clique numa linha conciliada)
   const [destaque, setDestaque] = useState(null);
+  // Visão: extrato da conta (padrão) ou relatório das conciliações agrupadas por depósito
+  const [visao, setVisao] = useState('extrato');
+  // Sangrias: 'sangria' = uma linha por sangria; 'turno' = a transferência do turno numa linha.
+  // Vale p/ o Extrato e o relatório; no Extrato também define como a conciliação é gravada
+  // (cada sangria ou o turno inteiro, chave m:<movimento>).
+  const [modoSangria, setModoSangria] = useState('sangria');
 
   useEffect(() => {
     (async () => {
@@ -462,12 +468,73 @@ export default function BpoCaixaAdministrativo() {
 
   const variasEmpresas = new Set(contasComMovimento.map(b => b.empresaId)).size > 1;
 
+  // Relatório "Conciliações por depósito": um quadro por (empresa, conta caixa), com as
+  // conciliações cujo depósito (saída) cai no período, no dia do depósito. Respeita os
+  // filtros de empresa e de contas. Usa só o que está gravado na conciliação.
+  const relatorioConciliacoes = useMemo(() => {
+    const codEmpresa = empresaSel ? Number(empresasDaRede.find(e => e.id === empresaSel)?.empresa_codigo) : null;
+    const nomeEmpresa = new Map(empresasDaRede.map(e => [Number(e.empresa_codigo), labelEmpresa(e)]));
+    const porConta = new Map();
+    conciliacoes.forEach(c => {
+      const conta = Number(c.conta_codigo), emp = Number(c.empresa_codigo);
+      if (!contasCaixa.has(conta)) return;
+      if (contasFiltro.size && !contasFiltro.has(conta)) return;
+      if (codEmpresa != null && emp !== codEmpresa) return;
+      const k = `${emp}|${conta}`;
+      if (!porConta.has(k)) {
+        const q = mapaContas.get(conta);
+        porConta.set(k, {
+          chave: k, empresaCodigo: emp, empresaNome: nomeEmpresa.get(emp) || `Empresa ${emp}`,
+          contaNome: q?.descricao || q?.nome || contasCaixa.get(conta)?.descricao || `Caixa #${conta}`, lista: [],
+        });
+      }
+      porConta.get(k).lista.push(c);
+    });
+    return [...porConta.values()].map(b => {
+      const dias = agruparConciliacoesPorDeposito(b.lista, { de: dataInicial, ate: dataFinal });
+      const tot = dias.reduce((t, d) => ({ entradas: t.entradas + d.totalEntradas, saidas: t.saidas + d.totalSaidas, n: t.n + d.grupos.length }), { entradas: 0, saidas: 0, n: 0 });
+      return { ...b, dias, totalEntradas: Math.round(tot.entradas * 100) / 100, totalSaidas: Math.round(tot.saidas * 100) / 100, qtd: tot.n };
+    }).filter(b => b.qtd > 0)
+      .sort((a, b) => a.empresaNome.localeCompare(b.empresaNome) || a.contaNome.localeCompare(b.contaNome));
+  }, [conciliacoes, contasCaixa, contasFiltro, empresaSel, empresasDaRede, labelEmpresa, mapaContas, dataInicial, dataFinal]);
+  const variasEmpresasRel = new Set(relatorioConciliacoes.map(b => b.empresaCodigo)).size > 1;
+
   // item_chave -> conciliação (com todos os itens dela)
   const conciliacaoPorItem = useMemo(() => {
     const m = new Map();
     conciliacoes.forEach(c => (c.itens || []).forEach(i => m.set(i.item_chave, c)));
     return m;
   }, [conciliacoes]);
+
+  // Conciliação da linha, nas duas granularidades: a sangria pode ter sido conciliada
+  // sozinha ou dentro do turno (chave do movimento); a linha do turno, inteira ou
+  // sangria a sangria — aí todas precisam estar conciliadas (parcial = não conciliada).
+  const conciliacaoDaLinha = useCallback((l) => {
+    if (!l?.chaveItem) return null;
+    const direta = conciliacaoPorItem.get(l.chaveItem);
+    if (direta) return direta;
+    if (l.sangria && l.movimentoContaCodigo != null) return conciliacaoPorItem.get(chaveTurno(l.movimentoContaCodigo)) || null;
+    return null;
+  }, [conciliacaoPorItem]);
+  // Linha do turno com só parte das sangrias conciliadas: { feitas, total } (senão null).
+  const turnoParcial = useCallback((l) => {
+    if (!l?.turno) return null;
+    const feitas = l.turno.sangrias.filter(sg => conciliacaoPorItem.has(sg.chaveItem)).length;
+    return feitas ? { feitas, total: l.turno.sangrias.length } : null;
+  }, [conciliacaoPorItem]);
+  const concLinha = useCallback((l) => {
+    const c = conciliacaoDaLinha(l);
+    if (c || !l?.turno) return c;
+    const p = turnoParcial(l);
+    // turno todo conciliado sangria a sangria: mostra a conciliação da 1ª (pode haver mais de uma)
+    return p && p.feitas === p.total ? conciliacaoPorItem.get(l.turno.sangrias[0].chaveItem) : null;
+  }, [conciliacaoDaLinha, turnoParcial, conciliacaoPorItem]);
+
+  // Blocos do Extrato na visão escolhida (por sangria ou agrupado por turno).
+  const blocosExtrato = useMemo(() => (modoSangria !== 'turno' ? contasComMovimento : contasComMovimento.map(b => {
+    const dias = b.dias.map(d => ({ ...d, linhas: agruparLinhasPorTurno(d.linhas) }));
+    return { ...b, dias, linhas: dias.flatMap(d => d.linhas) };
+  })), [contasComMovimento, modoSangria]);
 
   // Totais por bloco: entradas já conciliadas × pendentes (do período na tela).
   const resumoConciliacao = useMemo(() => {
@@ -476,15 +543,15 @@ export default function BpoCaixaAdministrativo() {
       let conc = 0, pend = 0;
       b.linhas.forEach(l => {
         if (l.tipo !== 'credito') return;
-        if (l.chaveItem && conciliacaoPorItem.has(l.chaveItem)) conc += l.valor; else pend += l.valor;
+        if (conciliacaoDaLinha(l)) conc += l.valor; else pend += l.valor;
       });
       r.set(b.chave, { conc, pend });
     });
     return r;
-  }, [contasComMovimento, conciliacaoPorItem]);
+  }, [contasComMovimento, conciliacaoDaLinha]);
 
   // Linhas marcadas (só do bloco da seleção) e o "saldo conciliado" = entradas − saídas marcadas.
-  const blocoSel = contasComMovimento.find(b => b.chave === selecao.bloco) || null;
+  const blocoSel = blocosExtrato.find(b => b.chave === selecao.bloco) || null;
   const linhasSel = useMemo(() => {
     if (!blocoSel) return [];
     const chaves = new Set(selecao.chaves);
@@ -497,7 +564,7 @@ export default function BpoCaixaAdministrativo() {
   const saldoSel = Math.round((totSelEntradas - totSelSaidas) * 100) / 100;
 
   const alternarSelecao = (bloco, l) => {
-    if (!l.chaveItem || conciliacaoPorItem.has(l.chaveItem)) return;
+    if (!l.chaveItem || concLinha(l) || turnoParcial(l)) return;
     setSelecao(s => {
       const base = s.bloco === bloco ? s.chaves : []; // marcar em outra conta recomeça a seleção
       const chaves = base.includes(l.chaveItem) ? base.filter(c => c !== l.chaveItem) : [...base, l.chaveItem];
@@ -525,7 +592,9 @@ export default function BpoCaixaAdministrativo() {
           valor: l.valor,
           descricao: l.sangria
             ? `${l.descricao} · ${[l.sangria.hora, l.sangria.funcionarioNome].filter(Boolean).join(' · ')}`
-            : l.descricao,
+            : l.turno
+              ? `${l.descricao} · ${l.turno.sangrias.length} sangria${l.turno.sangrias.length !== 1 ? 's' : ''}`
+              : l.descricao,
         })),
       });
       limparSelecao();
@@ -647,8 +716,36 @@ export default function BpoCaixaAdministrativo() {
           <p className="text-sm text-gray-600">Nenhum movimento encontrado nas contas caixa no período.</p>
         </div>
       ) : (
+        <>
+        <div role="tablist" aria-label="Visão" className="mb-4 inline-flex gap-1 rounded-xl bg-gray-100 p-1">
+          {[{ k: 'extrato', label: 'Extrato', icone: (cls) => <Wallet className={cls} /> },
+            { k: 'conciliacoes', label: 'Conciliações por depósito', icone: (cls) => <Layers className={cls} /> }].map(({ k, label, icone }) => (
+            <button key={k} type="button" role="tab" aria-selected={visao === k} onClick={() => setVisao(k)}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[13px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+                visao === k ? 'bg-white font-semibold text-gray-900 shadow-sm ring-1 ring-black/5' : 'font-medium text-gray-500 hover:text-gray-800'}`}>
+              {icone(`h-4 w-4 ${visao === k ? 'text-blue-600' : ''}`)} {label}
+            </button>
+          ))}
+        </div>
+        <div className="mb-4 ml-3 inline-flex flex-wrap items-center gap-2 align-top">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">Sangrias</span>
+          <div role="radiogroup" aria-label="Exibir sangrias" className="inline-flex gap-1 rounded-lg bg-gray-100 p-0.5">
+            {[{ k: 'sangria', label: 'Por sangria' }, { k: 'turno', label: 'Agrupadas por turno' }].map(({ k, label }) => (
+              <button key={k} type="button" role="radio" aria-checked={modoSangria === k}
+                onClick={() => { if (modoSangria !== k) { setModoSangria(k); limparSelecao(); } }}
+                title={k === 'turno' ? 'Uma linha por turno; ao conciliar, o turno entra inteiro' : 'Uma linha por sangria; ao conciliar, cada sangria entra separada'}
+                className={`rounded-md px-3 py-1 text-[12px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+                  modoSangria === k ? 'bg-white font-semibold text-gray-900 shadow-sm ring-1 ring-black/5' : 'font-medium text-gray-500 hover:text-gray-800'}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {visao === 'conciliacoes' ? (
+          <RelatorioConciliacoes blocos={relatorioConciliacoes} mostrarEmpresa={variasEmpresasRel} de={dataInicial} ate={dataFinal} modoEntradas={modoSangria} />
+        ) : (
         <div className="space-y-5">
-          {contasComMovimento.map(b => (
+          {blocosExtrato.map(b => (
             // Card com altura da janela (abaixo da barra de filtros fixa; 15rem = header + padding
             // + barra + margens, p/ a página não rolar com uma conta só): fica parado e só as
             // linhas rolam por dentro; cabeçalho das colunas e "Total do período" ficam presos.
@@ -705,7 +802,8 @@ export default function BpoCaixaAdministrativo() {
                           </td>
                         </tr>
                         {d.linhas.map(l => {
-                          const conc = l.chaveItem ? conciliacaoPorItem.get(l.chaveItem) : null;
+                          const conc = concLinha(l);
+                          const parcial = conc ? null : turnoParcial(l);
                           const marcada = selecao.bloco === b.chave && selecao.chaves.includes(l.chaveItem);
                           const destacada = !!conc && conc.id === destaque;
                           // Linha conciliada: o clique destaca (ou tira o destaque) da conciliação
@@ -726,6 +824,11 @@ export default function BpoCaixaAdministrativo() {
                                   className="inline-flex h-6 w-6 items-center justify-center rounded-full text-emerald-600 hover:bg-emerald-50">
                                   <CheckCircle2 className="h-4 w-4" />
                                 </button>
+                              ) : parcial ? (
+                                <span title={`${parcial.feitas} de ${parcial.total} sangrias deste turno já conciliadas — veja por sangria`}
+                                  className="inline-flex items-center rounded-full bg-amber-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-amber-700">
+                                  {parcial.feitas}/{parcial.total}
+                                </span>
                               ) : l.chaveItem ? (
                                 <input type="checkbox" checked={marcada} onChange={() => alternarSelecao(b.chave, l)}
                                   aria-label={`Marcar ${l.tipo === 'credito' ? 'entrada' : 'saída'} de ${formatCurrency(l.valor)} para conciliar`}
@@ -741,6 +844,12 @@ export default function BpoCaixaAdministrativo() {
                                   {l.sangria.funcionarioNome && <> · {l.sangria.funcionarioNome}</>}
                                   {l.sangria.coo && <> · COO {l.sangria.coo}</>}
                                   {l.sangria.observacao && <> · Obs.: {l.sangria.observacao}</>}
+                                </span>
+                              )}
+                              {l.turno && (
+                                <span className="block text-[11px] text-gray-500">
+                                  Turno · {l.turno.sangrias.length} sangria{l.turno.sangrias.length !== 1 ? 's' : ''}
+                                  {(() => { const nomes = [...new Set(l.turno.sangrias.map(x => x.sangria?.funcionarioNome).filter(Boolean))]; return nomes.length ? <> · {nomes.join(', ')}</> : null; })()}
                                 </span>
                               )}
                               {l.sangriasNaoConferem && (
@@ -793,6 +902,8 @@ export default function BpoCaixaAdministrativo() {
             </div>
           ))}
         </div>
+        )}
+        </>
       )}
 
       {/* Barra de conciliação: aparece com algo marcado. "Saldo conciliado" = entradas − saídas marcadas. */}
@@ -834,8 +945,129 @@ export default function BpoCaixaAdministrativo() {
       )}
 
       <ModalDetalheMovimento mov={detalheMov} onClose={() => setDetalheMov(null)}
-        conciliacao={detalheMov?.chaveItem ? conciliacaoPorItem.get(detalheMov.chaveItem) || null : null}
+        conciliacao={concLinha(detalheMov)}
         onDesfazer={async (id) => { await desfazerConciliacao(id); setDetalheMov(null); }} />
+    </div>
+  );
+}
+
+// Relatório "Conciliações por depósito": por conta caixa e por dia do depósito, cada
+// depósito (saída) com as entradas que serviram de base para ele logo abaixo.
+// Só leitura; desfazer continua no detalhe do lançamento (aba Extrato).
+// modoEntradas: 'sangria' = uma linha por sangria; 'turno' = sangrias do mesmo turno somadas.
+function RelatorioConciliacoes({ blocos, mostrarEmpresa, de, ate, modoEntradas }) {
+  if (!blocos.length) {
+    return (
+      <div className="bg-white rounded-2xl border border-gray-200/60 px-6 py-16 text-center shadow-sm">
+        <Layers className="h-8 w-8 text-gray-300 mx-auto mb-2" />
+        <p className="text-sm font-semibold text-gray-800 mb-1">Nenhum depósito conciliado no período</p>
+        <p className="text-xs text-gray-500">Concilie entradas com a saída na aba Extrato. O depósito aparece aqui no dia dele, de {formatDataBR(de)} a {formatDataBR(ate)}.</p>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-5">
+      {blocos.map(b => {
+        const diferencaTotal = Math.round((b.totalEntradas - b.totalSaidas) * 100) / 100;
+        return (
+          <div key={b.chave} className="bg-white rounded-2xl border border-gray-200/60 shadow-sm overflow-hidden flex flex-col max-h-[calc(100dvh-15rem)]">
+            <div className="shrink-0 px-5 py-3 border-b border-gray-100 flex flex-wrap items-center gap-x-3 gap-y-1">
+              <Layers className="h-4 w-4 text-blue-500" />
+              <h3 className="text-sm font-semibold text-gray-800">{b.contaNome}</h3>
+              {mostrarEmpresa && <span className="inline-flex items-center gap-1 text-[11px] text-gray-500"><Building2 className="h-3 w-3" /> {b.empresaNome}</span>}
+              <span className="ml-auto text-[11px] text-gray-400">{b.qtd} depósito{b.qtd !== 1 ? 's' : ''} conciliado{b.qtd !== 1 ? 's' : ''}</span>
+            </div>
+            <div className="min-h-0 flex-1 overflow-auto overscroll-contain">
+              <table className="w-full text-sm">
+                <thead className="sticky top-0 z-10">
+                  <tr className="bg-gray-50 border-b border-gray-100 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
+                    <th className="text-left px-5 py-2.5 w-[110px]">Data</th>
+                    <th className="text-left px-3 py-2.5">Histórico</th>
+                    <th className="text-right px-3 py-2.5 w-[150px]">Entradas</th>
+                    <th className="text-right px-5 py-2.5 w-[150px]">Depósito</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {b.dias.map(d => (
+                    <React.Fragment key={d.data}>
+                      <tr className="bg-gray-50 border-t border-gray-200">
+                        <td className="px-5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-600" colSpan={4}>
+                          <span className="inline-flex items-center gap-1.5"><Calendar className="h-3 w-3 text-gray-400" />{formatDataBR(d.data)} · {DIAS_SEMANA_NOME[new Date(`${d.data}T00:00:00`).getDay()] || ''}</span>
+                        </td>
+                      </tr>
+                      {d.grupos.map(g => (
+                        <React.Fragment key={g.id}>
+                          {/* Depósito(s) da conciliação */}
+                          {g.saidas.map(sd => (
+                            <tr key={sd.item_chave} className="bg-[rgba(253,230,138,0.35)] dark:bg-[rgba(245,158,11,0.14)] shadow-[inset_3px_0_0_#f59e0b] border-t border-amber-200/60 dark:border-amber-500/20">
+                              <td className="px-5 py-2 text-[12px] text-gray-700 font-mono whitespace-nowrap">{formatDataBR(sd.data)}</td>
+                              <td className="px-3 py-2 text-[12.5px] font-semibold text-gray-900">
+                                <span className="inline-flex items-start gap-1.5"><ArrowUpFromLine className="h-3.5 w-3.5 mt-0.5 shrink-0 text-red-500" /><span className="line-clamp-2">{sd.descricao || 'Depósito'}</span></span>
+                                <span className="block pl-5 text-[10.5px] font-normal text-gray-500">
+                                  {g.entradas.length} entrada{g.entradas.length !== 1 ? 's' : ''}
+                                  {modoEntradas === 'turno' && (() => { const n = agruparEntradasPorTurno(g.entradas).filter(t => t.turno).length; return n ? ` em ${n} turno${n !== 1 ? 's' : ''}` : ''; })()} · conciliado{g.conciliacao.criado_por_nome ? ` por ${g.conciliacao.criado_por_nome}` : ''} em {new Date(g.conciliacao.criado_em).toLocaleDateString('pt-BR')}
+                                  {g.conciliacao.observacao && <> · Obs.: {g.conciliacao.observacao}</>}
+                                </span>
+                              </td>
+                              <td />
+                              <td className="px-5 py-2 text-right font-mono tabular-nums text-[12.5px] font-semibold text-red-600 whitespace-nowrap">{formatCurrency(Number(sd.valor))}</td>
+                            </tr>
+                          ))}
+                          {/* Entradas que serviram de base para o depósito */}
+                          {modoEntradas === 'turno' ? agruparEntradasPorTurno(g.entradas).map(t => (
+                            <tr key={t.chave} className="border-t border-gray-50">
+                              <td className="px-5 py-1.5 text-[11.5px] text-gray-500 font-mono whitespace-nowrap pl-9">{formatDataBR(t.data)}</td>
+                              <td className="px-3 py-1.5 text-[12px] text-gray-700">
+                                <span className="block border-l-2 border-gray-200 pl-3">
+                                  <span className="line-clamp-2">{t.descricao || '—'}</span>
+                                  {t.turno && <span className="block text-[10.5px] text-gray-500">{t.qtd} sangria{t.qtd !== 1 ? 's' : ''}</span>}
+                                </span>
+                              </td>
+                              <td className="px-3 py-1.5 text-right font-mono tabular-nums text-[12px] text-emerald-700 whitespace-nowrap">{formatCurrency(t.valor)}</td>
+                              <td />
+                            </tr>
+                          )) : g.entradas.map(en => (
+                            <tr key={en.item_chave} className="border-t border-gray-50">
+                              <td className="px-5 py-1.5 text-[11.5px] text-gray-500 font-mono whitespace-nowrap pl-9">{formatDataBR(en.data)}</td>
+                              <td className="px-3 py-1.5 text-[12px] text-gray-700"><span className="line-clamp-2 border-l-2 border-gray-200 pl-3">{en.descricao || '—'}</span></td>
+                              <td className="px-3 py-1.5 text-right font-mono tabular-nums text-[12px] text-emerald-700 whitespace-nowrap">{formatCurrency(Number(en.valor))}</td>
+                              <td />
+                            </tr>
+                          ))}
+                          <tr className="border-t border-gray-100 text-[11.5px]">
+                            <td />
+                            <td className="px-3 py-1.5 text-gray-500">
+                              Soma das entradas
+                              {g.diferenca !== 0 && <span className="ml-2 font-semibold text-amber-600">diferença {formatCurrency(g.diferenca)}</span>}
+                            </td>
+                            <td className="px-3 py-1.5 text-right font-mono tabular-nums font-semibold text-emerald-700 whitespace-nowrap">{formatCurrency(g.totalEntradas)}</td>
+                            <td className="px-5 py-1.5 text-right font-mono tabular-nums font-semibold text-red-600 whitespace-nowrap">{formatCurrency(g.totalSaidas)}</td>
+                          </tr>
+                        </React.Fragment>
+                      ))}
+                      <tr className="bg-blue-50/40 dark:bg-[rgba(47,135,127,0.16)] dark:border-y dark:border-white/5 text-[12px] font-semibold">
+                        <td className="px-5 py-2 text-gray-700" colSpan={2}>Total do dia {formatDataBR(d.data)} · {d.grupos.length} depósito{d.grupos.length !== 1 ? 's' : ''}</td>
+                        <td className="px-3 py-2 text-right font-mono tabular-nums text-emerald-700">{formatCurrency(d.totalEntradas)}</td>
+                        <td className="px-5 py-2 text-right font-mono tabular-nums text-red-600">{formatCurrency(d.totalSaidas)}</td>
+                      </tr>
+                    </React.Fragment>
+                  ))}
+                </tbody>
+                <tfoot className="sticky bottom-0 z-10">
+                  <tr className="border-t border-gray-200 bg-gray-50 text-[12.5px] font-semibold shadow-[0_-1px_0_rgba(0,0,0,0.06)]">
+                    <td className="px-5 py-2.5 text-gray-700" colSpan={2}>
+                      Total do período
+                      {diferencaTotal !== 0 && <span className="ml-2 text-[11.5px] text-amber-600">diferença {formatCurrency(diferencaTotal)}</span>}
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-mono tabular-nums text-emerald-700">{formatCurrency(b.totalEntradas)}</td>
+                    <td className="px-5 py-2.5 text-right font-mono tabular-nums text-red-600">{formatCurrency(b.totalSaidas)}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
