@@ -1941,6 +1941,29 @@ Convenções nas tabelas de colunas: `NN` = NOT NULL; `PK`; `UQ` = unique na col
 **RLS:** habilitado (204)
 - `bpo_layout_arquivo_cartao_adm`: for all using (cci_is_admin()) with check (cci_is_admin()) (204)
 
+### bpo_cp_recorrentes / bpo_cp_recorrente_lancamentos / bpo_cp_recorrente_avisos
+Contas recorrentes do BPO › Contas a pagar (lembretes da CCI para lançar no sistema). **Migration:** 256 (aplicada em 07/12/2026; testada com rollback e na tela — cadastro, contador do cabeçalho, bloco do topo, marcação e exclusão).
+
+`bpo_cp_recorrentes`: `id` uuid PK · `cliente_id` FK clientes (cascade) · `descricao` text NN (1–200) · `fornecedor` text (≤ 200) · `valor_previsto` numeric(14,2) ≥ 0 · `frequencia` ∈ {dias_mes, dias_semana, dias_ano} · `dias_mes` smallint[] (1–31) · `dias_semana` smallint[] (isodow 1–7) · `dias_ano` text[] (`MM-DD`, CHECK por regex) · `antecedencia_dias` smallint 0–31 (default 3) · `observacao` (≤ 500) · `ativo` · `inicio` date (default hoje em Brasília) · `criado_por` (default `cci_jwt_usuario_id()`), `criado_por_nome`, `criado_em`, `atualizado_em` (trigger). CHECK `bpo_cp_recorrentes_tem_dia`: a lista da frequência não pode ser vazia. Índice parcial `(cliente_id) where ativo`.
+
+`bpo_cp_recorrente_lancamentos`: `recorrente_id` FK (cascade) · `vencimento` date (data da ocorrência) · `situacao` ∈ {lancado, nao_havera} · `valor` numeric ≥ 0 · `observacao` ≤ 500 · `marcado_por` (default JWT), `marcado_por_nome`, `marcado_em`. **Único** `(recorrente_id, vencimento)`; sem linha = pendente.
+
+`bpo_cp_recorrente_avisos`: PK `(recorrente_id, vencimento)`, `avisado_em` — o que o job já avisou no sino.
+
+- **RLS:** recorrentes = `for all` `cci_is_admin() and exists (clientes c where c.id = cliente_id)` (o EXISTS aplica o escopo de redes via `clientes_sel`); lançamentos = admin + EXISTS na conta; avisos = só SELECT para admin (escrita só pela função). `authenticated`: CRUD nas duas primeiras, SELECT em avisos; sem `anon`. Recorrentes e lançamentos no `supabase_realtime`.
+- **Funções:** `bpo_cp_recorrente_no_dia(r, data)` (mesma regra de `cci_rotina_no_dia`); `bpo_cp_recorrentes_avisar()` SECURITY DEFINER (revogada de public/anon/authenticated) — chamada pelo pg_cron `bpo-cp-recorrentes-avisos` (`*/30 * * * *`), só a partir das 07:00 de Brasília; notifica via `cci_notificar` os `cci_admins_com_permissao('bpo_contas_pagar')` que passam em `cci_acesso_ve_empresa` (escopo só do N1).
+
+### cci_caixa_adm_conciliacao / cci_caixa_adm_conciliacao_item
+Conciliação do Caixa Administrativo (entradas × saídas de uma conta caixa Webposto). **Migration:** 252 (aplicada em 04/12/2026; testada com rollback e na tela — conciliar, detalhe e desfazer).
+
+`cci_caixa_adm_conciliacao` (cabeçalho): `id` uuid PK · `chave_api_id` uuid NN FK → chaves_api (cascade) · `empresa_codigo`, `conta_codigo` bigint NN · `total_entradas`, `total_saidas` numeric(14,2) · `observacao` text · `criado_por` uuid default `cci_jwt_usuario_id()` · `criado_por_nome` text · `criado_em` timestamptz.
+
+`cci_caixa_adm_conciliacao_item`: `id` uuid PK · `conciliacao_id` FK (cascade) · `chave_api_id` FK · `empresa_codigo`, `conta_codigo` · `item_chave` text NN (`m:<movimentoContaCodigo>` ou `m:<mov>:s:<sangriaCodigo>`) · `lado` ∈ {entrada, saida} · `movimento_conta_codigo`, `sangria_codigo` bigint · `data` date NN · `valor` numeric NN · `descricao` text (data/valor/descrição do momento da conciliação: os lançamentos vêm da API Quality, não do banco).
+
+- **Único:** `(chave_api_id, item_chave)` — um lançamento só entra em uma conciliação. Índices `(chave_api_id, conta_codigo, data)` e `(conciliacao_id)`.
+- **RLS (as duas):** `for all using/with check (cci_is_admin() and cci_admin_ve_rede(chave_api_id, null))`. `authenticated`: select/insert/delete; sem `anon`.
+- **RPC** `cci_caixa_adm_conciliar(p_chave_api_id, p_empresa_codigo, p_conta_codigo, p_itens jsonb, p_observacao, p_criado_por_nome) → uuid` — SECURITY INVOKER (vale a RLS), grava cabeçalho + itens numa transação, exige ≥1 entrada e ≥1 saída; item repetido → 23505. Desfazer = `delete` do cabeçalho (cascade).
+
 ### boavista_eextrato_config
 Credenciais da API Boa Vista e-extrato por rede (Diagnosticar › API Boa Vista). **Migration:** 251 (aplicada em 03/12/2026; front publicado na 1.35.0).
 

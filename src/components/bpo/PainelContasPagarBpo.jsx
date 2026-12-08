@@ -14,7 +14,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle, CalendarClock, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Circle, ListPlus,
   Clock, Landmark, Loader2, Search, Settings2, Tag, Undo2, X,
-  Ban, Copy, FilePlus2, FileText, MessageCircle, Pencil, Printer, UserRound,
+  Ban, Copy, FilePlus2, FileText, MessageCircle, Pencil, Printer, Repeat, UserRound,
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import Modal from '../ui/Modal';
@@ -25,6 +25,10 @@ import { useAtualizacaoAutomatica } from '../../hooks/useAtualizacaoAutomatica';
 import * as cpService from '../../services/bpoContasPagarService';
 import { formatCurrency } from '../../utils/format';
 import { ehDiaUtil, isoDate } from '../../utils/diasUteis';
+import * as recService from '../../services/bpoContasRecorrentesService';
+import { AbaRecorrentes, ModalMarcar, ModalRecorrente, SecaoRecorrentes } from './ContasRecorrentesBpo';
+import { useContasRecorrentes } from '../../hooks/useContasRecorrentes';
+import { faixaRecorrentes, lembretesDoDia } from '../../utils/contasRecorrentes';
 
 // ─── Helpers ─────────────────────────────────────────────────
 const DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
@@ -77,7 +81,7 @@ function ChipSituacao({ s, curto = false }) {
 //   ehAdmin: CCI (inclui/desfaz e também autoriza)
 //   podeAutorizar: cliente com 'bpo_contas_pagar_autorizar'
 //   usuarioNome, recarga (número: muda → busca de novo no ERP)
-export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, ehAdmin = false, podeAutorizar = false, usuarioNome = '', recarga = 0 }) {
+export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, ehAdmin = false, podeAutorizar = false, usuarioNome = '', recarga = 0, abaInicial = null }) {
   const celular = useEhCelular();
   const hoje = isoDate(new Date());
 
@@ -88,7 +92,9 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
   const [statusMap, setStatusMap] = useState(new Map());
   const [erroStatus, setErroStatus] = useState(null);
 
-  const [aba, setAba] = useState('dia');
+  const [aba, setAba] = useState(abaInicial === 'recorrentes' && ehAdmin ? 'recorrentes' : 'dia');
+  // link do lembrete do cabeçalho com a tela já aberta
+  useEffect(() => { if (abaInicial === 'recorrentes' && ehAdmin) setAba('recorrentes'); }, [abaInicial, ehAdmin]);
   const [prazo, setPrazo] = useState('todos'); // aba Todas: todos | vencidas | futuras
   const [filtroSit, setFiltroSit] = useState('todas');
   const [empresaFiltro, setEmpresaFiltro] = useState('');
@@ -111,8 +117,15 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
   const [avulsos, setAvulsos] = useState([]);
   const [editAvulso, setEditAvulso] = useState(null); // {} = novo; linha = editar
   const [relatorio, setRelatorio] = useState(false);
+  // Contas recorrentes (só CCI, migração 256): lembretes p/ lançar no sistema
+  const [editRec, setEditRec] = useState(null); // {} = nova; linha = editar
+  const [marcarRec, setMarcarRec] = useState(null); // { o, situacao }
+  const [erroRec, setErroRec] = useState(null);
 
   const idsEmpresas = useMemo(() => (empresas || []).map(e => e.id), [empresas]);
+  const faixaRec = faixaRecorrentes(mes, hoje);
+  const rec = useContasRecorrentes({ empresas, ativo: ehAdmin, de: faixaRec.de, ate: faixaRec.ate, hoje });
+  const recDaEmpresa = useMemo(() => rec.ocorrencias.filter(o => !empresaFiltro || o.clienteId === empresaFiltro), [rec.ocorrencias, empresaFiltro]);
   const chaveIds = idsEmpresas.join(',');
   const multiEmpresa = idsEmpresas.length > 1;
 
@@ -334,6 +347,35 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
   // Contas do ciclo do dia ainda fora do banco (aviso p/ a CCI)
   const pendentesCiclo = lista.filter(t => (!empresaFiltro || t.clienteId === empresaFiltro) && t.situacao === 'a_incluir'
     && t.vencimentoEfetivo && t.vencimentoEfetivo <= cicloAte(t, diaAtual));
+  // Contas recorrentes
+  const salvarRecorrente = async (r) => {
+    setSalvando(true); setErroRec(null);
+    try { await recService.salvar(r, { usuarioNome }); await rec.recarregar(); setEditRec(null); }
+    catch (e) { setErroRec(e.message); }
+    finally { setSalvando(false); }
+  };
+  const excluirRecorrente = async (r) => {
+    setSalvando(true); setErroRec(null);
+    try { await recService.excluir(r.id); await rec.recarregar(); setEditRec(null); }
+    catch (e) { setErroRec(e.message); }
+    finally { setSalvando(false); }
+  };
+  const confirmarMarcacao = async ({ valor, observacao }) => {
+    setSalvando(true); setErroRec(null);
+    try {
+      await recService.marcar({ recorrenteId: marcarRec.o.recorrente.id, vencimento: marcarRec.o.data, situacao: marcarRec.situacao, valor, observacao }, { usuarioNome });
+      await rec.recarregar(); setMarcarRec(null);
+    } catch (e) { setErroRec(e.message); }
+    finally { setSalvando(false); }
+  };
+  const desfazerMarcacao = async (o) => {
+    setSalvando(true); setErroRec(null);
+    try { await recService.desmarcar(o.recorrente.id, o.data); await rec.recarregar(); }
+    catch (e) { setErroRec(e.message); }
+    finally { setSalvando(false); }
+  };
+  const abrirMarcar = (o, situacao) => { setErroRec(null); setMarcarRec({ o, situacao }); };
+  const lembretesHoje = ehAdmin ? lembretesDoDia(recDaEmpresa, hoje) : [];
   const salvarDias = async (itens) => {
     setSalvando(true); setErroAcao(null);
     try {
@@ -375,6 +417,14 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
         <SecaoForaDoSistema avulsos={avulsosDia} multiEmpresa={multiEmpresa} />
       )}
 
+      {/* Contas recorrentes a lançar (CCI): fixas no topo, em todas as abas, até alguém marcar */}
+      {ehAdmin && aba !== 'recorrentes' && (
+        <SecaoRecorrentes titulo="Contas recorrentes para lançar no sistema"
+          subtitulo="Ficam aqui desde o início do aviso (antecedência) até alguém marcar “Lançado no sistema”."
+          itens={lembretesHoje} empresas={empresas} onVerTodas={() => setAba('recorrentes')}
+          onMarcar={abrirMarcar} onDesfazer={desfazerMarcacao} salvando={salvando} />
+      )}
+
       {(ehAdmin || visaoCliente === 'mais') && (<>
       {/* Cards */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -392,10 +442,15 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
       <div className="rounded-2xl border border-gray-200/60 bg-white p-3 shadow-sm">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="inline-flex w-full rounded-xl bg-gray-100 p-1 lg:w-auto" role="tablist">
-            {[['dia', `Do dia`], ['agenda', 'Agenda'], ['todas', 'Todas']].map(([k, r]) => (
+            {[['dia', `Do dia`], ['agenda', 'Agenda'], ['todas', 'Todas'], ...(ehAdmin ? [['recorrentes', 'Recorrentes']] : [])].map(([k, r]) => (
               <button key={k} type="button" role="tab" aria-selected={aba === k} onClick={() => setAba(k)}
                 className={`flex-1 rounded-lg px-4 py-2 text-sm font-semibold transition lg:flex-none ${aba === k ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}>
                 {r}
+                {k === 'recorrentes' && lembretesDoDia(recDaEmpresa, hoje).length > 0 && (
+                  <span className="ml-1.5 rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-bold text-white" title="Contas recorrentes a lançar">
+                    {lembretesDoDia(recDaEmpresa, hoje).length}
+                  </span>
+                )}
               </button>
             ))}
           </div>
@@ -406,13 +461,13 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
               <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Fornecedor, documento…"
                 className="h-10 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 lg:w-60" />
             </label>
-            <select value={filtroSit} onChange={e => setFiltroSit(e.target.value)} aria-label="Situação"
+            {aba !== 'recorrentes' && <select value={filtroSit} onChange={e => setFiltroSit(e.target.value)} aria-label="Situação"
               className="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm">
               <option value="todas">Todas as situações</option>
               <option value="a_incluir">A incluir no banco</option>
               <option value="incluida">Aguardando autorização</option>
               <option value="autorizada">Autorizadas</option>
-            </select>
+            </select>}
             {multiEmpresa && (
               <select value={empresaFiltro} onChange={e => setEmpresaFiltro(e.target.value)} aria-label="Empresa"
                 className="h-10 min-w-0 rounded-lg border border-gray-200 bg-white px-3 text-sm lg:max-w-56">
@@ -445,11 +500,22 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
 
       {aba === 'agenda' && (
         <CalendarioMes mes={mes} setMes={(m) => { setMes(m); setDiaSel(null); }} hoje={hoje} titulos={filtrada} dias={diasAtivos}
-          diaSel={diaSel} setDiaSel={setDiaSel} celular={celular} />
+          diaSel={diaSel} setDiaSel={setDiaSel} celular={celular} recorrentes={ehAdmin ? recDaEmpresa : []} />
       )}
+      {aba === 'agenda' && ehAdmin && diaSel && (
+        <SecaoRecorrentes titulo="Contas recorrentes deste dia" subtitulo="Pelo dia de pagamento (vencimento no fim de semana/feriado vai para o próximo dia útil)"
+          itens={recDaEmpresa.filter(o => o.vencimentoEfetivo === diaSel)} empresas={empresas}
+          onMarcar={abrirMarcar} onDesfazer={desfazerMarcacao} salvando={salvando} />
+      )}
+      {erroRec && !editRec && !marcarRec && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">Contas recorrentes: {erroRec}</p>}
 
       {/* Lista (no "Do dia", separada pela conta bancária do pagamento) */}
-      {aba === 'dia' ? (
+      {aba === 'recorrentes' ? (
+        <AbaRecorrentes dados={rec} empresas={empresas} empresaFiltro={empresaFiltro} busca={busca} hoje={hoje}
+          mes={mes} setMes={setMes} salvando={salvando}
+          onNova={() => { setErroRec(null); setEditRec({}); }} onEditar={(r) => { setErroRec(null); setEditRec(r); }}
+          onMarcar={abrirMarcar} onDesfazer={desfazerMarcacao} />
+      ) : aba === 'dia' ? (
         <ListasPorConta titulo={`Pagamento do dia · ${tituloDia}`} titulos={visiveis}
           vazio={ehAdmin ? 'Nenhuma conta para pagar neste dia. Use "Montar pagamento do dia" para trazer contas de outros dias.' : 'Nenhuma conta para pagar neste dia.'}
           listaProps={{ multiEmpresa, celular, podeSelecionar, selecionavel, selecionados, alternar, alternarVarios, onAbrir: setDetalhe, hoje }} />
@@ -474,6 +540,17 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
           dia={diaAtual} salvando={salvando} erro={erroAcao} contasSugeridas={contasSugeridas}
           onFechar={() => { setEditAvulso(null); setErroAcao(null); }}
           onSalvar={salvarAvulso} onExcluir={removerAvulso} />
+      )}
+
+      {editRec && (
+        <ModalRecorrente key={editRec.id || 'nova'} inicial={editRec} empresas={empresas}
+          empresaPadrao={empresaFiltro || (empresas?.length === 1 ? empresas[0].id : '')}
+          salvando={salvando} erro={erroRec} onFechar={() => { setEditRec(null); setErroRec(null); }}
+          onSalvar={salvarRecorrente} onExcluir={excluirRecorrente} />
+      )}
+      {marcarRec && (
+        <ModalMarcar key={marcarRec.o.chave + marcarRec.situacao} dados={marcarRec} salvando={salvando} erro={erroRec}
+          onFechar={() => { setMarcarRec(null); setErroRec(null); }} onConfirmar={confirmarMarcacao} />
       )}
 
       {relatorio && (
@@ -544,7 +621,7 @@ function CardResumo({ rotulo, lista, Icone, tom, sub, onClick, destaque }) {
 }
 
 // ─── Calendário do mês (agenda) ──────────────────────────────
-function CalendarioMes({ mes, setMes, hoje, titulos, dias, diaSel, setDiaSel, celular }) {
+function CalendarioMes({ mes, setMes, hoje, titulos, dias, diaSel, setDiaSel, celular, recorrentes = [] }) {
   const [ano, m] = mes.split('-').map(Number);
   const primeiro = new Date(ano, m - 1, 1);
   const diasNoMes = new Date(ano, m, 0).getDate();
@@ -558,6 +635,16 @@ function CalendarioMes({ mes, setMes, hoje, titulos, dias, diaSel, setDiaSel, ce
     return mapa;
   }, [titulos, mes]);
   const totalMes = [...porDia.values()].flat();
+  // Contas recorrentes (CCI): pelo dia de pagamento; pendentes contam no marcador
+  const recPorDia = useMemo(() => {
+    const mapa = new Map();
+    recorrentes.forEach(o => {
+      if (!o.vencimentoEfetivo?.startsWith(mes)) return;
+      if (!mapa.has(o.vencimentoEfetivo)) mapa.set(o.vencimentoEfetivo, []);
+      mapa.get(o.vencimentoEfetivo).push(o);
+    });
+    return mapa;
+  }, [recorrentes, mes]);
   const mover = (d) => { const n = new Date(ano, m - 1 + d, 1); setMes(`${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}`); };
   const celulas = [];
   for (let i = 0; i < primeiro.getDay(); i++) celulas.push(null);
@@ -597,6 +684,8 @@ function CalendarioMes({ mes, setMes, hoje, titulos, dias, diaSel, setDiaSel, ce
           ts.forEach(t => { cont[t.situacao] += 1; });
           const fimSemana = [0, 6].includes(paraData(iso).getDay());
           const diaPagto = dias?.length > 0 && ehDiaPagamento(iso, dias);
+          const recs = recPorDia.get(iso) || [];
+          const recPend = recs.filter(o => o.situacao === 'pendente').length;
           return (
             <button key={iso} type="button" onClick={() => setDiaSel(sel ? null : iso)} aria-pressed={sel}
               aria-label={`${dataBR(iso)}${diaPagto ? ' (dia de pagamento)' : ''}: ${ts.length} título(s), ${formatCurrency(total)}`}
@@ -605,7 +694,15 @@ function CalendarioMes({ mes, setMes, hoje, titulos, dias, diaSel, setDiaSel, ce
                 <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-semibold ${ehHoje ? 'bg-blue-700 text-white' : passado ? 'text-gray-400' : 'text-gray-800'}`}>
                   {Number(iso.slice(8))}
                 </span>
-                {diaPagto && <Landmark className="h-3 w-3 text-blue-700" aria-hidden="true" />}
+                <span className="flex items-center gap-1">
+                  {recs.length > 0 && (
+                    <span title={`${recs.length} conta(s) recorrente(s)${recPend ? `, ${recPend} a lançar` : ', todas lançadas'}`}
+                      className={`inline-flex items-center gap-0.5 rounded px-1 text-[9px] font-bold ${recPend ? (iso < hoje ? 'bg-red-100 text-red-700' : 'bg-violet-100 text-violet-800') : 'bg-emerald-50 text-emerald-700'}`}>
+                      <Repeat className="h-2.5 w-2.5" aria-hidden="true" />{recPend || recs.length}
+                    </span>
+                  )}
+                  {diaPagto && <Landmark className="h-3 w-3 text-blue-700" aria-hidden="true" />}
+                </span>
               </span>
               {ts.length > 0 && (
                 <>
@@ -627,6 +724,7 @@ function CalendarioMes({ mes, setMes, hoje, titulos, dias, diaSel, setDiaSel, ce
           <span key={s} className="inline-flex items-center gap-1.5"><span className={`h-2 w-3 rounded-sm ${SITUACAO[s].barra}`} aria-hidden="true" />{SITUACAO[s].rotulo}</span>
         ))}
         {dias?.length > 0 && <span className="inline-flex items-center gap-1.5"><Landmark className="h-3 w-3 text-blue-700" aria-hidden="true" />Dia de pagamento ({nomesDias(dias)})</span>}
+        {recorrentes.length > 0 && <span className="inline-flex items-center gap-1.5"><Repeat className="h-3 w-3 text-violet-700" aria-hidden="true" />Contas recorrentes a lançar</span>}
       </div>
     </div>
   );

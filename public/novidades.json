@@ -2,6 +2,25 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.38.0",
+      "data": "2026-12-07",
+      "resumo": "Contas recorrentes no Contas a pagar: lembretes para lançar no sistema as contas que se repetem.",
+      "itens": [
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Contas recorrentes no Contas a pagar",
+          "descricao": "Em BPO › Contas a pagar, aba Recorrentes, cadastre as contas que se repetem (por exemplo, aluguel todo dia 5, energia todo dia 20 ou o IPVA em 15/01) e com quantos dias de antecedência quer ser lembrado. Na data, a conta aparece para a equipe lançar no sistema; ao lançar, marque \"Lançado no sistema\" (ou \"Não haverá\", se naquele mês não tiver)."
+        },
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "O lembrete fica na tela até a conta ser lançada",
+          "descricao": "Enquanto houver conta recorrente para lançar, ela aparece no topo do Contas a pagar, num contador ao lado do sino (em qualquer página do sistema) e também no sino. Só some quando alguém marca como lançada. O cliente não vê essas contas."
+        }
+      ]
+    },
+    {
       "versao": "1.37.1",
       "data": "2026-12-07",
       "resumo": "Outras contas a pagar: informe se a conta tem nota fiscal.",

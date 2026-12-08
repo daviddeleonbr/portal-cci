@@ -4,6 +4,7 @@ import { useTheme } from '../../hooks/useTheme';
 import { useAnonimizador } from '../../services/anonimizarService';
 import NotificacoesBell from '../ui/NotificacoesBell';
 import BotaoInstalarComputador from './BotaoInstalarComputador';
+import LembreteRecorrentes from './LembreteRecorrentes';
 import { usePageHeader } from './PageHeaderContext';
 
 export default function Header({ onMenuClick }) {
@@ -55,6 +56,9 @@ export default function Header({ onMenuClick }) {
           className="rounded p-2 text-gray-500 hover:bg-gray-100 transition-colors">
           {escuro ? <Sun className="h-5 w-5 text-amber-500" /> : <Moon className="h-5 w-5" />}
         </button>
+
+        {/* Contas recorrentes do BPO a lançar: fica até alguém marcar */}
+        <LembreteRecorrentes />
 
         <NotificacoesBell usuarioId={usuario?.id} tema="admin" />
       </div>

@@ -3,6 +3,7 @@
 // já incluiu no banco do cliente; o cliente autoriza (PainelContasPagarBpo).
 
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { CalendarDays, Loader2, RefreshCw } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
 import SeletorRedeBPO from '../components/ui/SeletorRedeBPO';
@@ -22,6 +23,10 @@ export default function BpoContasPagar() {
   const [erro, setErro] = useState(null);
   const [redeSel, setRedeSel] = useState(null);
   const [recarga, setRecarga] = useState(0);
+  // Vindo do lembrete do cabeçalho: ?rede=webposto:<id>|autosystem:<id>&aba=recorrentes
+  const [params, setParams] = useSearchParams();
+  const abaUrl = params.get('aba') || null;
+  const redeUrl = params.get('rede');
 
   useEffect(() => {
     (async () => {
@@ -42,6 +47,15 @@ export default function BpoContasPagar() {
       finally { setCarregando(false); }
     })();
   }, []);
+
+  useEffect(() => {
+    if (carregando || !redeUrl) return;
+    const [tipo, id] = redeUrl.split(':');
+    const existe = tipo === 'webposto' ? chaves.some(c => c.id === id) : redesAS.some(r => r.id === id);
+    if (existe && (redeSel?.tipo !== tipo || redeSel?.id !== id)) setRedeSel({ tipo, id });
+    // a rede fica escolhida; tira só o ?rede (a aba continua valendo p/ o painel)
+    const n = new URLSearchParams(params); n.delete('rede'); setParams(n, { replace: true });
+  }, [carregando, redeUrl, chaves, redesAS]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const contagensPorRede = useMemo(() => {
     const m = new Map();
@@ -81,7 +95,8 @@ export default function BpoContasPagar() {
 
       {redeSel && empresas.length > 0 ? (
         <PainelContasPagarBpo key={`${redeSel.tipo}:${redeSel.id}`} tipo={redeSel.tipo} empresas={empresas}
-          redeId={redeSel.tipo === 'autosystem' ? redeSel.id : null} ehAdmin usuarioNome={sessao?.usuario?.nome || ''} recarga={recarga} />
+          redeId={redeSel.tipo === 'autosystem' ? redeSel.id : null} ehAdmin usuarioNome={sessao?.usuario?.nome || ''} recarga={recarga}
+          abaInicial={abaUrl} />
       ) : (
         <div className="rounded-2xl border border-gray-200/60 bg-white px-6 py-16 text-center shadow-sm">
           <span className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-700 text-white">
