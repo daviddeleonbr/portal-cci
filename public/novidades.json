@@ -2,6 +2,25 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.42.0",
+      "data": "2026-12-08",
+      "resumo": "Fluxo de Caixa: escolha até que nível detalhar e PDF mais fácil de ler.",
+      "itens": [
+        {
+          "tipo": "novidade",
+          "publico": "todos",
+          "titulo": "Detalhar o Fluxo de Caixa até um nível",
+          "descricao": "No Fluxo de Caixa, use \"Detalhar até\" para abrir só os grupos principais, até um nível da estrutura ou até as contas. O PDF sai como está na tela e informa o nível escolhido."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "todos",
+          "titulo": "PDF do Fluxo de Caixa mais fácil de ler",
+          "descricao": "Mais espaço entre as linhas, cores que separam grupos, contas e totais, e a variação de caixa do período em destaque."
+        }
+      ]
+    },
+    {
       "versao": "1.41.0",
       "data": "2026-12-08",
       "resumo": "DRE: escolha até que nível detalhar e impressão com visual novo.",

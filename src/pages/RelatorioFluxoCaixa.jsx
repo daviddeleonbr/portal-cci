@@ -39,6 +39,8 @@ import { ModalContasIntercompany, PontosAtencao, TransferenciasEntreEmpresas } f
 import * as contasIntercompanyService from '../services/contasIntercompanyService';
 import { chaveFluxoCache, lerFluxoCache, salvarFluxoCache } from '../services/fluxoCaixaCacheService';
 import { isoDataBR } from '../utils/dataBR';
+import { niveisDisponiveis, gruposAbertosNoNivel, nivelDoExpandido } from '../utils/niveisMascara';
+import SeletorNivelMascara from '../components/relatorios/SeletorNivelMascara';
 
 const MESES_NOMES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 
@@ -2019,6 +2021,16 @@ export default function RelatorioFluxoCaixa({ clienteIdOverride, backHref, redeC
     });
   };
 
+  // "Detalhar até" (mesma regra da DRE): abre a máscara até um nível ou até as
+  // contas. A impressão sai como está na tela.
+  const niveisFluxo = useMemo(() => niveisDisponiveis(grupos), [grupos]);
+  const nivelFluxo = useMemo(() => nivelDoExpandido(grupos, expandedGrupos), [grupos, expandedGrupos]);
+  const aplicarNivelFluxo = (nivel) => {
+    setExpandedGrupos(gruposAbertosNoNivel(grupos, nivel));
+    setExpandedContas(new Set());
+    setExpandedLancamentos(new Set());
+  };
+
   const navMes = (delta) => {
     setMesFinal(prev => {
       let m = prev.mes + delta;
@@ -2109,11 +2121,28 @@ export default function RelatorioFluxoCaixa({ clienteIdOverride, backHref, redeC
              resultado) — reafirmadas com !important + print-color-adjust pra
              sobrepor o "background: transparent" acima e imprimir de fato.
              Classe (esp. maior) vence o seletor "html *". */
-          tr.print-row-section > td { background: #f0fdfa !important; border-top: 0.7pt solid #0f766e !important; }
-          tr.print-row-subtotal > td { background: #f1f5f9 !important; }
-          tr.print-row-total > td { background: #ccfbf1 !important; border-top: 0.7pt solid #0f766e !important; border-bottom: 0.7pt solid #0f766e !important; }
+          /* Linhas da máscara (data-fluxo/data-nivel/data-final, ver FluxoNodeRows):
+             mais respiro entre linhas e peso por tipo — grupo de topo em negrito
+             com filete, subgrupo médio, contas menores em cinza, subtotal/resultado
+             em faixa teal clara e o último resultado em destaque. */
+          .fluxo-tabela tr[data-fluxo] td { padding-top: 4.5px !important; padding-bottom: 4.5px !important; line-height: 1.3 !important; border-bottom: 0.4pt solid #e6eaee !important; }
+          .fluxo-tabela tr[data-fluxo="grupo"][data-nivel="0"] td { padding-top: 7px !important; border-top: 0.6pt solid #0f766e !important; }
+          .fluxo-tabela tr[data-fluxo="grupo"][data-nivel="0"] .fx-nome { color: #0f1f2e !important; font-weight: 700 !important; }
+          .fluxo-tabela tr[data-fluxo="grupo"]:not([data-nivel="0"]) .fx-nome { color: #3b4a58 !important; font-weight: 500 !important; }
+          .fluxo-tabela tr[data-fluxo="grupo"] .fx-v { color: #1f2a37 !important; font-weight: 500 !important; }
+          .fluxo-tabela tr[data-fluxo="grupo"][data-nivel="0"] .fx-v { font-weight: 700 !important; }
+          .fluxo-tabela tr[data-fluxo="conta"] td, .fluxo-tabela tr[data-fluxo="lanc"] td { padding-top: 2.5px !important; padding-bottom: 2.5px !important; border-bottom-color: #f1f3f5 !important; }
+          .fluxo-tabela tr[data-fluxo="conta"] .fx-nome, .fluxo-tabela tr[data-fluxo="lanc"] .fx-nome { color: #64707d !important; }
+          .fluxo-tabela tr[data-fluxo="conta"] .fx-v, .fluxo-tabela tr[data-fluxo="lanc"] .fx-v { color: #52606d !important; font-weight: 400 !important; }
+          .fluxo-tabela tr[data-fluxo="subtotal"] > td, .fluxo-tabela tr[data-fluxo="resultado"] > td { background: #ecf7f5 !important; border-top: 0.6pt solid #a7d7cf !important; border-bottom: 0.6pt solid #a7d7cf !important; padding-top: 5.5px !important; padding-bottom: 5.5px !important; }
+          .fluxo-tabela tr[data-fluxo="subtotal"] .fx-nome, .fluxo-tabela tr[data-fluxo="resultado"] .fx-nome,
+          .fluxo-tabela tr[data-fluxo="subtotal"] .fx-v, .fluxo-tabela tr[data-fluxo="resultado"] .fx-v { color: #0f5e57 !important; font-weight: 700 !important; }
+          .fluxo-tabela tr[data-fluxo] .fx-v.neg { color: #b42318 !important; }
+          .fluxo-tabela tr[data-final="1"] > td { background: #0f766e !important; border-color: #0f766e !important; padding-top: 6.5px !important; padding-bottom: 6.5px !important; }
+          .fluxo-tabela tr[data-final="1"] .fx-nome, .fluxo-tabela tr[data-final="1"] .fx-v, .fluxo-tabela tr[data-final="1"] .fx-v.neg, .fluxo-tabela tr[data-final="1"] span { color: #ffffff !important; }
           /* Cabeçalho de tabela com faixa teal suave */
           thead th { background: #f0fdfa !important; color: #0f766e !important; border-bottom: 0.7pt solid #0f766e !important; }
+          .fluxo-tabela thead th { padding-top: 5px !important; padding-bottom: 5px !important; }
 
           /* Tabela "Variação de caixa por empresa": 8 colunas + números grandes
              (+16.698.533,04) não cabem em A4 na largura padrão (px-4 = 16px/lado)
@@ -2215,7 +2244,7 @@ export default function RelatorioFluxoCaixa({ clienteIdOverride, backHref, redeC
             <div style={{ minWidth: 0 }}>
               <h1 style={{ fontSize: '16pt', fontWeight: 700, margin: 0, color: '#0f766e', letterSpacing: '-0.2px' }}>Fluxo de Caixa</h1>
               <p style={{ fontSize: '10pt', margin: '3px 0 0 0', color: '#191a1c', fontWeight: 600 }}>{labelEmpresa(cliente)}{cliente.cnpj ? ` · CNPJ ${labelCnpj(cliente.cnpj)}` : ''}</p>
-              <p style={{ fontSize: '9pt', margin: '2px 0 0 0', color: '#8a9199' }}>Período: {periodoLabel} &middot; Máscara: {mascaraSelecionada?.nome}</p>
+              <p style={{ fontSize: '9pt', margin: '2px 0 0 0', color: '#8a9199' }}>Período: {periodoLabel} &middot; Máscara: {mascaraSelecionada?.nome} &middot; Detalhe: {nivelFluxo === 'contas' ? 'até as contas' : nivelFluxo ? `até o nível ${nivelFluxo}` : 'personalizado'}</p>
             </div>
           </div>
           <div style={{ textAlign: 'right', fontSize: '8.5pt', color: '#8a9199', lineHeight: 1.3, flexShrink: 0 }}>
@@ -2932,7 +2961,8 @@ export default function RelatorioFluxoCaixa({ clienteIdOverride, backHref, redeC
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <SeletorNivelMascara niveis={niveisFluxo} atual={nivelFluxo} onChange={aplicarNivelFluxo} className="mr-2" />
                   <label className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider">Mês:</label>
                   <select value={mesEmpresaKey || ''}
                     onChange={(e) => setMesEmpresaKey(e.target.value)}
@@ -2948,7 +2978,7 @@ export default function RelatorioFluxoCaixa({ clienteIdOverride, backHref, redeC
                 </div>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-[12px]" style={{ tableLayout: 'fixed', minWidth: 420 + colunasEmpresa.length * 110 + 130 }}>
+                <table className="fluxo-tabela w-full text-[12px]" style={{ tableLayout: 'fixed', minWidth: 420 + colunasEmpresa.length * 110 + 130 }}>
                   <colgroup>
                     <col style={{ width: 420 }} />
                     {colunasEmpresa.map(c => <col key={`${c.key}-cg`} style={{ width: 110 }} />)}
@@ -2967,8 +2997,8 @@ export default function RelatorioFluxoCaixa({ clienteIdOverride, backHref, redeC
                     </tr>
                   </thead>
                   <tbody>
-                    {fluxoComCalculosEmpresa.map(node => (
-                      <FluxoNodeRows key={node.id} node={node} depth={0}
+                    {fluxoComCalculosEmpresa.map((node, i, arr) => (
+                      <FluxoNodeRows key={node.id} node={node} depth={0} final={i === arr.length - 1}
                         meses={colunasEmpresa}
                         expandedGrupos={expandedGrupos}
                         expandedContas={expandedContas}
@@ -3231,6 +3261,7 @@ export default function RelatorioFluxoCaixa({ clienteIdOverride, backHref, redeC
                   </p>
                 </div>
               </div>
+              <SeletorNivelMascara niveis={niveisFluxo} atual={nivelFluxo} onChange={aplicarNivelFluxo} className="ml-auto mr-4" />
               <div className="text-right">
                 <p className="text-[10px] text-gray-400 uppercase tracking-wide">Variação de caixa</p>
                 <p className={`text-base font-bold ${totalGeral >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
@@ -3240,7 +3271,7 @@ export default function RelatorioFluxoCaixa({ clienteIdOverride, backHref, redeC
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-[12px]" style={{ tableLayout: 'fixed', minWidth: 490 + meses.length * 120 + 140 + (comAH ? (meses.length - 1) * 70 : 0) }}>
+              <table className="fluxo-tabela w-full text-[12px]" style={{ tableLayout: 'fixed', minWidth: 490 + meses.length * 120 + 140 + (comAH ? (meses.length - 1) * 70 : 0) }}>
                 <colgroup>
                   <col style={{ width: 490 }} />
                   {meses.map((m, i) => (
@@ -3269,8 +3300,8 @@ export default function RelatorioFluxoCaixa({ clienteIdOverride, backHref, redeC
                   </tr>
                 </thead>
                 <tbody>
-                  {fluxoComCalculos.map(node => (
-                    <FluxoNodeRows key={node.id} node={node} depth={0}
+                  {fluxoComCalculos.map((node, i, arr) => (
+                    <FluxoNodeRows key={node.id} node={node} depth={0} final={i === arr.length - 1}
                       meses={meses} comAH={comAH}
                       expandedGrupos={expandedGrupos}
                       expandedContas={expandedContas}
@@ -3454,7 +3485,7 @@ export default function RelatorioFluxoCaixa({ clienteIdOverride, backHref, redeC
 }
 
 // ─── Recursive row renderer ─────────────────────────────────
-function FluxoNodeRows({ node, depth, meses, comAH = false, expandedGrupos, expandedContas, onToggleGrupo, onToggleConta, ocultarZeradas, expandedLancamentos, onToggleLancamento, tituloPagarMap, titulosPorPagamento }) {
+function FluxoNodeRows({ node, depth, meses, comAH = false, expandedGrupos, expandedContas, onToggleGrupo, onToggleConta, ocultarZeradas, expandedLancamentos, onToggleLancamento, tituloPagarMap, titulosPorPagamento, final = false }) {
   const isCalc = node.tipo === 'subtotal' || node.tipo === 'resultado';
   const isResultado = node.tipo === 'resultado';
   const isExpanded = expandedGrupos.has(node.id);
@@ -3488,7 +3519,8 @@ function FluxoNodeRows({ node, depth, meses, comAH = false, expandedGrupos, expa
 
   return (
     <>
-      <tr className={`border-b border-gray-50 ${rowBg} ${printRow} ${!isCalc ? 'hover:bg-emerald-50/30' : ''}`}>
+      <tr data-fluxo={isCalc ? node.tipo : 'grupo'} data-nivel={depth} data-final={final && isCalc ? '1' : undefined}
+        className={`border-b border-gray-50 ${rowBg} ${printRow} ${!isCalc ? 'hover:bg-emerald-50/30' : ''}`}>
         <td className="px-4 py-2 overflow-hidden" style={{ paddingLeft: 12 + indent }}>
           <div className="flex items-center gap-1.5 min-w-0">
             {hasChildren && !isCalc ? (
@@ -3499,11 +3531,13 @@ function FluxoNodeRows({ node, depth, meses, comAH = false, expandedGrupos, expa
                 </motion.div>
               </button>
             ) : isCalc ? (
-              <span className="text-[10px] font-bold text-gray-400 flex-shrink-0">=</span>
+              // nomes de máscara que já começam com "=" não ganham outro (ficava "= =")
+              String(node.nome || '').trim().startsWith('=') ? null
+                : <span className="text-[10px] font-bold text-gray-400 flex-shrink-0">=</span>
             ) : (
               <div className="w-3 flex-shrink-0" />
             )}
-            <span title={node.nome} className={`truncate min-w-0 ${
+            <span title={node.nome} className={`fx-nome truncate min-w-0 ${
               depth === 0 ? 'text-[12px] font-bold text-gray-900 uppercase tracking-wide'
                 : isResultado ? `text-[12px] font-bold uppercase ${node.totalPeriodo >= 0 ? 'text-emerald-800' : 'text-red-700'}`
                   : isCalc ? 'text-[12px] font-semibold text-gray-700 uppercase'
@@ -3516,7 +3550,7 @@ function FluxoNodeRows({ node, depth, meses, comAH = false, expandedGrupos, expa
           const v = node.valoresPorMes[m.key] || 0;
           return (
             <React.Fragment key={`${m.key}-v`}>
-              <td className={`text-right px-3 py-2 font-mono tabular-nums whitespace-nowrap ${
+              <td className={`fx-v ${v < 0 ? 'neg' : ''} text-right px-3 py-2 font-mono tabular-nums whitespace-nowrap ${
                 isResultado ? `font-bold ${v >= 0 ? 'text-emerald-700' : 'text-red-600'}`
                   : isCalc ? 'font-semibold text-gray-700'
                     : v >= 0 ? 'text-emerald-700' : 'text-red-600'
@@ -3527,7 +3561,7 @@ function FluxoNodeRows({ node, depth, meses, comAH = false, expandedGrupos, expa
             </React.Fragment>
           );
         })}
-        <td className={`text-right px-3 py-2 font-mono tabular-nums whitespace-nowrap bg-gray-50/40 ${
+        <td className={`fx-v ${node.totalPeriodo < 0 ? 'neg' : ''} text-right px-3 py-2 font-mono tabular-nums whitespace-nowrap bg-gray-50/40 ${
           isResultado ? `font-bold ${node.totalPeriodo >= 0 ? 'text-emerald-700' : 'text-red-600'}`
             : isCalc ? 'font-semibold text-gray-700'
               : node.totalPeriodo >= 0 ? 'text-emerald-700 font-semibold' : 'text-red-600 font-semibold'
@@ -3574,7 +3608,7 @@ function FluxoNodeRows({ node, depth, meses, comAH = false, expandedGrupos, expa
 function ExpandedConta({ conta, indent, meses, comAH = false, isContaExpanded, temLancs, onToggleConta, expandedLancamentos, onToggleLancamento, tituloPagarMap, titulosPorPagamento }) {
   return (
     <>
-      <tr className="border-b border-gray-50 hover:bg-emerald-50/20">
+      <tr data-fluxo="conta" className="border-b border-gray-50 hover:bg-emerald-50/20">
         <td className="px-4 py-1.5 overflow-hidden" style={{ paddingLeft: 12 + indent + 24 }}>
           <div className="flex items-center gap-2 min-w-0">
             {temLancs ? (
@@ -3587,7 +3621,7 @@ function ExpandedConta({ conta, indent, meses, comAH = false, isContaExpanded, t
             ) : (
               <div className="h-1 w-1 rounded-full bg-emerald-300 flex-shrink-0" />
             )}
-            <span title={conta.descricao} className="text-[11px] text-gray-600 truncate min-w-0 flex-1">{conta.descricao}</span>
+            <span title={conta.descricao} className="fx-nome text-[11px] text-gray-600 truncate min-w-0 flex-1">{conta.descricao}</span>
             {temLancs && (
               <span className="text-[9px] text-gray-400 bg-gray-50 rounded-full px-1.5 py-0.5 flex-shrink-0 no-print">
                 {conta.lancamentos.length}
@@ -3599,7 +3633,7 @@ function ExpandedConta({ conta, indent, meses, comAH = false, isContaExpanded, t
           const v = conta.valoresPorMes[m.key] || 0;
           return (
             <React.Fragment key={`${m.key}-v`}>
-              <td className={`text-right px-3 py-1.5 font-mono tabular-nums text-[11px] whitespace-nowrap ${
+              <td className={`fx-v ${v < 0 ? 'neg' : ''} text-right px-3 py-1.5 font-mono tabular-nums text-[11px] whitespace-nowrap ${
                 v >= 0 ? 'text-emerald-700' : 'text-red-600'
               }`}>
                 {formatCurrencyCompact(v)}
@@ -3608,7 +3642,7 @@ function ExpandedConta({ conta, indent, meses, comAH = false, isContaExpanded, t
             </React.Fragment>
           );
         })}
-        <td className={`text-right px-3 py-1.5 font-mono tabular-nums text-[11px] bg-gray-50/40 whitespace-nowrap ${
+        <td className={`fx-v ${conta.totalPeriodo < 0 ? 'neg' : ''} text-right px-3 py-1.5 font-mono tabular-nums text-[11px] bg-gray-50/40 whitespace-nowrap ${
           conta.totalPeriodo >= 0 ? 'text-emerald-700' : 'text-red-600'
         }`}>
           {formatCurrencyCompact(conta.totalPeriodo)}
@@ -3633,7 +3667,7 @@ function ExpandedConta({ conta, indent, meses, comAH = false, isContaExpanded, t
         const isLancExpanded = podeExpandir && expandedLancamentos?.has(l.id);
         return (
           <React.Fragment key={`l-${l.id}`}>
-            <tr
+            <tr data-fluxo="lanc"
               className={`border-b border-gray-50 bg-gray-50/30 hover:bg-emerald-50/20 ${podeExpandir ? 'cursor-pointer' : ''}`}
               onClick={() => { if (podeExpandir) onToggleLancamento?.(l.id); }}
             >
@@ -3647,7 +3681,7 @@ function ExpandedConta({ conta, indent, meses, comAH = false, isContaExpanded, t
                     <div className="w-2.5 flex-shrink-0" />
                   )}
                   <span className="font-mono text-gray-400 w-14 flex-shrink-0">{formatDataBR(l.data)}</span>
-                  <span title={l.descricao} className="text-gray-700 truncate min-w-0 flex-1">{l.descricao}</span>
+                  <span title={l.descricao} className="fx-nome text-gray-700 truncate min-w-0 flex-1">{l.descricao}</span>
                   {l.tipoDoc && (
                     <span className="text-[9px] rounded px-1.5 py-0.5 bg-gray-100 text-gray-500 flex-shrink-0">
                       {l.tipoDoc}
@@ -3657,13 +3691,13 @@ function ExpandedConta({ conta, indent, meses, comAH = false, isContaExpanded, t
               </td>
               {meses.map((m, i) => (
                 <React.Fragment key={`${m.key}-v`}>
-                  <td className={`text-right px-3 py-1 font-mono tabular-nums text-[10.5px] whitespace-nowrap ${l.sinal > 0 ? 'text-emerald-700' : 'text-red-600'}`}>
+                  <td className={`fx-v ${l.sinal < 0 ? 'neg' : ''} text-right px-3 py-1 font-mono tabular-nums text-[10.5px] whitespace-nowrap ${l.sinal > 0 ? 'text-emerald-700' : 'text-red-600'}`}>
                     {l.mesKey === m.key ? formatCurrencyCompact(l.valor * l.sinal) : ''}
                   </td>
                   {comAH && i > 0 && <td />}
                 </React.Fragment>
               ))}
-              <td className={`text-right px-3 py-1 font-mono tabular-nums text-[10.5px] bg-gray-100/40 whitespace-nowrap ${l.sinal > 0 ? 'text-emerald-700' : 'text-red-600'}`}>
+              <td className={`fx-v ${l.sinal < 0 ? 'neg' : ''} text-right px-3 py-1 font-mono tabular-nums text-[10.5px] bg-gray-100/40 whitespace-nowrap ${l.sinal > 0 ? 'text-emerald-700' : 'text-red-600'}`}>
                 {formatCurrencyCompact(l.valor * l.sinal)}
               </td>
             </tr>

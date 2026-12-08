@@ -1,4 +1,4 @@
-// DRE — "Detalhar até" um nível da máscara (tela e impressão).
+// Máscaras (DRE e Fluxo de Caixa) — "Detalhar até" um nível (tela e impressão).
 // Nível k (1 = só os grupos de topo) mostra as linhas até a profundidade k-1:
 // abre os grupos com profundidade < k-1. 'contas' abre todos os grupos, e aí as
 // contas mapeadas aparecem embaixo de cada um. Subtotal/resultado não abrem.

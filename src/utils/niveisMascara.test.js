@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { niveisDisponiveis, gruposAbertosNoNivel, nivelDoExpandido } from './dreNiveis';
+import { niveisDisponiveis, gruposAbertosNoNivel, nivelDoExpandido } from './niveisMascara';
 
 // Receita (0) > Revenda (1) > Combustível (2); Despesas (0) > Pessoal (1); = Resultado (calc)
 const grupos = [
@@ -11,7 +11,7 @@ const grupos = [
   { id: 'res', parent_id: null, tipo: 'resultado' },
 ];
 
-describe('dreNiveis', () => {
+describe('niveisMascara', () => {
   it('lista os níveis pela profundidade da máscara', () => {
     expect(niveisDisponiveis(grupos)).toEqual([1, 2, 3]);
   });
