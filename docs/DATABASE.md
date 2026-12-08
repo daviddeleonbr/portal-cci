@@ -127,7 +127,7 @@ Convenções nas tabelas de colunas: `NN` = NOT NULL; `PK`; `UQ` = unique na col
 - **7. BPO — conciliação, caixa, contas a pagar/receber, sangrias**: `extratos_bancarios`, `ofx_correlacao`, `ofx_correlacao_item`, `cliente_sangrias_fechamento`, `cliente_sangrias_reabertura`, `cliente_conferencia_recebimentos`, `cliente_conferencia_recebimentos_rascunho`, `outra_conta_pagar`, `outra_conta_arquivo`, `bpo_contas_pagar_status`, `bpo_contas_pagar_config`, `bpo_contas_pagar_avulsos`, `bpo_cartao_catalogo`, `bpo_layout_arquivo_cartao`
 - **8. NF / Manifestação**: `nf_manifestacao`, `nf_manifestacao_produto`, `nf_manifestacao_arquivo`
 - **9. LMC (gerencial)**: `lmc_real`, `lmc_real_dia`, `lmc_real_historico`
-- **10. Operação do cliente — pendências e pedidos de compra**: `cci_pendencias`, `cci_pendencia_resposta`, `cci_pendencia_visualizacao`, `cci_pedidos_compra`, `cci_pedidos_compra_item`
+- **10. Operação do cliente — pendências e pedidos de compra**: `cci_pendencias`, `cci_pendencia_resposta`, `cci_pendencia_anexo`, `cci_pendencia_visualizacao`, `cci_pedidos_compra`, `cci_pedidos_compra_item`
 - **11. Comercial — propostas, contratos, landing**: `cci_servicos_oferecidos`, `cci_propostas`, `cci_proposta_itens`, `cci_proposta_aceites`, `cci_contratos`, `cci_clausulas`, `cci_config_empresa`, `cci_custo_funcionario_param`, `cci_orcamento_solicitacoes`, `cci_contato`
 - **12. Tarefas / rotinas**: `cci_tarefa_setor`, `cci_rotina`, `cci_tarefa`, `cci_tarefa_checklist`, `cci_tarefa_evidencia`, `cci_tarefa_evento`, `cci_tarefa_pedido`, `cci_tarefa_aviso`
 - **13. IA (Claude)**: `configuracoes_ia`, `analise_ia_relatorios`
@@ -2265,6 +2265,32 @@ Credenciais da API Boa Vista e-extrato por rede (Diagnosticar › API Boa Vista)
 
 **Realtime:** publicada em `supabase_realtime` (246, bloco DO)
 
+### `cci_pendencia_anexo`
+
+**Propósito:** Anexos (print, imagem ou arquivo) da pendência — bucket `pendencias-anexos`. `resposta_id` nulo = anexo da própria pendência (enviado pela CCI); preenchido = anexo de uma resposta (estrutura pronta, a tela ainda não usa).  
+**Migrations:** 257
+
+| Coluna | Tipo | NN | Default | PK/UQ/FK | Check / gerada | Mig | Obs |
+|---|---|---|---|---|---|---|---|
+| `id` | uuid | ✔ | `gen_random_uuid()` | PK |  | 257 |  |
+| `pendencia_id` | uuid | ✔ |  | → cci_pendencias(id) ON DELETE CASCADE |  | 257 |  |
+| `resposta_id` | uuid |  |  | → cci_pendencia_resposta(id) ON DELETE CASCADE |  | 257 |  |
+| `nome` | text | ✔ |  |  |  | 257 | nome original (só exibição) |
+| `storage_path` | text | ✔ |  | UQ |  | 257 | `{pendencia_id}/{uuid}.ext` |
+| `mime` | text |  |  |  |  | 257 |  |
+| `tamanho` | bigint |  |  |  |  | 257 | bytes |
+| `criado_por` | uuid |  | `cci_jwt_usuario_id()` |  |  | 257 |  |
+| `criado_em` | timestamptz | ✔ | `now()` |  |  | 257 |  |
+
+**Índices:** `idx_pendencia_anexo_pend` (pendencia_id) (257)
+
+**RLS:** habilitado (257)
+- `pendencia_anexo_sel`: using (cci_pode_ver_pendencia(pendencia_id))
+- `pendencia_anexo_ins`: with check (cci_pode_ver_pendencia(pendencia_id) and (cci_is_admin() or resposta_id is not null)) — cliente só anexa em resposta
+- `pendencia_anexo_del`: using (cci_is_admin())
+
+**Realtime:** publicada em `supabase_realtime` (257)
+
 ### `cci_pendencia_visualizacao`
 
 **Propósito:** Marca de visualização de pendência por empresa.  
@@ -3547,6 +3573,7 @@ Buckets (todos `public = false`):
 | `extratos-bancarios` | 021, 249 | `extratos_sel` (authenticated, `cci_storage_empresa_visivel(name, 2)` — pasta 2 = cliente_id); ins/upd/del só `cci_is_admin()` | tenant ✅ (249) |
 | `nfs-manifestacao` | 061, 249 | `nfs_manif_sel/ins/upd/del` (authenticated, `cci_storage_empresa_visivel(name, 1)` — pasta 1 = cliente_id) | tenant ✅ (249) |
 | `outras-contas` | 065, 249 | `outras_contas_sel/ins/upd/del` (authenticated, `cci_storage_empresa_visivel(name, 1)`) | tenant ✅ (249) |
+| `pendencias-anexos` | 257 (15 MB; imagens/PDF/planilhas/docs/csv/txt/xml/zip/octet-stream) | `cci_pendencia_anexo.storage_path` | `pendencias_anexos_sel/ins` — `bucket_id = 'pendencias-anexos' and cci_pendencia_visivel_path(name)` (1º segmento = pendencia_id; mesma regra de quem vê a pendência); `pendencias_anexos_del` só `cci_is_admin()` |
 | `tarefas-evidencias` | 192 (15 MB; imagens/PDF/docs) | `cci_tarefa_evidencia.storage_path` | `tarefas_evid_sel/ins/del` — `bucket_id = 'tarefas-evidencias' and cci_tarefa_visivel_path(name)` (1º segmento do path = tarefa_id) |
 | `sangrias-retiradas` | 198 (15 MB; imagens/PDF) | `cliente_sangrias_fechamento.retiradas` (comprovantes) | `sangrias_ret_sel/ins` TO authenticated — `bucket_id = 'sangrias-retiradas' and cci_sangria_path_visivel(name)` (1º segmento = cliente_id) |
 | ~~`melhorias`~~, ~~`suporte-anexos`~~ | 099 / 066 | — | removidos na 229 (policies dropadas; o DELETE do bucket pode falhar por SQL — a 229 avisa para remover pela API do Storage) |

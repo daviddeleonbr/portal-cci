@@ -18,6 +18,7 @@ import {
 import PageHeader from '../components/ui/PageHeader';
 import Toast from '../components/ui/Toast';
 import ConversaPendencia from '../components/pendencias/ConversaPendencia';
+import { CampoAnexos, ListaAnexos } from '../components/pendencias/AnexosPendencia';
 import { useAdminSession } from '../hooks/useAuth';
 import { useAtualizacaoAutomatica } from '../hooks/useAtualizacaoAutomatica';
 import * as svc from '../services/pendenciasService';
@@ -96,7 +97,7 @@ export default function AdminPendencias() {
   const recarregarSilencioso = useCallback(() => carregar({ silencioso: true }), [carregar]);
   useAtualizacaoAutomatica({
     canal: 'pendencias-admin',
-    tabelas: [{ table: 'cci_pendencias' }, { table: 'cci_pendencia_resposta' }],
+    tabelas: [{ table: 'cci_pendencias' }, { table: 'cci_pendencia_resposta' }, { table: 'cci_pendencia_anexo' }],
     recarregar: recarregarSilencioso,
   });
 
@@ -275,15 +276,24 @@ export default function AdminPendencias() {
           pendencia={editando === 'novo' ? null : editando}
           destinos={destinos}
           pendencias={pendencias}
-          onSalvar={async (payload) => {
-            if (editando === 'novo') {
-              await svc.criarPendencia({ ...payload, criadaPor: usuarioId });
-              avisar('success', 'Pendência enviada. O cliente foi avisado.');
-            } else {
-              await svc.atualizarPendencia(editando.id, payload);
-              avisar('success', 'Pendência atualizada');
+          onSalvar={async ({ arquivos = [], ...payload }) => {
+            const nova = editando === 'novo';
+            const p = nova
+              ? await svc.criarPendencia({ ...payload, criadaPor: usuarioId })
+              : await svc.atualizarPendencia(editando.id, payload);
+            // Anexos depois de gravar (o caminho no bucket usa o id). Falha num
+            // arquivo não desfaz a pendência: avisa quais ficaram de fora.
+            const falhas = [];
+            for (const f of arquivos) {
+              try { await svc.anexarArquivo(p.id, f); } catch (err) { falhas.push(err.message); }
             }
             setEditando(null);
+            await carregar({ silencioso: true });
+            if (falhas.length) avisar('error', `Pendência ${nova ? 'enviada' : 'salva'}, mas ${falhas.length} anexo(s) não subiram: ${falhas.join(' · ')}`);
+            else avisar('success', nova ? 'Pendência enviada. O cliente foi avisado.' : 'Pendência atualizada');
+          }}
+          onRemoverAnexo={async (a) => {
+            await svc.removerAnexo(a);
             await carregar({ silencioso: true });
           }}
           onFechar={() => setEditando(null)} />
@@ -388,6 +398,7 @@ function ItemPendencia({ pendencia: p, onResolver, onReabrir, onExcluir, onEdita
               {p.descricao && (
                 <p className="text-[12px] text-gray-600 mt-0.5 whitespace-pre-wrap line-clamp-2">{p.descricao}</p>
               )}
+              <ListaAnexos anexos={svc.anexosDaPendencia(p)} className="mt-2" />
             </div>
             <ChipSituacao pendencia={p} />
             <span className={`inline-flex items-center text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${cor.bg} ${cor.text} flex-shrink-0`}>
@@ -506,7 +517,7 @@ function toLocalInput(iso) {
 
 const CLS_INPUT = 'w-full h-10 rounded-lg border border-gray-200 px-3 text-sm bg-white focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:bg-gray-50 disabled:text-gray-500';
 
-function ModalPendencia({ pendencia, destinos, pendencias, onSalvar, onFechar }) {
+function ModalPendencia({ pendencia, destinos, pendencias, onSalvar, onRemoverAnexo, onFechar }) {
   const editar = !!pendencia;
   const [titulo, setTitulo] = useState(pendencia?.titulo || '');
   const [descricao, setDescricao] = useState(pendencia?.descricao || '');
@@ -544,6 +555,9 @@ function ModalPendencia({ pendencia, destinos, pendencias, onSalvar, onFechar })
   );
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState(null);
+  const [arquivos, setArquivos] = useState([]); // File[] a enviar
+  // os já enviados (edição) vêm da lista; removidos somem daqui na hora
+  const [anexosSalvos, setAnexosSalvos] = useState(() => svc.anexosDaPendencia(pendencia));
 
   const [redeTipo, redeId] = redeKey ? redeKey.split(':') : ['', ''];
   const empresasDaRede = useMemo(() => destinos.clientes.filter(c =>
@@ -622,6 +636,7 @@ function ModalPendencia({ pendencia, destinos, pendencias, onSalvar, onFechar })
         mostrarApos: mostrarApos ? new Date(mostrarApos).toISOString() : null,
         mostrarAte:  mostrarAte  ? new Date(mostrarAte).toISOString()  : null,
         recorrencia: montarRecorrencia(),
+        arquivos,
       });
     } catch (err) {
       setErro(err.message || 'Não foi possível salvar.');
@@ -637,6 +652,7 @@ function ModalPendencia({ pendencia, destinos, pendencias, onSalvar, onFechar })
     // digitado. Fecha só pelo X ou por Cancelar.
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
       <form onSubmit={submit}
+        onPaste={e => { const fs = svc.arquivosColados(e); if (fs.length) { e.preventDefault(); setArquivos(a => [...a, ...fs]); } }}
         className="bg-white rounded-2xl shadow-2xl border border-gray-200 w-full max-w-xl max-h-[90vh] overflow-hidden flex flex-col">
         <div className="px-5 py-3 border-b border-gray-100 flex items-center justify-between gap-3">
           <h2 className="text-[14px] font-bold text-gray-900">
@@ -659,6 +675,17 @@ function ModalPendencia({ pendencia, destinos, pendencias, onSalvar, onFechar })
               placeholder="Explique o que você precisa saber ou o que o cliente precisa fazer..."
               rows={4}
               className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100" />
+          </Campo>
+
+          <Campo label="Anexos" hint="print, imagem ou arquivo">
+            <CampoAnexos arquivos={arquivos} onChange={setArquivos}
+              existentes={anexosSalvos}
+              onRemoverExistente={async (a) => {
+                try {
+                  await onRemoverAnexo(a);
+                  setAnexosSalvos(l => l.filter(x => x.id !== a.id));
+                } catch (err) { setErro('Não foi possível remover o anexo: ' + err.message); }
+              }} />
           </Campo>
 
           <Campo label="Prioridade *">
@@ -869,6 +896,7 @@ function ModalRespostas({ pendencia, respostas, texto, setTexto, enviando, onEnv
               {pendencia.descricao}
             </p>
           )}
+          <ListaAnexos anexos={svc.anexosDaPendencia(pendencia)} className="mb-3" />
           <ConversaPendencia respostas={respostas} lado="admin" vazio="Nenhuma mensagem ainda. O cliente responde pelo portal." />
           <div ref={fimRef} />
         </div>

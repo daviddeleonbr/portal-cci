@@ -5,6 +5,7 @@
 // aqui é só acesso a dados.
 
 import { supabase } from '../lib/supabase';
+import { comprimirImagem } from '../utils/comprimirImagem';
 import * as usuariosService from './usuariosSistemaService';
 
 const BUCKET = 'tarefas-evidencias';
@@ -193,21 +194,7 @@ export async function removerChecklist(itemId) {
 }
 
 // ─── Evidências e comentários ──────────────────────────────────
-// Fotos são reduzidas (JPEG até 1600px) antes de subir.
-async function comprimirImagem(file) {
-  if (!file.type.startsWith('image/') || file.type === 'image/heic') return file;
-  try {
-    const bmp = await createImageBitmap(file);
-    const esc = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(bmp.width * esc);
-    canvas.height = Math.round(bmp.height * esc);
-    canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.82));
-    return blob ? new File([blob], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }) : file;
-  } catch { return file; }
-}
-
+// Fotos são reduzidas (JPEG até 1600px) antes de subir (utils/comprimirImagem).
 export async function anexarEvidencia(tarefaId, arquivo, documento = null) {
   const file = await comprimirImagem(arquivo);
   if (file.size > 15 * 1024 * 1024) throw new Error('Arquivo maior que 15 MB.');

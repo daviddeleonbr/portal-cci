@@ -7,11 +7,12 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Loader2, AlertCircle, MessageSquare, Send,
-  ChevronDown, ChevronRight, CheckCircle2, Calendar,
+  ChevronDown, ChevronRight, CheckCircle2, Calendar, Paperclip,
 } from 'lucide-react';
 import PageHeader from '../../../components/ui/PageHeader';
 import Toast from '../../../components/ui/Toast';
 import ConversaPendencia from '../../../components/pendencias/ConversaPendencia';
+import { ListaAnexos } from '../../../components/pendencias/AnexosPendencia';
 import { useClienteSession } from '../../../hooks/useAuth';
 import { useAtualizacaoAutomatica } from '../../../hooks/useAtualizacaoAutomatica';
 import * as svc from '../../../services/pendenciasService';
@@ -74,7 +75,7 @@ export default function ClientePendencias() {
   const recarregarSilencioso = useCallback(() => carregar({ silencioso: true }), [carregar]);
   useAtualizacaoAutomatica({
     canal: `pendencias-cliente:${escopo.usuarioId || 'x'}`,
-    tabelas: [{ table: 'cci_pendencias' }, { table: 'cci_pendencia_resposta' }],
+    tabelas: [{ table: 'cci_pendencias' }, { table: 'cci_pendencia_resposta' }, { table: 'cci_pendencia_anexo' }],
     recarregar: recarregarSilencioso,
     ativo: temEscopo,
   });
@@ -174,6 +175,11 @@ export default function ClientePendencias() {
                         {p.descricao}
                       </p>
                     )}
+                    {svc.anexosDaPendencia(p).length > 0 && !expandida && (
+                      <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-blue-700">
+                        <Paperclip className="h-3 w-3" /> {svc.anexosDaPendencia(p).length} anexo(s) — toque para ver
+                      </span>
+                    )}
                     <div className="flex items-center gap-2 text-[10.5px] text-gray-500 mt-2 flex-wrap">
                       <span className={`inline-flex items-center font-semibold px-1.5 py-0.5 rounded ${aguardaVoce ? 'bg-amber-100 text-amber-800' : 'bg-emerald-50 text-emerald-700'}`}>
                         {aguardaVoce ? 'Aguardando sua resposta' : 'Respondida · aguardando a CCI'}
@@ -209,6 +215,12 @@ export default function ClientePendencias() {
 
                 {expandida && (
                   <div className="border-t border-gray-100 bg-gray-50/30">
+                    {svc.anexosDaPendencia(p).length > 0 && (
+                      <div className="px-4 pt-3">
+                        <p className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-gray-500">Anexos da CCI</p>
+                        <ListaAnexos anexos={svc.anexosDaPendencia(p)} />
+                      </div>
+                    )}
                     {respostas.length > 0 && (
                       <div className="p-4 max-h-80 overflow-y-auto">
                         <ConversaPendencia respostas={respostas} lado="cliente" />

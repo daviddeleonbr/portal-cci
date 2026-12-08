@@ -2,6 +2,25 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.40.0",
+      "data": "2026-12-08",
+      "resumo": "Pendências com anexos: print, imagem ou arquivo.",
+      "itens": [
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Anexos ao enviar pendências",
+          "descricao": "Ao criar ou editar uma pendência, anexe arquivos, arraste-os para o formulário ou cole um print com Ctrl+V."
+        },
+        {
+          "tipo": "novidade",
+          "publico": "cliente",
+          "titulo": "Veja os anexos das pendências",
+          "descricao": "Quando a CCI enviar um print ou arquivo junto com a pendência, ele aparece ao abrir a pendência. É só clicar para abrir."
+        }
+      ]
+    },
+    {
       "versao": "1.39.0",
       "data": "2026-12-08",
       "resumo": "Caixa Administrativo: relatório das conciliações agrupadas por depósito.",

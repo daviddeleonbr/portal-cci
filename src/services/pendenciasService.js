@@ -9,6 +9,7 @@
 
 import { supabase } from '../lib/supabase';
 import { listarUsuariosDaRede } from './usuariosSistemaService';
+import { comprimirImagem } from '../utils/comprimirImagem';
 
 const ehUuid = (v) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(v || ''));
 
@@ -78,6 +79,7 @@ export async function listarPendencias({ status = null, chaveApiId = null, asRed
       chave_api:chaves_api!cci_pendencias_chave_api_id_fkey ( id, nome ),
       as_rede:as_rede!cci_pendencias_as_rede_id_fkey        ( id, nome ),
       cliente:clientes!cci_pendencias_cliente_id_fkey       ( id, nome, chave_api_id, as_rede_id ),
+      anexos:cci_pendencia_anexo ( ${COLS_ANEXO} ),
       criada_por_usuario:cci_usuarios_sistema!cci_pendencias_criada_por_fkey   ( id, nome ),
       resolvida_por_usuario:cci_usuarios_sistema!cci_pendencias_resolvida_por_fkey ( id, nome )
     `)
@@ -183,11 +185,75 @@ export async function reabrirPendencia(id) {
 }
 
 export async function excluirPendencia(id) {
+  // os registros dos anexos caem no cascade; os arquivos do bucket, não
+  const { data: anexos } = await supabase.from('cci_pendencia_anexo').select('storage_path').eq('pendencia_id', id);
+  if (anexos?.length) await supabase.storage.from(BUCKET_ANEXOS).remove(anexos.map(a => a.storage_path)).catch(() => {});
   const { error } = await supabase
     .from('cci_pendencias')
     .delete()
     .eq('id', id);
   if (error) throw error;
+}
+
+// ─── Anexos (print, imagem ou arquivo) ───────────────────────
+// Bucket privado (migration 257), caminho {pendencia_id}/{uuid}.ext; lê quem vê a
+// pendência. Os anexos da própria pendência têm resposta_id nulo.
+
+const BUCKET_ANEXOS = 'pendencias-anexos';
+const COLS_ANEXO = 'id, pendencia_id, resposta_id, nome, storage_path, mime, tamanho, criado_em';
+export const LIMITE_ANEXO_MB = 15;
+export const ACEITA_ANEXOS = 'image/*,.pdf,.xls,.xlsx,.csv,.doc,.docx,.txt,.xml,.zip,.ofx';
+
+// Anexos da pendência (sem os das respostas), do embed da listagem.
+export const anexosDaPendencia = (p) => (p?.anexos || [])
+  .filter(a => !a.resposta_id)
+  .sort((a, b) => String(a.criado_em).localeCompare(String(b.criado_em)));
+
+// Arquivos de um evento de colar (print copiado da tela).
+export function arquivosColados(e) {
+  // colar texto num campo (ex.: célula do Excel, que também traz uma imagem) é texto
+  const campoTexto = /^(INPUT|TEXTAREA)$/.test(e.target?.tagName || '');
+  if (campoTexto && [...(e.clipboardData?.types || [])].includes('text/plain')) return [];
+  const itens = [...(e.clipboardData?.items || [])].filter(i => i.kind === 'file');
+  const agora = new Date().toLocaleString('pt-BR').replace(/[/:]/g, '-').replace(/,?\s+/g, '_');
+  return itens.map(i => i.getAsFile()).filter(Boolean).map((f, n) => (
+    // print colado vem como "image.png": dá um nome que diga o que é
+    /^image\.\w+$/i.test(f.name) ? new File([f], `print_${agora}${n ? `_${n + 1}` : ''}.${f.type.split('/')[1] || 'png'}`, { type: f.type }) : f
+  ));
+}
+
+export async function anexarArquivo(pendenciaId, arquivo, { respostaId = null } = {}) {
+  // print de tela tem texto miúdo: só reduz imagem grande
+  const file = arquivo.type?.startsWith('image/') && arquivo.size > 1.5 * 1024 * 1024 ? await comprimirImagem(arquivo) : arquivo;
+  if (file.size > LIMITE_ANEXO_MB * 1024 * 1024) throw new Error(`"${arquivo.name}" passa de ${LIMITE_ANEXO_MB} MB.`);
+  const ext = (file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
+  const path = `${pendenciaId}/${crypto.randomUUID()}.${ext}`;
+  const tipo = file.type || 'application/octet-stream';
+  const up = await supabase.storage.from(BUCKET_ANEXOS).upload(path, file, { contentType: tipo });
+  if (up.error) throw new Error(`Falha no envio de "${arquivo.name}": ${up.error.message}`);
+  const { data, error } = await supabase.from('cci_pendencia_anexo').insert({
+    pendencia_id: pendenciaId, resposta_id: respostaId,
+    nome: String(file.name || 'arquivo').slice(0, 200), // só exibição; o caminho é um uuid storage_path: path, mime: tipo, tamanho: file.size,
+  }).select(COLS_ANEXO).single();
+  if (error) {
+    await supabase.storage.from(BUCKET_ANEXOS).remove([path]).catch(() => {});
+    throw error;
+  }
+  return data;
+}
+
+export async function removerAnexo(anexo) {
+  const { error } = await supabase.from('cci_pendencia_anexo').delete().eq('id', anexo.id);
+  if (error) throw error;
+  await supabase.storage.from(BUCKET_ANEXOS).remove([anexo.storage_path]).catch(() => {});
+}
+
+// URL assinada (5 min) p/ abrir/baixar.
+export async function urlAnexo(anexo, { download = false } = {}) {
+  const { data, error } = await supabase.storage.from(BUCKET_ANEXOS)
+    .createSignedUrl(anexo.storage_path, 300, download ? { download: anexo.nome } : undefined);
+  if (error) throw error;
+  return data.signedUrl;
 }
 
 // ─── Respostas ────────────────────────────────────────────────
@@ -326,7 +392,7 @@ export async function listarAbertasCliente({ usuarioId, temPagina = true, chaveA
 
   let q = supabase
     .from('cci_pendencias')
-    .select('*')
+    .select(`*, anexos:cci_pendencia_anexo ( ${COLS_ANEXO} )`)
     .eq('status', 'aberta')
     .or(condEscopo.join(','))
     .or(`mostrar_apos.is.null,mostrar_apos.lte.${agora}`)
