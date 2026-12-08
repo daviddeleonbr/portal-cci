@@ -11,6 +11,7 @@ import ChatDreIa from '../components/dre/ChatDreIa';
 import * as clientesService from '../services/clientesService';
 import { salvarSnapshotDRE, lerSnapshotDRE } from '../services/dreSnapshotStore';
 import * as dreService from '../services/mascaraDreService';
+import { niveisDisponiveis, gruposAbertosNoNivel, nivelDoExpandido } from '../utils/dreNiveis';
 import * as mapService from '../services/mapeamentoService';
 import * as manualService from '../services/mapeamentoManualService';
 import * as vendasMapService from '../services/mapeamentoVendasService';
@@ -2071,6 +2072,15 @@ export default function RelatorioDRE({ clienteIdOverride, backHref, redeContexto
     });
   };
 
+  // "Detalhar até": abre a máscara até um nível (ou até as contas). Vale p/ a tela e
+  // a impressão (que sai como está na tela). Abrir/fechar à mão vira "personalizado".
+  const niveisDre = useMemo(() => niveisDisponiveis(grupos), [grupos]);
+  const nivelDre = useMemo(() => nivelDoExpandido(grupos, expandedGrupos), [grupos, expandedGrupos]);
+  const aplicarNivelDre = (nivel) => {
+    setExpandedGrupos(gruposAbertosNoNivel(grupos, nivel));
+    setExpandedContas(new Set());
+  };
+
   const navMes = (delta) => {
     setMesFinal(prev => {
       let m = prev.mes + delta;
@@ -2113,7 +2123,7 @@ export default function RelatorioDRE({ clienteIdOverride, backHref, redeContexto
           .print-no-break { page-break-inside: avoid; }
           aside, header { display: none !important; }
           main { padding: 0 !important; margin: 0 !important; }
-          .conta-row, .lanc-row { display: none !important; }
+          /* Sai o que está aberto na tela ("Detalhar até" escolhe o nível) */
           /* Remove blurs decorativos do AppLayout que pintam o fundo */
           [aria-hidden="true"] { display: none !important; }
           /* IMPORTANTE: nao usar "padding" curto com !important — sobrescreve
@@ -2146,6 +2156,29 @@ export default function RelatorioDRE({ clienteIdOverride, backHref, redeContexto
             .font-mono, .tabular-nums { font-size: 9.5pt !important; letter-spacing: -0.1px; }
             @page { size: A4 landscape; margin: 8mm 10mm; }
           `}
+          /* ─── Visual do relatório impresso: cor da CCI (#2f877f), respiro entre
+             linhas e peso por tipo de linha (grupo / subgrupo / conta / total). */
+          .dre-tabela thead th { background: #f3f7f6 !important; color: #52606d !important; border-bottom: 0.9pt solid #2f877f !important; padding-top: 6px !important; padding-bottom: 6px !important; }
+          .dre-tabela td, .dre-tabela th { border-left: 0 !important; }
+          .dre-tabela tr[data-dre] { background: transparent !important; } /* linha selecionada (amarela) não sai no papel */
+          .dre-tabela tr[data-dre] td { padding-top: 5px !important; padding-bottom: 5px !important; border-bottom: 0.4pt solid #e6eaee !important; background: transparent !important; }
+          .dre-tabela tr[data-dre="grupo"][data-nivel="0"] td { padding-top: 8px !important; border-top: 0.5pt solid #cfd8dc !important; }
+          .dre-tabela tr[data-dre="grupo"][data-nivel="0"] .dre-nome { color: #0f1f2e !important; font-weight: 700 !important; }
+          .dre-tabela tr[data-dre="grupo"]:not([data-nivel="0"]) .dre-nome { color: #3b4a58 !important; font-weight: 500 !important; }
+          .dre-tabela tr[data-dre="grupo"] .dre-v { color: #1f2a37 !important; font-weight: 500 !important; }
+          .dre-tabela tr[data-dre="grupo"][data-nivel="0"] .dre-v { font-weight: 700 !important; }
+          .dre-tabela tr[data-dre="conta"] td, .dre-tabela tr[data-dre="lanc"] td { padding-top: 3px !important; padding-bottom: 3px !important; border-bottom-color: #f1f3f5 !important; }
+          .dre-tabela tr[data-dre="conta"] .dre-nome, .dre-tabela tr[data-dre="lanc"] .dre-nome { color: #64707d !important; }
+          .dre-tabela tr[data-dre="conta"] .dre-v, .dre-tabela tr[data-dre="lanc"] .dre-v { color: #52606d !important; }
+          .dre-tabela tr[data-dre="subtotal"] td, .dre-tabela tr[data-dre="resultado"] td { background: #edf6f5 !important; border-top: 0.6pt solid #a9d3ce !important; border-bottom: 0.6pt solid #a9d3ce !important; padding-top: 6px !important; padding-bottom: 6px !important; }
+          .dre-tabela tr[data-dre="subtotal"] .dre-nome, .dre-tabela tr[data-dre="resultado"] .dre-nome { color: #1d5c56 !important; font-weight: 700 !important; }
+          .dre-tabela tr[data-dre="subtotal"] .dre-v, .dre-tabela tr[data-dre="resultado"] .dre-v { color: #1d5c56 !important; font-weight: 700 !important; }
+          .dre-tabela tr[data-dre] .dre-v.neg { color: #b42318 !important; }
+          .dre-tabela .dre-av { color: #8a96a3 !important; }
+          .dre-tabela tr[data-final="1"] td { background: #2f877f !important; border-color: #2f877f !important; padding-top: 7px !important; padding-bottom: 7px !important; }
+          .dre-tabela tr[data-final="1"] .dre-nome, .dre-tabela tr[data-final="1"] .dre-v, .dre-tabela tr[data-final="1"] .dre-v.neg { color: #ffffff !important; }
+          .dre-tabela tr[data-final="1"] .dre-av { color: #d5ece9 !important; }
+          .dre-tabela tr[data-final="1"] span { color: #ffffff !important; }
         }
         .print-only { display: none; }
       `}</style>
@@ -2384,16 +2417,21 @@ export default function RelatorioDRE({ clienteIdOverride, backHref, redeContexto
 
       {/* Print header (only print) */}
       <div className="print-only" style={{ display: 'none' }}>
-        <div style={{ marginBottom: '20px', borderBottom: '2px solid #000', paddingBottom: '10px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '16px' }}>
+        <div style={{ height: '4px', background: '#2f877f', borderRadius: '2px', marginBottom: '10px' }} />
+        <div style={{ marginBottom: '14px', borderBottom: '0.8pt solid #cfd8dc', paddingBottom: '10px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: '16px' }}>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <h1 style={{ fontSize: '16pt', fontWeight: 'bold', margin: 0 }}>DRE Gerencial</h1>
-            <p style={{ fontSize: '10pt', margin: '4px 0' }}>{labelEmpresa(cliente)}{cliente.cnpj ? ` - CNPJ ${labelCnpj(cliente.cnpj)}` : ''}</p>
-            <p style={{ fontSize: '10pt', margin: '4px 0', color: '#666' }}>Período: {periodoLabel} &middot; Máscara: {mascaraSelecionada?.nome}</p>
+            <p style={{ margin: 0, fontSize: '8pt', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: '#2f877f' }}>DRE Gerencial</p>
+            <h1 style={{ fontSize: '14pt', fontWeight: 700, margin: '3px 0 2px', color: '#0f1f2e' }}>{labelEmpresa(cliente)}</h1>
+            <p style={{ fontSize: '8.5pt', margin: 0, color: '#52606d' }}>
+              {cliente.cnpj ? <>CNPJ {labelCnpj(cliente.cnpj)} &middot; </> : null}
+              Período: <strong style={{ color: '#1f2a37' }}>{periodoLabel}</strong> &middot; Máscara: {mascaraSelecionada?.nome}
+              {' '}&middot; Detalhe: {nivelDre === 'contas' ? 'até as contas' : nivelDre ? `até o nível ${nivelDre}` : 'personalizado'}
+            </p>
           </div>
-          <div style={{ textAlign: 'right', fontSize: '8.5pt', color: '#444', lineHeight: 1.25, flexShrink: 0 }}>
-            <p style={{ margin: 0, fontSize: '9pt', fontWeight: 600, color: '#000' }}>CCI ASSESSORIA E CONSULTORIA INTELIGENTE LTDA</p>
-            <p style={{ margin: '2px 0 0 0', fontFamily: 'monospace' }}>CNPJ 57.268.175/0001-00</p>
-            <p style={{ margin: '4px 0 0 0', fontSize: '7.5pt', color: '#888' }}>
+          <div style={{ textAlign: 'right', fontSize: '8pt', color: '#52606d', lineHeight: 1.3, flexShrink: 0 }}>
+            <p style={{ margin: 0, fontSize: '8.5pt', fontWeight: 700, color: '#1f2a37' }}>CCI ASSESSORIA E CONSULTORIA INTELIGENTE LTDA</p>
+            <p style={{ margin: '2px 0 0 0' }}>CNPJ 57.268.175/0001-00</p>
+            <p style={{ margin: '3px 0 0 0', fontSize: '7pt', color: '#8a96a3' }}>
               Impresso em {new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}
             </p>
           </div>
@@ -2492,7 +2530,8 @@ export default function RelatorioDRE({ clienteIdOverride, backHref, redeContexto
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <SeletorNivelDre niveis={niveisDre} atual={nivelDre} onChange={aplicarNivelDre} className="mr-2" />
                   <label className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider">Ordem:</label>
                   <button type="button"
                     onClick={() => setOrdemEmpDir(d => d === 'asc' ? 'desc' : d === 'desc' ? 'natural' : 'asc')}
@@ -2545,7 +2584,7 @@ export default function RelatorioDRE({ clienteIdOverride, backHref, redeContexto
               </div>
 
               <div className="overflow-auto max-h-[72vh] print:overflow-visible print:max-h-none">
-                <table className="w-full text-[12px] [&_th]:border-l [&_th]:border-gray-100/60 [&_td]:border-l [&_td]:border-gray-100/60 dark:[&_th]:border-white/[0.06] dark:[&_td]:border-white/[0.06] [&_th:first-child]:border-l-0 [&_td:first-child]:border-l-0" style={{ tableLayout: 'fixed', minWidth: 420 + colunasEmpresa.length * 130 + 140 }}>
+                <table className="dre-tabela w-full text-[12px] [&_th]:border-l [&_th]:border-gray-100/60 [&_td]:border-l [&_td]:border-gray-100/60 dark:[&_th]:border-white/[0.06] dark:[&_td]:border-white/[0.06] [&_th:first-child]:border-l-0 [&_td:first-child]:border-l-0" style={{ tableLayout: 'fixed', minWidth: 420 + colunasEmpresa.length * 130 + 140 }}>
                   <colgroup>
                     <col style={{ width: 420 }} />
                     {colunasEmpresa.map(c => (
@@ -2584,8 +2623,8 @@ export default function RelatorioDRE({ clienteIdOverride, backHref, redeContexto
                     </tr>
                   </thead>
                   <tbody>
-                    {dreComCalculosEmpresa.map((node) => (
-                      <DreNodeRows key={node.id} node={node} depth={0}
+                    {dreComCalculosEmpresa.map((node, i, arr) => (
+                      <DreNodeRows key={node.id} node={node} depth={0} final={i === arr.length - 1}
                         meses={colunasEmpresa}
                         baseAV={baseAVEmpresa}
                         expandedGrupos={expandedGrupos}
@@ -2686,6 +2725,7 @@ export default function RelatorioDRE({ clienteIdOverride, backHref, redeContexto
                   </p>
                 </div>
               </div>
+              <SeletorNivelDre niveis={niveisDre} atual={nivelDre} onChange={aplicarNivelDre} className="ml-auto mr-4" />
               <div className="text-right">
                 <p className="text-[10px] text-gray-400 uppercase tracking-wide">Resultado</p>
                 <p className={`text-base font-bold ${totalGeral >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
@@ -2695,7 +2735,7 @@ export default function RelatorioDRE({ clienteIdOverride, backHref, redeContexto
             </div>
 
             <div className="overflow-auto max-h-[72vh] print:overflow-visible print:max-h-none">
-              <table className="w-full text-[12px] [&_th]:border-l [&_th]:border-gray-100/60 [&_td]:border-l [&_td]:border-gray-100/60 dark:[&_th]:border-white/[0.06] dark:[&_td]:border-white/[0.06] [&_th:first-child]:border-l-0 [&_td:first-child]:border-l-0" style={{ tableLayout: 'fixed', minWidth: 490 + meses.length * 175 + 175 }}>
+              <table className="dre-tabela w-full text-[12px] [&_th]:border-l [&_th]:border-gray-100/60 [&_td]:border-l [&_td]:border-gray-100/60 dark:[&_th]:border-white/[0.06] dark:[&_td]:border-white/[0.06] [&_th:first-child]:border-l-0 [&_td:first-child]:border-l-0" style={{ tableLayout: 'fixed', minWidth: 490 + meses.length * 175 + 175 }}>
                 <colgroup>
                   <col style={{ width: showAH ? 410 : 490 }} />
                   {meses.map(m => (
@@ -2737,8 +2777,8 @@ export default function RelatorioDRE({ clienteIdOverride, backHref, redeContexto
                   </tr>
                 </thead>
                 <tbody>
-                  {dreComCalculos.map((node) => (
-                    <DreNodeRows key={node.id} node={node} depth={0}
+                  {dreComCalculos.map((node, i, arr) => (
+                    <DreNodeRows key={node.id} node={node} depth={0} final={i === arr.length - 1}
                       meses={meses}
                       baseAV={baseAVPorMes}
                       expandedGrupos={expandedGrupos}
@@ -2903,7 +2943,7 @@ const TIPS = [
   'A DRE consolida receitas, custos e despesas em um unico relatório gerencial.',
   'AV (Análise Vertical) mostra o peso de cada linha em relacao a Receita Bruta.',
   'AH (Análise Horizontal) compara os valores com o mesmo período do ano anterior.',
-  'Você pode imprimir o relatório em A4 - apenas os grupos sinteticos serao exportados.',
+  'Você pode imprimir o relatório em A4: ele sai como está na tela. Use "Detalhar até" para escolher o nível.',
   'Use o filtro "Ocultar zeradas" para focar apenas nas contas com movimento.',
 ];
 
@@ -3021,7 +3061,7 @@ function FriendlyLoader({ progress, cliente, periodoLabel, stageLabel }) {
 }
 
 // ─── Recursive node rows (group + sub-groups + contas) ──────
-function DreNodeRows({ node, depth, meses, baseAV, expandedGrupos, expandedContas, onToggleGrupo, onToggleConta, ocultarZeradas, showAH, mostrarTotal = true, linhaSelecionada, onSelectLinha }) {
+function DreNodeRows({ node, depth, meses, baseAV, expandedGrupos, expandedContas, onToggleGrupo, onToggleConta, ocultarZeradas, showAH, mostrarTotal = true, linhaSelecionada, onSelectLinha, final = false }) {
   // Helper: clicar na linha alterna seleção (clica de novo desmarca).
   // Cliques em botões internos (chevron, etc) NÃO disparam — eles têm
   // handlers próprios e `closest('button')` evita propagação.
@@ -3065,7 +3105,9 @@ function DreNodeRows({ node, depth, meses, baseAV, expandedGrupos, expandedConta
 
   return (
     <>
+      {/* data-dre / data-nivel / data-final: estilo do relatório impresso */}
       <tr onClick={handleSelectLinha(node.id)}
+        data-dre={isCalc ? node.tipo : 'grupo'} data-nivel={depth} data-final={final && isCalc ? '1' : undefined}
         className={`group/row border-b border-gray-50 cursor-pointer ${rowBgFinal} ${hoverFinal}`}>
         <td className={`px-4 py-2 grupo-row overflow-hidden ${stickyColClass}`} style={{ paddingLeft: 12 + indent }}>
           <div className="flex items-center gap-1.5 min-w-0">
@@ -3081,7 +3123,7 @@ function DreNodeRows({ node, depth, meses, baseAV, expandedGrupos, expandedConta
             ) : (
               <div className="w-3 flex-shrink-0" />
             )}
-            <span title={node.nome} className={`truncate min-w-0 text-[12px] uppercase ${
+            <span title={node.nome} className={`dre-nome truncate min-w-0 text-[12px] uppercase ${
               (isCalc || depth === 0)
                 ? 'font-bold text-gray-900 tracking-wide'
                 : 'font-semibold text-gray-800'
@@ -3095,14 +3137,14 @@ function DreNodeRows({ node, depth, meses, baseAV, expandedGrupos, expandedConta
           const av = baseAV[m.key] > 0 ? (v / baseAV[m.key] * 100) : 0;
           return (
             <>
-              <td key={`${m.key}-v`} className={`text-right px-3 py-2 font-mono tabular-nums whitespace-nowrap ${
+              <td key={`${m.key}-v`} className={`dre-v ${v < 0 ? 'neg' : ''} text-right px-3 py-2 font-mono tabular-nums whitespace-nowrap ${
                 isResultado ? `font-bold ${v > 0 ? 'text-emerald-700' : v < 0 ? 'text-rose-700' : 'text-gray-400'}`
                   : isCalc ? `font-semibold ${v > 0 ? 'text-emerald-700' : v < 0 ? 'text-rose-700' : 'text-gray-400'}`
                     : v > 0 ? 'text-emerald-700' : v < 0 ? 'text-rose-700' : 'text-gray-400'
               }`}>
                 {formatCurrencyCompact(v)}
               </td>
-              <td key={`${m.key}-av`} className={`text-right px-2 py-2 font-mono tabular-nums text-[10px] whitespace-nowrap ${isCalc ? 'text-gray-500 font-semibold' : 'text-gray-400'}`}>
+              <td key={`${m.key}-av`} className={`dre-av text-right px-2 py-2 font-mono tabular-nums text-[10px] whitespace-nowrap ${isCalc ? 'text-gray-500 font-semibold' : 'text-gray-400'}`}>
                 {av !== 0 ? `${av.toFixed(1)}%` : ''}
               </td>
             </>
@@ -3110,13 +3152,13 @@ function DreNodeRows({ node, depth, meses, baseAV, expandedGrupos, expandedConta
         })}
         {mostrarTotal && (
           <>
-            <td className={`text-right px-3 py-2 font-mono tabular-nums whitespace-nowrap bg-blue-50/60 font-semibold ${
+            <td className={`dre-v ${node.totalPeriodo < 0 ? 'neg' : ''} text-right px-3 py-2 font-mono tabular-nums whitespace-nowrap bg-blue-50/60 font-semibold ${
               isResultado ? `font-bold ${node.totalPeriodo > 0 ? 'text-emerald-700' : node.totalPeriodo < 0 ? 'text-rose-700' : 'text-gray-400'}`
                 : node.totalPeriodo > 0 ? 'text-emerald-700' : node.totalPeriodo < 0 ? 'text-rose-700' : 'text-gray-400'
             }`}>
               {formatCurrencyCompact(node.totalPeriodo)}
             </td>
-            <td className={`text-right px-2 py-2 font-mono tabular-nums text-[10px] bg-blue-50/60 whitespace-nowrap ${isCalc ? 'text-gray-500 font-semibold' : 'text-gray-400'}`}>
+            <td className={`dre-av text-right px-2 py-2 font-mono tabular-nums text-[10px] bg-blue-50/60 whitespace-nowrap ${isCalc ? 'text-gray-500 font-semibold' : 'text-gray-400'}`}>
               {baseAV.total > 0 ? `${(node.totalPeriodo / baseAV.total * 100).toFixed(1)}%` : ''}
             </td>
             {showAH && (
@@ -3156,7 +3198,7 @@ function DreNodeRows({ node, depth, meses, baseAV, expandedGrupos, expandedConta
         const totalCols = 1 + (meses.length * 2) + (mostrarTotal ? 2 + (showAH ? 1 : 0) : 0);
         return (
           <>
-            <tr key={conta.id} onClick={handleSelectLinha(conta.id)}
+            <tr key={conta.id} onClick={handleSelectLinha(conta.id)} data-dre="conta" data-nivel={depth + 1}
               className={`conta-row border-b border-gray-50 cursor-pointer transition-colors ${
                 linhaSelecionada === conta.id ? 'bg-amber-100' : 'hover:bg-blue-50/40'
               }`}>
@@ -3174,7 +3216,7 @@ function DreNodeRows({ node, depth, meses, baseAV, expandedGrupos, expandedConta
                   ) : (
                     <div className="h-1 w-1 rounded-full bg-blue-300 flex-shrink-0" />
                   )}
-                  <span title={conta.descricao} className="text-[11px] text-gray-600 truncate min-w-0 flex-1">{conta.descricao}</span>
+                  <span title={conta.descricao} className="dre-nome text-[11px] text-gray-600 truncate min-w-0 flex-1">{conta.descricao}</span>
                   {temLancs && (
                     <span className="text-[9px] text-gray-400 bg-gray-50 rounded-full px-1.5 py-0.5 flex-shrink-0 no-print">
                       {conta.lancamentos.length}
@@ -3187,12 +3229,12 @@ function DreNodeRows({ node, depth, meses, baseAV, expandedGrupos, expandedConta
                 const av = baseAV[m.key] > 0 ? (v / baseAV[m.key] * 100) : 0;
                 return (
                   <>
-                    <td key={`${m.key}-v`} className={`text-right px-3 py-1.5 font-mono tabular-nums text-[11px] whitespace-nowrap ${
+                    <td key={`${m.key}-v`} className={`dre-v ${v < 0 ? 'neg' : ''} text-right px-3 py-1.5 font-mono tabular-nums text-[11px] whitespace-nowrap ${
                       v >= 0 ? 'text-gray-700' : 'text-red-600'
                     }`}>
                       {formatCurrencyCompact(v)}
                     </td>
-                    <td key={`${m.key}-av`} className="text-right px-2 py-1.5 font-mono tabular-nums text-[10px] text-gray-400 whitespace-nowrap">
+                    <td key={`${m.key}-av`} className="dre-av text-right px-2 py-1.5 font-mono tabular-nums text-[10px] text-gray-400 whitespace-nowrap">
                       {av !== 0 ? `${av.toFixed(1)}%` : ''}
                     </td>
                   </>
@@ -3200,12 +3242,12 @@ function DreNodeRows({ node, depth, meses, baseAV, expandedGrupos, expandedConta
               })}
               {mostrarTotal && (
                 <>
-                  <td className={`text-right px-3 py-1.5 font-mono tabular-nums text-[11px] bg-blue-50/60 whitespace-nowrap ${
+                  <td className={`dre-v ${conta.totalPeriodo < 0 ? 'neg' : ''} text-right px-3 py-1.5 font-mono tabular-nums text-[11px] bg-blue-50/60 whitespace-nowrap ${
                     conta.totalPeriodo >= 0 ? 'text-gray-700' : 'text-red-600'
                   }`}>
                     {formatCurrencyCompact(conta.totalPeriodo)}
                   </td>
-                  <td className="text-right px-2 py-1.5 font-mono tabular-nums text-[10px] text-gray-400 bg-blue-50/60 whitespace-nowrap">
+                  <td className="dre-av text-right px-2 py-1.5 font-mono tabular-nums text-[10px] text-gray-400 bg-blue-50/60 whitespace-nowrap">
                     {baseAV.total > 0 && conta.totalPeriodo !== 0 ? `${(conta.totalPeriodo / baseAV.total * 100).toFixed(1)}%` : ''}
                   </td>
                   {showAH && (
@@ -3222,9 +3264,9 @@ function DreNodeRows({ node, depth, meses, baseAV, expandedGrupos, expandedConta
             {/* Lancamentos (quando conta expandida) - cada valor na coluna do mes correspondente */}
             {isContaExpanded && temLancs && conta.lancamentos.map(l => {
               const valorComSinal = l.valor * l.sinal;
-              const valorClasses = `text-right px-3 py-1 font-mono tabular-nums text-[10.5px] whitespace-nowrap ${l.sinal > 0 ? 'text-emerald-700' : 'text-red-600'}`;
+              const valorClasses = `dre-v ${valorComSinal < 0 ? 'neg' : ''} text-right px-3 py-1 font-mono tabular-nums text-[10.5px] whitespace-nowrap ${l.sinal > 0 ? 'text-emerald-700' : 'text-red-600'}`;
               return (
-                <tr key={`l-${l.id}`} onClick={handleSelectLinha(`l-${l.id}`)}
+                <tr key={`l-${l.id}`} onClick={handleSelectLinha(`l-${l.id}`)} data-dre="lanc"
                   className={`lanc-row border-b border-gray-50 cursor-pointer transition-colors ${
                     linhaSelecionada === `l-${l.id}` ? 'bg-amber-100' : 'hover:bg-blue-50/40'
                   }`}>
@@ -3233,7 +3275,7 @@ function DreNodeRows({ node, depth, meses, baseAV, expandedGrupos, expandedConta
                   }`} style={{ paddingLeft: 12 + indent + 24 + 24 }}>
                     <div className="flex items-center gap-2.5 text-[10.5px] min-w-0">
                       <span className="font-mono text-gray-400 w-14 flex-shrink-0">{formatDataBR(l.data)}</span>
-                      <span title={l.descricao} className="text-gray-700 truncate min-w-0 flex-1">{l.descricao}</span>
+                      <span title={l.descricao} className="dre-nome text-gray-700 truncate min-w-0 flex-1">{l.descricao}</span>
                       {l.situacao && (
                         <span className={`text-[9px] rounded px-1.5 py-0.5 flex-shrink-0 ${
                           l.situacao === 'Pago' ? 'bg-emerald-50 text-emerald-600' :
@@ -3267,6 +3309,30 @@ function DreNodeRows({ node, depth, meses, baseAV, expandedGrupos, expandedConta
         );
       })}
     </>
+  );
+}
+
+// "Detalhar até": nível 1 = só os grupos principais; "Contas" abre tudo até as contas.
+// atual null = aberto à mão (nenhum botão marcado).
+function SeletorNivelDre({ niveis, atual, onChange, className = '' }) {
+  if (!niveis?.length) return null;
+  const opcoes = [...niveis.map(n => ({ v: n, label: String(n), title: n === 1 ? 'Só os grupos principais' : `Até o nível ${n} da máscara` })),
+    { v: 'contas', label: 'Contas', title: 'Todos os grupos abertos, com as contas' }];
+  return (
+    <div className={`flex items-center gap-1.5 no-print ${className}`}>
+      <span className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap">Detalhar até</span>
+      <div role="radiogroup" aria-label="Detalhar até" className="inline-flex gap-0.5 rounded-lg bg-gray-100 p-0.5">
+        {opcoes.map(o => (
+          <button key={o.v} type="button" role="radio" aria-checked={atual === o.v} title={o.title}
+            onClick={() => onChange(o.v)}
+            className={`min-w-[28px] rounded-md px-2 py-1 text-[11.5px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+              atual === o.v ? 'bg-white font-semibold text-gray-900 shadow-sm ring-1 ring-black/5' : 'font-medium text-gray-500 hover:text-gray-800'}`}>
+            {o.label}
+          </button>
+        ))}
+      </div>
+      {atual == null && <span className="text-[10.5px] text-gray-400">personalizado</span>}
+    </div>
   );
 }
 

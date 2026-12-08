@@ -159,6 +159,8 @@ Observações:
 - **Por Empresa** (só modo rede): mesma árvore com empresas nas colunas (`construirTreeEmpresa` + `acumularTreeEmpresa`), somando os meses escolhidos em `mesesEmpresaKeys`. Lançamento **sem `empresaCodigo`** vai para a coluna virtual "**Rede**" (`_rede`) para o total bater com a DRE sintética. Com filtro de categoria, essa coluna não aparece. A ordem das colunas segue `ordem_exibicao` (crescente, decrescente ou natural).
 - Filtro por **categoria de empresa** (`categoria_empresa`, catálogo `clientesService.CATEGORIAS_EMPRESA_AUTOSYSTEM`): filtra lançamentos e vendas em cache.
 
+**Detalhar até e impressão (1.41.0, `utils/dreNiveis.js`).** No cabeçalho da DRE (e da aba Por Empresa) o seletor **Detalhar até: 1 · 2 · … · Contas** abre a máscara até o nível escolhido: nível *k* mostra as linhas até a profundidade *k−1* (abre os grupos com profundidade < *k−1*); "Contas" abre todos os grupos, com as contas mapeadas embaixo. Subtotal/resultado não abrem. Abrir/fechar à mão vira "personalizado" (nenhum botão marcado). Ao carregar a máscara continua o padrão de antes (grupos de topo abertos = nível 2). **A impressão sai como está na tela** (antes as contas e lançamentos eram sempre escondidos no papel); o cabeçalho impresso diz o detalhe ("até o nível N", "até as contas" ou "personalizado"). Visual impresso: faixa e títulos na cor da CCI (#2f877f), mais respiro entre linhas, grupo de topo em negrito com filete, subgrupo em peso médio, contas menores em cinza, subtotais/resultados em faixa verde-água, a última linha de resultado em destaque (fundo #2f877f, texto branco), negativos em vermelho; a linha selecionada (amarela) não sai no papel.
+
 ### 1.8 DRE por rede e no portal do cliente
 
 | Rota | Componente | Regra de empresas |
