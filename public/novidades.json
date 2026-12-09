@@ -2,6 +2,25 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.44.0",
+      "data": "2026-12-09",
+      "resumo": "Caixa Administrativo liberado no portal do cliente para conciliar sangrias com depósitos.",
+      "itens": [
+        {
+          "tipo": "novidade",
+          "publico": "cliente",
+          "titulo": "Caixa Administrativo",
+          "descricao": "Quem tiver a permissão vê o extrato das contas caixa e concilia as sangrias com os depósitos, em BPO › Caixa Administrativo. As conciliações feitas pela CCI aparecem marcadas e só a CCI pode desfazê-las."
+        },
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Permissão \"Caixa Administrativo\" para clientes",
+          "descricao": "Em Usuários, marque \"Caixa Administrativo\" (Operacional) para liberar a conciliação dos caixas ao cliente (só Webposto). Na tela da CCI, as conciliações feitas pelo cliente aparecem com o nome de quem conciliou."
+        }
+      ]
+    },
+    {
       "versao": "1.43.0",
       "data": "2026-12-09",
       "resumo": "Análise de cartões ganhou um painel com atraso, a vencer, liquidados e taxa média.",

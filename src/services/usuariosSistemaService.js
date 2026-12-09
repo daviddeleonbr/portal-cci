@@ -128,6 +128,7 @@ export const PERMISSOES_CLIENTE = [
   { key: 'sangrias', label: 'Sangrias (lançar a contagem)', grupo: 'Operacional' },
   { key: 'sangrias_consultar', label: 'Consultar sangrias (só visualiza os fechamentos enviados)', grupo: 'Operacional' },
   { key: 'fechamento_caixa', label: 'Fechamento de caixa (vendas, recebimentos, ajustes, devoluções e aferições)', grupo: 'Operacional' },
+  { key: 'caixa_administrativo', label: 'Caixa Administrativo · conciliar sangrias com depósitos nas contas caixa (só Webposto)', grupo: 'Operacional' },
   { key: 'sangrias_tarefa_deposito', label: 'Sangrias · Criar tarefa de depósito em banco', grupo: 'Operacional' },
   { key: 'documentos', label: 'Documentos', grupo: 'Operacional' },
   { key: 'financeiro', label: 'Financeiro', grupo: 'Operacional' },

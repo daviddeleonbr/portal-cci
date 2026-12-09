@@ -4,7 +4,8 @@ import {
   CheckCircle2, Link2, X, FileText, Layers,
 } from 'lucide-react';
 import * as conciliacaoService from '../services/caixaAdmConciliacaoService';
-import { getAdminSession } from '../lib/auth';
+import { getAdminSession, getClienteSession } from '../lib/auth';
+import { buscarChaveApi } from '../hooks/useChaveApi';
 import PageHeader from '../components/ui/PageHeader';
 import VidroLiquido from '../components/ui/VidroLiquido';
 import Modal from '../components/ui/Modal';
@@ -82,7 +83,11 @@ function saldoDepoisApi(m) {
   return v != null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null;
 }
 
-export default function BpoCaixaAdministrativo() {
+// portal='cliente': mesma tela no portal do cliente (Webposto), rede fixa = a do login,
+// empresas = as liberadas para o usuário; o cliente só desfaz conciliações feitas por
+// clientes (as da CCI ficam travadas) — regra garantida pela RLS (migration 260).
+export default function BpoCaixaAdministrativo({ portal = 'admin' }) {
+  const ehCliente = portal === 'cliente';
   const { labelEmpresa } = useAnonimizador();
   const [clientes, setClientes] = useState([]);
   const [chavesApi, setChavesApi] = useState([]);
@@ -123,6 +128,17 @@ export default function BpoCaixaAdministrativo() {
   useEffect(() => {
     (async () => {
       try {
+        if (ehCliente) {
+          const sessao = getClienteSession();
+          const id = sessao?.chaveApi?.id;
+          if (!id) throw new Error('O Caixa Administrativo está disponível só para redes Webposto.');
+          const chave = await buscarChaveApi(id);
+          const emps = (sessao.clientesRede || []).filter(c => c.chave_api_id === id && c.empresa_codigo != null);
+          setClientes(emps);
+          setChavesApi(chave ? [{ id, nome: sessao.chaveApi.nome, chave, ativo: true }] : []);
+          setRedeSel({ tipo: 'webposto', id, nome: sessao.chaveApi.nome });
+          return;
+        }
         const [lista, chs, redesAS] = await Promise.all([
           clientesService.listarClientes(),
           mapService.listarChavesApi(),
@@ -140,7 +156,7 @@ export default function BpoCaixaAdministrativo() {
       } catch (err) { setError(err.message); }
       finally { setLoading(false); }
     })();
-  }, []);
+  }, [ehCliente]);
 
   const contagensPorRede = useMemo(() => {
     const m = new Map();
@@ -217,8 +233,8 @@ export default function BpoCaixaAdministrativo() {
     setLoadingDados(true);
     setError(null);
     try {
-      const chaves = await mapService.listarChavesApi();
-      const chave = chaves.find(c => c.id === redeId);
+      const chave = chavesApi.find(c => c.id === redeId && c.chave)
+        || (ehCliente ? null : (await mapService.listarChavesApi()).find(c => c.id === redeId));
       if (!chave) throw new Error('Chave API da rede não encontrada');
 
       // Catálogos (são por rede, não por empresa — busca uma vez só)
@@ -293,7 +309,7 @@ export default function BpoCaixaAdministrativo() {
     } finally {
       setLoadingDados(false);
     }
-  }, [redeSel, redeId, empresaSel, empresasDaRede, dataInicial, dataFinal, contasSel, labelEmpresa, recarregarConciliacoes]);
+  }, [redeSel, redeId, empresaSel, empresasDaRede, dataInicial, dataFinal, contasSel, labelEmpresa, recarregarConciliacoes, chavesApi, ehCliente]);
 
   const mapaPlanoContas = useMemo(() => {
     const m = new Map();
@@ -582,7 +598,7 @@ export default function BpoCaixaAdministrativo() {
         chaveApiId: redeId,
         empresaCodigo: blocoSel.empresaCodigo,
         contaCodigo: blocoSel.contaCodigo,
-        criadoPorNome: getAdminSession()?.usuario?.nome || null,
+        criadoPorNome: (ehCliente ? getClienteSession() : getAdminSession())?.usuario?.nome || null,
         itens: linhasSel.map(l => ({
           item_chave: l.chaveItem,
           lado: l.tipo === 'credito' ? 'entrada' : 'saida',
@@ -635,13 +651,17 @@ export default function BpoCaixaAdministrativo() {
         <div className="relative z-[1] p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1fr_150px_150px_auto] gap-3 items-end">
           <div>
             <label className={lblFiltro}>Rede</label>
-            <SeletorRedeBPO
-              chavesApi={chavesApi}
-              redesAutosystem={redesAutosystem}
-              contagensPorRede={contagensPorRede}
-              value={redeSel}
-              onChange={setRedeSel}
-            />
+            {ehCliente ? (
+              <div className={`${inpFiltro} flex items-center truncate`}>{redeSel?.nome || 'Rede'}</div>
+            ) : (
+              <SeletorRedeBPO
+                chavesApi={chavesApi}
+                redesAutosystem={redesAutosystem}
+                contagensPorRede={contagensPorRede}
+                value={redeSel}
+                onChange={setRedeSel}
+              />
+            )}
           </div>
           <div>
             <label className={lblFiltro}>Empresa <span className="normal-case font-normal text-gray-400">(opcional)</span></label>
@@ -946,6 +966,7 @@ export default function BpoCaixaAdministrativo() {
 
       <ModalDetalheMovimento mov={detalheMov} onClose={() => setDetalheMov(null)}
         conciliacao={concLinha(detalheMov)}
+        podeDesfazer={(c) => !ehCliente || c?.criado_por_tipo === 'cliente'}
         onDesfazer={async (id) => { await desfazerConciliacao(id); setDetalheMov(null); }} />
     </div>
   );
@@ -1076,7 +1097,7 @@ function RelatorioConciliacoes({ blocos, mostrarEmpresa, de, ate, modoEntradas }
 // compõem (o pedido principal); numa ENTRADA, a(s) saída(s) a que ela foi ligada.
 // Os itens são os gravados na conciliação (data/valor/descrição do momento), então
 // aparecem mesmo os de fora do período na tela.
-function BlocoConciliacao({ conciliacao, itemAtual, isCredito, onDesfazer }) {
+function BlocoConciliacao({ conciliacao, itemAtual, isCredito, onDesfazer, podeDesfazer = true }) {
   const [confirmando, setConfirmando] = useState(false);
   const [desfazendo, setDesfazendo] = useState(false);
   const [erro, setErro] = useState(null);
@@ -1130,7 +1151,9 @@ function BlocoConciliacao({ conciliacao, itemAtual, isCredito, onDesfazer }) {
         <span>Saídas <span className="text-red-600">{formatCurrency(totSai)}</span></span>
         <span>Diferença <span className={diferenca ? 'text-amber-600 font-semibold' : 'text-gray-700'}>{formatCurrency(diferenca)}</span></span>
         <span className="ml-auto font-sans">
-          {!confirmando ? (
+          {!podeDesfazer ? (
+            <span className="text-[11.5px] text-gray-500">Conciliada pela CCI — só a CCI pode desfazer</span>
+          ) : !confirmando ? (
             <button type="button" onClick={() => setConfirmando(true)} className="text-[12px] text-red-600 hover:underline">Desfazer conciliação</button>
           ) : (
             <span className="inline-flex items-center gap-2 text-[12px]">
@@ -1149,7 +1172,7 @@ function BlocoConciliacao({ conciliacao, itemAtual, isCredito, onDesfazer }) {
   );
 }
 
-function ModalDetalheMovimento({ mov, onClose, conciliacao, onDesfazer }) {
+function ModalDetalheMovimento({ mov, onClose, conciliacao, onDesfazer, podeDesfazer = () => true }) {
   if (!mov) return null;
   const isCredito = mov.tipo === 'credito';
   return (
@@ -1180,7 +1203,7 @@ function ModalDetalheMovimento({ mov, onClose, conciliacao, onDesfazer }) {
         </div>
 
         {conciliacao && (
-          <BlocoConciliacao conciliacao={conciliacao} itemAtual={mov.chaveItem} isCredito={isCredito} onDesfazer={onDesfazer} />
+          <BlocoConciliacao conciliacao={conciliacao} itemAtual={mov.chaveItem} isCredito={isCredito} onDesfazer={onDesfazer} podeDesfazer={podeDesfazer(conciliacao)} />
         )}
 
         <div className="rounded-lg border border-gray-200 divide-y divide-gray-100">

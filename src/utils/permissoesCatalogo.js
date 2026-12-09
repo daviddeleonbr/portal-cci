@@ -33,6 +33,7 @@ const META_CLIENTE = {
   sangrias_consultar:         { modulo: 'Operacional', acao: 'ver', desc: 'Só consultar as conferências já enviadas.' },
   sangrias_tarefa_deposito:   { modulo: 'Operacional', acao: 'criar', desc: 'Criar a tarefa de depósito ao confirmar a contagem.', depende: ['sangrias'] },
   fechamento_caixa:           { modulo: 'Operacional', acao: 'ver', desc: 'Vendas, recebimentos, ajustes e aferições do dia; resumo diário.' },
+  caixa_administrativo:       { modulo: 'Operacional', acao: 'editar', desc: 'Extrato das contas caixa e conciliação das sangrias com os depósitos (Webposto). Só desfaz conciliações feitas pelo cliente.' },
   lmc:                        { modulo: 'Operacional', acao: 'ver', desc: 'Livro de movimentação de combustíveis (Webposto).' },
   lmc_editar:                 { modulo: 'Operacional', acao: 'editar', desc: 'Lançar o escritural real e o motivo no LMC gerencial.', depende: ['lmc'] },
   notas_fiscais:              { modulo: 'Operacional', acao: 'editar', desc: 'Manifestação das notas de entrada.' },

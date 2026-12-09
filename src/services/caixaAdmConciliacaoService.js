@@ -1,10 +1,12 @@
 // Conciliação do Caixa Administrativo: entradas (sangrias etc.) ligadas às saídas
 // (depósito/transferência p/ o banco) de uma conta caixa. Tabelas da migration 252;
-// gravação atômica pela RPC cci_caixa_adm_conciliar. Só admin que vê a rede (RLS).
+// gravação atômica pela RPC cci_caixa_adm_conciliar. RLS: admin que vê a rede (252) ou
+// cliente com a permissão 'caixa_administrativo', na própria rede e nas empresas liberadas
+// (260). O cliente só desfaz as conciliações feitas por clientes (criado_por_tipo).
 import { supabase } from '../lib/supabase';
 
 const COLS_ITEM = 'id, conciliacao_id, empresa_codigo, conta_codigo, item_chave, lado, movimento_conta_codigo, sangria_codigo, data, valor, descricao';
-const COLS_CAB = 'id, chave_api_id, empresa_codigo, conta_codigo, total_entradas, total_saidas, observacao, criado_por_nome, criado_em';
+const COLS_CAB = 'id, chave_api_id, empresa_codigo, conta_codigo, total_entradas, total_saidas, observacao, criado_por_nome, criado_por_tipo, criado_em';
 
 // Conciliações que tocam o período (algum item com data entre de e ate) nas contas
 // informadas, com TODOS os itens (inclusive os de fora do período).
@@ -46,6 +48,8 @@ export async function conciliar({ chaveApiId, empresaCodigo, contaCodigo, itens,
 }
 
 export async function desfazer(conciliacaoId) {
-  const { error } = await supabase.from('cci_caixa_adm_conciliacao').delete().eq('id', conciliacaoId);
+  // Sem permissão a RLS não dá erro: só não apaga nada — conferir as linhas apagadas.
+  const { data, error } = await supabase.from('cci_caixa_adm_conciliacao').delete().eq('id', conciliacaoId).select('id');
   if (error) throw error;
+  if (!data?.length) throw new Error('Você não pode desfazer esta conciliação (feita pela CCI ou já desfeita).');
 }

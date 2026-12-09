@@ -257,6 +257,7 @@ export default function App() {
           <Route path="/cliente/webposto/bpo/contas-receber" element={<RequirePermissaoCliente permissao="bpo_contas_receber"><ClienteBpoContasReceber /></RequirePermissaoCliente>} />
           <Route path="/cliente/webposto/bpo/outras-contas" element={<RequirePermissaoCliente permissao="outras_contas"><WpOutrasContas /></RequirePermissaoCliente>} />
           <Route path="/cliente/webposto/fechamento-caixa" element={<RequirePermissaoCliente permissao="fechamento_caixa"><ClienteFechamentoCaixa /></RequirePermissaoCliente>} />
+          <Route path="/cliente/webposto/caixa-administrativo" element={<RequirePermissaoCliente permissao="caixa_administrativo"><BpoCaixaAdministrativo portal="cliente" /></RequirePermissaoCliente>} />
           {/* Resumo de caixa (antigo) → Fechamento de caixa */}
           <Route path="/cliente/webposto/conferencia-recebimentos" element={<Navigate to="/cliente/webposto/fechamento-caixa" replace />} />
           <Route path="/cliente/webposto/sangrias" element={<RequirePermissaoCliente permissao={['sangrias', 'sangrias_consultar']}><WpSangrias /></RequirePermissaoCliente>} />
