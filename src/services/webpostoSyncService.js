@@ -12,33 +12,14 @@
 
 import { supabase } from '../lib/supabase';
 
-// Semáforo client-side pra invocação da edge function `webposto-sync-vendas`.
-// Plan Pro do Supabase tem limite de ~10 instâncias paralelas — se
-// disparamos 10+ ao mesmo tempo (5 empresas × 2 quinzenas + alguma rede
-// concorrente), as últimas ficam na fila do Supabase e timeout-am.
-// Limitando aqui em 4, garantimos que cada invocação tem máquina folgada
-// pra rodar até o fim. Tempo total é quase igual (worker é I/O bound).
-const MAX_INVOKES_PARALELOS = 4;
-class SemaforoInvokes {
-  constructor() { this.active = 0; this.queue = []; }
-  async acquire() {
-    if (this.active < MAX_INVOKES_PARALELOS) { this.active++; return; }
-    await new Promise(r => this.queue.push(r));
-  }
-  release() {
-    this.active--;
-    const next = this.queue.shift();
-    if (next) { this.active++; next(); }
-  }
-}
-const semInvokes = new SemaforoInvokes();
-async function invokeWorkerControlado(body) {
-  await semInvokes.acquire();
-  try {
-    await supabase.functions.invoke('webposto-sync-vendas', { body });
-  } finally {
-    semInvokes.release();
-  }
+// Fila no SERVIDOR (migration 258): o navegador só cria jobs em 'aguardando';
+// quem despacha o worker é o tick `cci_webposto_sync_tick` (pg_cron a cada
+// minuto, no máximo 3 ao mesmo tempo, devolve à fila os derrubados).
+// `acordarFila` chama o tick na hora, sem esperar o próximo minuto.
+export async function acordarFila() {
+  const { data, error } = await supabase.rpc('cci_webposto_sync_tick', { p_verificar: false });
+  if (error) throw error;
+  return data || {};
 }
 
 export const STATUS_JOB = [
@@ -114,20 +95,9 @@ export async function dispararBackfillJanela({ chaveApiId, empresaCodigo, dataDe
     .single();
   if (errJob) throw errJob;
 
-  // Invoca worker via semáforo: garante que nunca rodam mais que
-  // MAX_INVOKES_PARALELOS edge functions simultâneas (evita timeout em
-  // cascata quando há muitas empresas × meses na fila). O job já está em
-  // 'aguardando' no DB — quando o slot do semáforo abrir, o worker vai
-  // mudar pra 'rodando'.
-  invokeWorkerControlado({
-    chave_api_id: chaveApiId,
-    empresa_codigo: empresaCodigo,
-    data_de: dataDe,
-    data_ate: dataAte,
-    tipo,
-    job_id: job.id,
-    disparado_por: usuarioId || null,
-  }).catch(() => { /* falha apareceria no job */ });
+  // O tick do servidor despacha (até 3 por vez); acorda agora para não
+  // esperar o próximo minuto. Falha aqui não perde o job — o cron pega.
+  acordarFila().catch(() => { /* o pg_cron despacha no próximo minuto */ });
 
   return job;
 }
@@ -314,16 +284,19 @@ export async function listarJobsTravados(minutos = 5) {
 }
 
 // Exclui DEFINITIVAMENTE jobs em status 'erro' do histórico. Filtros
-// opcionais (todos AND): tipo, chaveApiId. Útil pra limpar histórico
-// durante diagnóstico — admin valida que tudo está funcionando com
-// dados frescos antes.
+// opcionais (todos AND): tipo, chaveApiId. Mantém os erros dos últimos
+// MANTER_ERROS_DIAS dias — são a evidência de falha recorrente (apagar tudo
+// escondia que o sync falhava toda noite).
 //
 // Retorna a contagem de jobs excluídos.
+export const MANTER_ERROS_DIAS = 7;
 export async function excluirJobsErro({ tipo = null, chaveApiId = null } = {}) {
+  const limite = new Date(Date.now() - MANTER_ERROS_DIAS * 24 * 60 * 60 * 1000).toISOString();
   let q = supabase
     .from('cci_webposto_sync_job')
     .delete()
-    .eq('status', 'erro');
+    .eq('status', 'erro')
+    .lt('criado_em', limite);
   if (tipo)        q = q.eq('tipo', tipo);
   if (chaveApiId)  q = q.eq('chave_api_id', chaveApiId);
   const { data, error } = await q.select('id');
@@ -480,11 +453,8 @@ export async function coberturaPorMes({ chaveApiId, empresaCodigo }) {
 // Estas funções servem pra monitoração na UI admin: status atual de cada
 // rede, histórico de execuções e botão pra forçar manualmente.
 
-// Dispara o orquestrador AGORA. A edge function batch SÓ CRIA os jobs
-// em 'aguardando' — o disparo dos workers acontece em seguida via
-// `processarFilaAguardando` chamado pelo front. Esse padrão é robusto:
-// o navegador mantém a conexão TCP aberta pra cada invoke, sem depender
-// de comportamento de "background tasks" de edge functions.
+// Dispara o orquestrador AGORA (mesma rotina do cron): cria os jobs em
+// 'aguardando' e acorda a fila do servidor, que processa até 3 por vez.
 // Retorna `{ ok, jobs_criados, redes_ativas, empresas_alvo, mensagem }`.
 export async function dispararSincroniaAutomaticaAgora() {
   const { data, error } = await supabase.functions.invoke('webposto-sync-vendas-batch', {
@@ -507,70 +477,36 @@ export async function dispararSincroniaAutomaticaAgora() {
   return data || {};
 }
 
-// Processa a fila de jobs em 'aguardando' — invoca o worker
-// `webposto-sync-vendas` pra cada um, com semáforo de paralelismo. O
-// navegador mantém cada conexão aberta até o worker terminar, então NÃO
-// há risco de morrer em background como acontece com edge-to-edge.
-//
-// Filtros opcionais (todos AND): tipo, chaveApiId.
-// onProgresso(processados, total) é chamado a cada job finalizado.
-//
-// Retorna `{ total, ok, erro, ids }`.
-export async function processarFilaAguardando({ tipo = null, chaveApiId = null, paralelismo = 4, onProgresso = null } = {}) {
-  let q = supabase
-    .from('cci_webposto_sync_job')
-    .select('id, chave_api_id, empresa_codigo, data_de, data_ate, tipo')
-    .eq('status', 'aguardando')
-    .order('criado_em', { ascending: true })
-    .limit(500);
-  if (tipo)       q = q.eq('tipo', tipo);
-  if (chaveApiId) q = q.eq('chave_api_id', chaveApiId);
-  const { data: jobs, error } = await q;
+// ─── Dias incompletos (migration 258) ────────────────────────
+// cci_webposto_sync_dia tem 1 linha por (rede, empresa, dia); 'incompleto' =
+// venda gravada sem os itens, ou dia não sincronizado. A verificação (noturna
+// ou pedida pela tela) marca esses dias e cria jobs 'reparo'.
+export async function listarDiasIncompletos() {
+  const { data, error } = await supabase
+    .from('cci_webposto_sync_dia')
+    .select('chave_api_id, empresa_codigo, data')
+    .eq('status', 'incompleto')
+    .order('data', { ascending: true })
+    .limit(5000);
   if (error) throw error;
-  const fila = jobs || [];
-  if (fila.length === 0) return { total: 0, ok: 0, erro: 0, ids: [] };
+  return data || [];
+}
 
-  let okCount = 0, erroCount = 0, processados = 0;
-  const idsProcessados = [];
+export async function lerControleSync() {
+  const { data, error } = await supabase
+    .from('cci_webposto_sync_controle')
+    .select('verificar_solicitado_em, verificar_dias, verificado_em, ultimo_resultado')
+    .eq('id', 1)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+}
 
-  // Worker-pool: N consumidores paralelos puxam jobs da fila
-  const consumidor = async () => {
-    while (fila.length > 0) {
-      const j = fila.shift();
-      if (!j) continue;
-      try {
-        const { error: errInv } = await supabase.functions.invoke('webposto-sync-vendas', {
-          body: {
-            chave_api_id: j.chave_api_id,
-            empresa_codigo: j.empresa_codigo,
-            data_de: j.data_de,
-            data_ate: j.data_ate,
-            tipo: j.tipo,
-            job_id: j.id,
-          },
-        });
-        if (errInv) {
-          erroCount++;
-          // eslint-disable-next-line no-console
-          console.warn('[processar] erro no invoke do worker:', j.id, errInv);
-        } else {
-          okCount++;
-        }
-      } catch (err) {
-        erroCount++;
-        // eslint-disable-next-line no-console
-        console.warn('[processar] exceção no invoke:', j.id, err);
-      } finally {
-        idsProcessados.push(j.id);
-        processados++;
-        if (onProgresso) onProgresso(processados, jobs.length);
-      }
-    }
-  };
-
-  const consumidoresAtivos = Math.min(paralelismo, jobs.length);
-  await Promise.all(Array.from({ length: consumidoresAtivos }, () => consumidor()));
-  return { total: jobs.length, ok: okCount, erro: erroCount, ids: idsProcessados };
+// Pede a verificação: roda no próximo tick do pg_cron (em até 1 min), fora do
+// limite de 8s do PostgREST (a varredura vendas × itens é pesada).
+export async function solicitarVerificacao(dias = 90) {
+  const { error } = await supabase.rpc('cci_webposto_sync_solicitar_verificacao', { p_dias: dias });
+  if (error) throw error;
 }
 
 // Lista execuções do CRON nas últimas N horas. Agrupa por "rajada" — o

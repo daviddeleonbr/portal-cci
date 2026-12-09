@@ -1,14 +1,11 @@
 // ============================================================
 // Edge Function: webposto-sync-vendas-batch
 //
-// Orquestrador do cron noturno. Itera as empresas com
-// cci_webposto_sync_config.ativo = true e dispara webposto-sync-vendas
-// pra cada uma com janela = [hoje-7d ... hoje].
-//
-// Se ultima_data_sync estiver mais que 7 dias atrás, ESTENDE a janela
-// pra cobrir o gap inteiro (auto-correção).
-//
-// Falhas individuais não param as demais (try/catch por empresa).
+// Orquestrador do cron noturno. Para cada empresa das redes com
+// cci_webposto_sync_config_rede.ativo = true, ENFILEIRA um job com a janela
+// [hoje-7d ... hoje]; o tick do servidor (migration 258) despacha os workers
+// (máx. 3 ao mesmo tempo). Também pede a verificação de dias incompletos, que
+// cria jobs de reparo para dias antigos com venda sem item.
 // ============================================================
 
 // deno-lint-ignore-file no-explicit-any
@@ -26,9 +23,10 @@ const corsHeaders = {
 
 // Janela FIXA do cron noturno: SEMPRE últimos 7 dias. Não estendemos
 // automaticamente pra cobrir gaps (mesmo se ultima_data_sync for antiga).
-// Histórico maior é responsabilidade do backfill manual (admin marca
-// meses específicos no /admin/webposto-sync). Mantendo a janela fixa,
-// cada execução do cron é previsível em tempo e volume.
+// Dias antigos que ficaram incompletos (até 90 dias) são refeitos pela
+// verificação (jobs 'reparo', migration 258); histórico maior continua no
+// backfill manual (/admin/webposto-sync). Mantendo a janela fixa, cada
+// execução do cron é previsível em tempo e volume.
 const OVERLAP_DIAS = 7;
 
 function json(body: unknown, status = 200) {
@@ -72,83 +70,69 @@ serve(async (req) => {
   const empresas = empresasAll || [];
 
   const dataAte = isoDateOffset(0);
-  const dataAteIso = dataAte;
-
-  // ESTRATÉGIA: fire-and-forget. O orquestrador NÃO aguarda resposta dos
-  // workers — apenas (1) cria 1 job 'aguardando' por empresa e (2) dispara
-  // a edge filha sem await. Cada filha roda independente e atualiza seu
-  // próprio job. Retorna em <5s.
-  //
-  // Por que: aguardar cada worker sequencialmente leva 30-90s por empresa.
-  // Pra 20 empresas dá ~30min e estoura o timeout de 150s da própria
-  // edge batch — jobs ficavam parcialmente criados ou nem criados.
-
-  // 1) Cria 1 job por empresa com janela FIXA de 7 dias. Não tenta
-  // cobrir gaps históricos — admin faz isso via backfill mensal.
   const dataDe = isoDateOffset(-OVERLAP_DIAS);
-  const jobsParaCriar = empresas.map(emp => ({
-    chave_api_id: emp.chave_api_id,
-    empresa_codigo: emp.empresa_codigo,
-    tipo: 'cron_diario',
-    data_de: dataDe,
-    data_ate: dataAteIso,
-    status: 'aguardando',
-  }));
 
-  const { data: jobsCriados, error: errCria } = await supabase
+  // ESTRATÉGIA (migration 258): o orquestrador só ENFILEIRA. Cria 1 job
+  // 'aguardando' por empresa e quem despacha é o tick do servidor
+  // (cci_webposto_sync_tick, pg_cron a cada minuto), no máximo 3 workers ao
+  // mesmo tempo. Antes disparava as 13 empresas juntas via pg_net e as grandes
+  // morriam por limite de recurso (546).
+
+  // Não duplica: empresa que já tem job do cron na fila/rodando fica de fora.
+  const { data: ativos } = await supabase
     .from('cci_webposto_sync_job')
-    .insert(jobsParaCriar)
-    .select('id, chave_api_id, empresa_codigo, data_de, data_ate');
-  if (errCria) return json({ error: 'Falha ao criar jobs', detail: errCria.message }, 500);
+    .select('chave_api_id, empresa_codigo')
+    .eq('tipo', 'cron_diario')
+    .in('status', ['aguardando', 'rodando']);
+  const jaNaFila = new Set((ativos || []).map(a => `${a.chave_api_id}|${a.empresa_codigo}`));
 
-  // 2) Marca redes como 'rodando' (UI já reflete imediato)
+  const jobsParaCriar = empresas
+    .filter(emp => !jaNaFila.has(`${emp.chave_api_id}|${emp.empresa_codigo}`))
+    .map(emp => ({
+      chave_api_id: emp.chave_api_id,
+      empresa_codigo: emp.empresa_codigo,
+      tipo: 'cron_diario',
+      data_de: dataDe,
+      data_ate: dataAte,
+      status: 'aguardando',
+    }));
+
+  let jobsCriados = 0;
+  if (jobsParaCriar.length > 0) {
+    const { data, error: errCria } = await supabase
+      .from('cci_webposto_sync_job')
+      .insert(jobsParaCriar)
+      .select('id');
+    if (errCria) return json({ error: 'Falha ao criar jobs', detail: errCria.message }, 500);
+    jobsCriados = data?.length || 0;
+  }
+
+  // Marca as redes em andamento ('rodando' não existe na check da tabela — a
+  // gravação falhava calada e a rede ficava 'pendente' para sempre). O tick
+  // fecha o status (ok/parcial/erro) quando os jobs terminam.
+  const agora = new Date().toISOString();
   for (const redeId of redeIds) {
     await supabase.from('cci_webposto_sync_config_rede').upsert({
       chave_api_id: redeId,
-      ultima_sync_em: new Date().toISOString(),
-      status: 'rodando',
+      ultima_sync_em: agora,
+      status: 'em_progresso',
       erro_mensagem: null,
     }, { onConflict: 'chave_api_id' });
   }
 
-  // 3) Dispara workers via pg_net (RPC `cci_webposto_dispara_worker`).
-  //
-  // POR QUÊ pg_net e não fetch direto:
-  // - Edge Functions matam fetches em background quando retornam response.
-  // - EdgeRuntime.waitUntil teoricamente resolve, mas testes mostraram
-  //   que workers ainda ficavam órfãos em 'aguardando' eternamente.
-  // - pg_net.http_post enfileira a request no Postgres — executa FORA do
-  //   ciclo de vida desta edge function, garantindo entrega.
-  //
-  // As chamadas à RPC são RÁPIDAS (só enfileira) — fazemos em paralelo
-  // com Promise.allSettled (não bloqueia se uma falhar).
-  const enfileiraResultados = await Promise.allSettled(
-    (jobsCriados || []).map(j => supabase.rpc('cci_webposto_dispara_worker', {
-      p_supabase_url:   supaUrl,
-      p_service_key:    supaKey,
-      p_chave_api_id:   j.chave_api_id,
-      p_empresa_codigo: j.empresa_codigo,
-      p_data_de:        j.data_de,
-      p_data_ate:       j.data_ate,
-      p_tipo:           'cron_diario',
-      p_job_id:         j.id,
-    }))
-  );
-  const enfileirados = enfileiraResultados.filter(r => r.status === 'fulfilled' && !(r.value as any).error).length;
-  const falhasEnfileira = enfileiraResultados
-    .filter(r => r.status === 'rejected' || (r.status === 'fulfilled' && (r.value as any).error))
-    .map(r => r.status === 'rejected' ? (r as any).reason?.message : ((r as any).value?.error?.message))
-    .slice(0, 3);
+  // Pede a verificação de dias incompletos (roda no tick, sem o timeout do
+  // PostgREST) e acorda a fila agora, sem esperar o próximo minuto.
+  const { error: errVerif } = await supabase.rpc('cci_webposto_sync_solicitar_verificacao', { p_dias: 90 });
+  const { data: tick, error: errTick } = await supabase.rpc('cci_webposto_sync_tick', { p_verificar: false });
 
-  // 4) Retorna imediatamente — pg_net cuida do disparo real, workers
-  // rodam independente, front acompanha por realtime/polling.
   return json({
     ok: true,
-    jobs_criados: jobsCriados?.length || 0,
-    workers_enfileirados: enfileirados,
+    jobs_criados: jobsCriados,
+    ja_na_fila: jaNaFila.size,
     redes_ativas: redeIds.length,
     empresas_alvo: empresas.length,
-    falhas_enfileira: falhasEnfileira,
-    mensagem: 'Workers enfileirados via pg_net. Acompanhe pelo histórico.',
+    disparados_agora: tick?.disparados ?? 0,
+    avisos: [errVerif?.message, errTick?.message].filter(Boolean),
+    mensagem: 'Jobs na fila. O servidor processa até 3 empresas por vez — acompanhe pelo histórico.',
   });
 });

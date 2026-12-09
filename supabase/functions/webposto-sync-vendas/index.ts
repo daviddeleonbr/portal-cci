@@ -3,11 +3,21 @@
 //
 // Worker que sincroniza vendas da Quality API pro cache local
 // (cci_webposto_venda + cci_webposto_venda_item) pra UMA empresa
-// num intervalo [data_de, data_ate].
+// num intervalo [data_de, data_ate] — UM DIA POR VEZ (migration 258).
 //
-// Idempotente: usa UPSERT (ON CONFLICT) na PK composta.
-// Captura cancelamentos: vendas que estavam no DB local mas sumiram
-// da Quality no mesmo período → marca cancelada='S'.
+// Por dia: marca o dia 'incompleto' em cci_webposto_sync_dia → baixa VENDA e
+// VENDA_ITEM só daquele dia → grava vendas → marca canceladas → grava itens →
+// marca o dia 'ok'. Se o worker morrer no meio, o dia fica 'incompleto' e é
+// refeito (verificação/reparo). Antes baixava 7 dias de uma vez e estourava a
+// memória nas empresas grandes (546 WORKER_RESOURCE_LIMIT), deixando venda sem item.
+//
+// Retomada: o job guarda cursor_data (próximo dia). Passou do orçamento de tempo,
+// o worker devolve o job para a fila e o tick (cci_webposto_sync_tick, pg_cron a
+// cada minuto) o despacha de novo de onde parou. Erro da Quality: volta para a
+// fila até 3 tentativas.
+//
+// Idempotente: UPSERT na PK composta. Captura cancelamentos: venda que estava no
+// cache e sumiu da Quality no dia → cancelada='S' (com trava contra resposta vazia).
 //
 // Body esperado:
 //   {
@@ -15,8 +25,8 @@
 //     empresa_codigo: int,
 //     data_de: 'YYYY-MM-DD',
 //     data_ate: 'YYYY-MM-DD',
-//     tipo: 'backfill_mensal' | 'cron_diario' | 'manual' | 'ad_hoc',
-//     job_id?: uuid,            // se já criado pelo orquestrador
+//     tipo: 'backfill_mensal' | 'cron_diario' | 'manual' | 'ad_hoc' | 'reparo',
+//     job_id?: uuid,            // normal: o tick despacha o job já criado
 //     disparado_por?: uuid
 //   }
 // ============================================================
@@ -34,8 +44,16 @@ const corsHeaders = {
 };
 
 const LIMITE_PADRAO = 1500;
-const DIAS_POR_CHUNK = 5;
-const MAX_CONCURRENT_QUALITY = 12; // mais conservador no servidor
+// Upsert em lotes pequenos: cada linha leva o `raw` jsonb inteiro; lotes de 500+
+// já deram statement timeout.
+const CHUNK = 200;
+// Orçamento de tempo por execução: termina o dia corrente e, se passou disso,
+// devolve o job à fila (o limite de parede da Edge Function é 150s).
+const ORCAMENTO_MS = 90_000;
+const MAX_TENTATIVAS = 3;
+// Trava do sweep de canceladas: Quality devolver muito menos vendas do que o
+// cache já tem no dia é suspeito (resposta parcial) — não marca nada.
+const SWEEP_MIN_PROPORCAO = 0.5;
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -44,91 +62,45 @@ function json(body: unknown, status = 200) {
   });
 }
 
-// Semáforo simples (limita concorrência das chamadas à Quality).
-class Semaphore {
-  private active = 0;
-  private queue: Array<() => void> = [];
-  constructor(private max: number) {}
-  async acquire() {
-    if (this.active < this.max) { this.active++; return; }
-    await new Promise<void>(resolve => this.queue.push(resolve));
-  }
-  release() {
-    this.active--;
-    const next = this.queue.shift();
-    if (next) { this.active++; next(); }
-  }
-  async run<T>(fn: () => Promise<T>): Promise<T> {
-    await this.acquire();
-    try { return await fn(); } finally { this.release(); }
-  }
+function proximoDia(iso: string): string {
+  const d = new Date(iso + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
 }
 
-function diasEntre(a: string, b: string): { de: string; ate: string }[] {
-  const out: { de: string; ate: string }[] = [];
-  const start = new Date(a + 'T00:00:00Z');
-  const end   = new Date(b + 'T00:00:00Z');
-  if (start > end) return [{ de: a, ate: b }];
-  let cur = new Date(start);
-  while (cur <= end) {
-    const chunkEnd = new Date(cur);
-    chunkEnd.setUTCDate(chunkEnd.getUTCDate() + DIAS_POR_CHUNK - 1);
-    if (chunkEnd > end) chunkEnd.setTime(end.getTime());
-    out.push({
-      de:  cur.toISOString().slice(0, 10),
-      ate: chunkEnd.toISOString().slice(0, 10),
-    });
-    cur = new Date(chunkEnd);
-    cur.setUTCDate(cur.getUTCDate() + 1);
-  }
-  return out;
+function diasEntre(de: string, ate: string): number {
+  return Math.round((Date.parse(ate + 'T00:00:00Z') - Date.parse(de + 'T00:00:00Z')) / 86_400_000) + 1;
 }
 
-async function fetchPagSequencial(urlBase: string, endpoint: string, apiKey: string, params: Record<string, any>, sem: Semaphore): Promise<any[]> {
-  const limite = params.limite || LIMITE_PADRAO;
+// Paginação da Quality (cursor `ultimoCodigo`), sequencial — um dia por vez já
+// cabe em poucas páginas.
+async function buscarDia(urlBase: string, endpoint: string, apiKey: string, dia: string, empresaCodigo: number): Promise<any[]> {
   let ultimoCodigo = 0;
-  let all: any[] = [];
+  const all: any[] = [];
   while (true) {
-    const qp = new URLSearchParams();
-    Object.entries({ ...params, limite }).forEach(([k, v]) => {
-      if (v !== undefined && v !== null && v !== '') qp.set(k, String(v));
+    const qp = new URLSearchParams({
+      limite: String(LIMITE_PADRAO), dataInicial: dia, dataFinal: dia, empresaCodigo: String(empresaCodigo),
     });
     if (ultimoCodigo > 0) qp.set('ultimoCodigo', String(ultimoCodigo));
-    const url = `${urlBase}/${endpoint}?${qp}`;
-    const data = await sem.run(async () => {
-      const res = await fetch(url, { headers: { 'x-api-key': apiKey } });
-      if (!res.ok) {
-        const t = await res.text();
-        throw new Error(`Quality ${endpoint} ${res.status}: ${t.slice(0, 200)}`);
-      }
-      return res.json();
-    });
+    const res = await fetch(`${urlBase}/${endpoint}?${qp}`, { headers: { 'x-api-key': apiKey } });
+    if (!res.ok) {
+      const t = await res.text();
+      throw new Error(`Quality ${endpoint} ${dia} ${res.status}: ${t.slice(0, 200)}`);
+    }
+    const data = await res.json();
     const resultados = (data?.resultados || []) as any[];
-    all = all.concat(resultados);
-    if (resultados.length < limite || !data?.ultimoCodigo) break;
+    for (const r of resultados) all.push(r);
+    if (resultados.length < LIMITE_PADRAO || !data?.ultimoCodigo) break;
     ultimoCodigo = data.ultimoCodigo;
   }
   return all;
 }
 
-// Busca em paralelo dividindo o período em chunks.
-async function fetchPaginado(urlBase: string, endpoint: string, apiKey: string, dataDe: string, dataAte: string, empresaCodigo: number, sem: Semaphore): Promise<any[]> {
-  const chunks = diasEntre(dataDe, dataAte);
-  const arrays = await Promise.all(chunks.map(c =>
-    fetchPagSequencial(urlBase, endpoint, apiKey, {
-      limite: LIMITE_PADRAO, dataInicial: c.de, dataFinal: c.ate, empresaCodigo,
-    }, sem),
-  ));
-  return arrays.flat();
-}
-
-// Date do payload da Quality (vários campos possíveis).
-// O campo CANÔNICO para VENDA é `dataHora`. Os outros vêm como fallback
-// caso a Quality mude o nome no futuro ou esteja diferente em algum endpoint.
+// Data do payload da Quality. O campo CANÔNICO para VENDA é `dataHora`; os
+// outros são fallback caso a Quality mude o nome.
 function extrairData(v: any): string | null {
   const raw = v?.dataHora || v?.dataVenda || v?.dataEmissao || v?.dataMovimento || v?.data;
   if (!raw) return null;
-  // 'YYYY-MM-DD' ou 'YYYY-MM-DDTHH:mm:ss'
   return String(raw).slice(0, 10);
 }
 
@@ -138,13 +110,46 @@ function num(v: any): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+function linhaItem(chaveApiId: string, empresaCodigo: number, vc: number, it: any, idx: number, dataVenda: string | undefined, agora: string) {
+  const seq = Number(it?.itemSequencia ?? it?.sequencia ?? (idx + 1));
+  const dataIt = extrairData(it) || dataVenda;
+  if (!seq || !dataIt) return null;
+  return {
+    chave_api_id: chaveApiId,
+    empresa_codigo: empresaCodigo,
+    venda_codigo: vc,
+    item_sequencia: seq,
+    produto_codigo: it?.produtoCodigo ?? null,
+    data: dataIt,
+    quantidade:      num(it?.quantidade),
+    total_venda:     num(it?.totalVenda),
+    total_custo:     num(it?.totalCusto),
+    total_desconto:  num(it?.totalDesconto),
+    total_acrescimo: num(it?.totalAcrescimo),
+    icms_valor:      num(it?.icmsValor),
+    valor_pis:       num(it?.valorPis),
+    valor_cofins:    num(it?.valorCofins),
+    valor_cbs:       num(it?.valorCbs),
+    valor_ibs:       num(it?.valorIbs),
+    raw: it,
+    atualizada_em: agora,
+  };
+}
+
+async function upsertLotes(supabase: any, tabela: string, linhas: any[], onConflict: string, rotulo: string) {
+  for (let i = 0; i < linhas.length; i += CHUNK) {
+    const { error } = await supabase.from(tabela).upsert(linhas.slice(i, i + CHUNK), { onConflict });
+    if (error) throw new Error(`${rotulo} lote ${i}: ${error.message}`);
+  }
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (req.method !== 'POST')    return json({ error: 'Método não permitido' }, 405);
-  // Só cron/servidor (service_role) ou admin logado — antes qualquer chamador
-  // com a anon key disparava a rotina pra todas as redes.
+  // Só cron/servidor (service_role) ou admin logado.
   if (!(await ehServidorOuAdmin(req))) return json({ error: 'Não autorizado' }, 403);
 
+  const inicio = Date.now();
   let body: any;
   try { body = await req.json(); } catch { return json({ error: 'Body JSON inválido' }, 400); }
 
@@ -165,7 +170,7 @@ serve(async (req) => {
   if (!supaUrl || !supaKey) return json({ error: 'SUPABASE_URL/SERVICE_ROLE_KEY não configurados' }, 500);
   const supabase = createClient(supaUrl, supaKey, { auth: { persistSession: false } });
 
-  // ── 1) Lê config da chave_api (URL + chave)
+  // ── 1) Config da chave_api (URL + chave)
   const { data: chave, error: errChave } = await supabase
     .from('chaves_api')
     .select('chave, url_base, ativo')
@@ -173,203 +178,268 @@ serve(async (req) => {
     .single();
   if (errChave || !chave) return json({ error: 'chave_api não encontrada', detail: errChave?.message }, 404);
 
-  // ── 2) Cria/atualiza job
+  // ── 2) Job: cria (chamada avulsa) ou retoma (despachado pelo tick)
+  const agoraIso = () => new Date().toISOString();
+  let job: any;
   if (!jobId) {
-    const { data: novoJob, error: errJob } = await supabase
+    const { data: novo, error: errJob } = await supabase
       .from('cci_webposto_sync_job')
       .insert({
         chave_api_id: chaveApiId, empresa_codigo: empresaCodigo,
         tipo, data_de: dataDe, data_ate: dataAte,
-        status: 'rodando', iniciado_em: new Date().toISOString(),
+        status: 'rodando', iniciado_em: agoraIso(), ultimo_progresso_em: agoraIso(),
         disparado_por: disparadoPor,
       })
-      .select('id').single();
+      .select('*').single();
     if (errJob) return json({ error: 'Falha ao criar job', detail: errJob.message }, 500);
-    jobId = novoJob.id;
+    job = novo;
+    jobId = novo.id;
   } else {
-    await supabase.from('cci_webposto_sync_job')
-      .update({ status: 'rodando', iniciado_em: new Date().toISOString() })
-      .eq('id', jobId);
+    const { data: existente, error: errJob } = await supabase
+      .from('cci_webposto_sync_job').select('*').eq('id', jobId).single();
+    if (errJob || !existente) return json({ error: 'Job não encontrado', detail: errJob?.message }, 404);
+    // Cancelado/concluído enquanto estava na fila: não faz nada.
+    if (existente.status === 'ok' || existente.status === 'erro') {
+      return json({ ok: true, job_id: jobId, ignorado: `job já está em '${existente.status}'` });
+    }
+    job = existente;
   }
 
+  const diaInicial = job.cursor_data || job.data_de || dataDe;
+  const diaFinal   = job.data_ate || dataAte;
+  const cont = {
+    vendas: Number(job.vendas_inseridas) || 0,
+    itens: Number(job.itens_inseridos) || 0,
+    canceladas: Number(job.vendas_canceladas_marcadas) || 0,
+    diasFeitos: Number(job.dias_feitos) || 0,
+  };
+  const avisos: string[] = [];
+  let itensOrfaos = 0;
+
+  await supabase.from('cci_webposto_sync_job').update({
+    status: 'rodando',
+    iniciado_em: job.iniciado_em || agoraIso(),
+    ultimo_progresso_em: agoraIso(),
+    dias_total: diasEntre(job.data_de || dataDe, diaFinal),
+  }).eq('id', jobId);
+
   await supabase.from('cci_webposto_sync_config').upsert({
-    chave_api_id: chaveApiId, empresa_codigo: empresaCodigo,
-    status: 'em_progresso',
+    chave_api_id: chaveApiId, empresa_codigo: empresaCodigo, status: 'em_progresso',
   }, { onConflict: 'chave_api_id,empresa_codigo' });
 
-  const sem = new Semaphore(MAX_CONCURRENT_QUALITY);
-  let vendasInseridas = 0, itensInseridos = 0, vendasAtualizadas = 0, vendasCanceladasMarcadas = 0;
+  let dia = diaInicial;
+  // Itens cuja venda não veio no mesmo dia (a Quality às vezes devolve no dia
+  // vizinho): ficam pendentes para o dia seguinte em vez de serem descartados.
+  let pendentes: any[] = [];
 
   try {
-    // ── 3) Busca em paralelo VENDA + VENDA_ITEM
-    const [vendasRaw, itensRaw] = await Promise.all([
-      fetchPaginado(chave.url_base, 'VENDA',      chave.chave, dataDe, dataAte, empresaCodigo, sem),
-      fetchPaginado(chave.url_base, 'VENDA_ITEM', chave.chave, dataDe, dataAte, empresaCodigo, sem),
-    ]);
+    while (dia <= diaFinal) {
+      const agora = agoraIso();
 
-    // ── 4) Monta rows pra cci_webposto_venda
-    const rowsVenda = vendasRaw
-      .map((v: any) => {
+      // ── a) Dia em andamento: se o worker morrer daqui em diante, fica incompleto.
+      {
+        const { error } = await supabase.from('cci_webposto_sync_dia').upsert({
+          chave_api_id: chaveApiId, empresa_codigo: empresaCodigo, data: dia,
+          status: 'incompleto', job_id: jobId, atualizado_em: agora,
+        }, { onConflict: 'chave_api_id,empresa_codigo,data' });
+        if (error) throw new Error(`marcar dia ${dia}: ${error.message}`);
+      }
+
+      // ── b) Quality: só este dia
+      const [vendasRaw, itensRaw] = await Promise.all([
+        buscarDia(chave.url_base, 'VENDA',      chave.chave, dia, empresaCodigo),
+        buscarDia(chave.url_base, 'VENDA_ITEM', chave.chave, dia, empresaCodigo),
+      ]);
+
+      // ── c) Vendas
+      const rowsVenda: any[] = [];
+      for (const v of vendasRaw) {
         const venda_codigo = Number(v?.vendaCodigo ?? v?.codigo);
         const data = extrairData(v);
-        if (!venda_codigo || !data) return null;
-        const canc = String(v?.cancelada ?? 'N').toUpperCase().startsWith('S') ? 'S' : 'N';
-        return {
+        if (!venda_codigo || !data) continue;
+        rowsVenda.push({
           chave_api_id: chaveApiId,
           empresa_codigo: empresaCodigo,
           venda_codigo,
           data,
-          cancelada: canc,
+          cancelada: String(v?.cancelada ?? 'N').toUpperCase().startsWith('S') ? 'S' : 'N',
           raw: v,
-          atualizada_em: new Date().toISOString(),
-        };
-      })
-      .filter(Boolean) as any[];
+          atualizada_em: agora,
+        });
+      }
+      await upsertLotes(supabase, 'cci_webposto_venda', rowsVenda,
+        'chave_api_id,empresa_codigo,venda_codigo', `upsert venda ${dia}`);
+      cont.vendas += rowsVenda.length;
 
-    // ── 5) Upsert em chunks pequenos.
-    // CHUNK=200 escolhido empiricamente — chunks de 500+ davam
-    // "canceling statement due to statement timeout" no orquestrador
-    // do cron por causa do payload pesado (cada item carrega `raw jsonb`
-    // com o objeto VENDA_ITEM completo da Quality). Reduzir o tamanho
-    // do batch mantém cada INSERT abaixo do statement_timeout do PG.
-    const CHUNK = 200;
-    for (let i = 0; i < rowsVenda.length; i += CHUNK) {
-      const slice = rowsVenda.slice(i, i + CHUNK);
-      const { error } = await supabase.from('cci_webposto_venda').upsert(slice, {
-        onConflict: 'chave_api_id,empresa_codigo,venda_codigo',
-      });
-      if (error) throw new Error(`upsert venda chunk ${i}: ${error.message}`);
-      vendasInseridas += slice.length;
-    }
+      // ── d) Canceladas: vendas do cache neste dia que não vieram da Quality.
+      const setQuality = new Set(rowsVenda.map(r => Number(r.venda_codigo)));
+      const { data: locais, error: errLocal } = await supabase
+        .from('cci_webposto_venda')
+        .select('venda_codigo, cancelada')
+        .eq('chave_api_id', chaveApiId)
+        .eq('empresa_codigo', empresaCodigo)
+        .eq('data', dia);
+      if (errLocal) throw new Error(`select sweep ${dia}: ${errLocal.message}`);
+      const sumiram = (locais || []).filter(v => !setQuality.has(Number(v.venda_codigo)) && v.cancelada !== 'S');
+      const ativosLocais = (locais || []).filter(v => v.cancelada !== 'S').length;
+      if (sumiram.length > 0) {
+        if (setQuality.size === 0 || setQuality.size < ativosLocais * SWEEP_MIN_PROPORCAO) {
+          avisos.push(`${dia}: Quality devolveu ${setQuality.size} vendas e o cache tem ${ativosLocais} — canceladas não marcadas`);
+        } else {
+          const codigos = sumiram.map(v => v.venda_codigo);
+          for (let i = 0; i < codigos.length; i += CHUNK) {
+            const { error } = await supabase.from('cci_webposto_venda')
+              .update({ cancelada: 'S', atualizada_em: agora })
+              .eq('chave_api_id', chaveApiId)
+              .eq('empresa_codigo', empresaCodigo)
+              .in('venda_codigo', codigos.slice(i, i + CHUNK));
+            if (error) throw new Error(`sweep ${dia}: ${error.message}`);
+          }
+          cont.canceladas += codigos.length;
+        }
+      }
 
-    // ── 6) Sweep de cancelamentos
-    // Vendas que existem no DB local no mesmo período mas NÃO vieram da Quality.
-    const setQuality = new Set(rowsVenda.map(r => Number(r.venda_codigo)));
-    const { data: localVendas, error: errLocal } = await supabase
-      .from('cci_webposto_venda')
-      .select('venda_codigo, cancelada')
-      .eq('chave_api_id', chaveApiId)
-      .eq('empresa_codigo', empresaCodigo)
-      .gte('data', dataDe)
-      .lte('data', dataAte);
-    if (errLocal) throw new Error(`select sweep: ${errLocal.message}`);
-    const sumiram = (localVendas || []).filter(
-      v => !setQuality.has(Number(v.venda_codigo)) && v.cancelada !== 'S',
-    );
-    if (sumiram.length > 0) {
-      const codigos = sumiram.map(v => v.venda_codigo);
-      for (let i = 0; i < codigos.length; i += CHUNK) {
-        const slice = codigos.slice(i, i + CHUNK);
-        const { error } = await supabase.from('cci_webposto_venda')
-          .update({ cancelada: 'S', atualizada_em: new Date().toISOString() })
-          .eq('chave_api_id', chaveApiId)
-          .eq('empresa_codigo', empresaCodigo)
-          .in('venda_codigo', slice);
-        if (error) throw new Error(`sweep update: ${error.message}`);
-        vendasCanceladasMarcadas += slice.length;
+      // ── e) Itens: agrupa por venda. Órfão (venda não veio hoje) → procura a
+      //    venda no cache; não achou → pendente para o dia seguinte.
+      const dataVenda = new Map(rowsVenda.map(r => [Number(r.venda_codigo), r.data as string]));
+      const porVenda = new Map<number, any[]>();
+      const orfaosHoje: any[] = [];
+      for (const it of [...pendentes, ...itensRaw]) {
+        const vc = Number(it?.vendaCodigo);
+        if (!vc) continue;
+        if (dataVenda.has(vc)) {
+          const arr = porVenda.get(vc) || [];
+          arr.push(it);
+          porVenda.set(vc, arr);
+        } else {
+          orfaosHoje.push(it);
+        }
+      }
+      const pendentesAnteriores = new Set(pendentes);
+      pendentes = [];
+      if (orfaosHoje.length > 0) {
+        const codigos = [...new Set(orfaosHoje.map(it => Number(it.vendaCodigo)))];
+        for (let i = 0; i < codigos.length; i += CHUNK) {
+          const { data: achadas, error } = await supabase.from('cci_webposto_venda')
+            .select('venda_codigo, data')
+            .eq('chave_api_id', chaveApiId)
+            .eq('empresa_codigo', empresaCodigo)
+            .in('venda_codigo', codigos.slice(i, i + CHUNK));
+          if (error) throw new Error(`select órfãos ${dia}: ${error.message}`);
+          (achadas || []).forEach(a => dataVenda.set(Number(a.venda_codigo), String(a.data)));
+        }
+        for (const it of orfaosHoje) {
+          const vc = Number(it.vendaCodigo);
+          if (dataVenda.has(vc)) {
+            const arr = porVenda.get(vc) || [];
+            arr.push(it);
+            porVenda.set(vc, arr);
+          } else if (pendentesAnteriores.has(it)) {
+            itensOrfaos++; // já esperou um dia: descarta
+          } else {
+            pendentes.push(it);
+          }
+        }
+      }
+      const rowsItens: any[] = [];
+      for (const [vc, arr] of porVenda) {
+        arr.forEach((it, idx) => {
+          const linha = linhaItem(chaveApiId, empresaCodigo, vc, it, idx, dataVenda.get(vc), agora);
+          if (linha) rowsItens.push(linha);
+        });
+      }
+      await upsertLotes(supabase, 'cci_webposto_venda_item', rowsItens,
+        'chave_api_id,empresa_codigo,venda_codigo,item_sequencia', `upsert item ${dia}`);
+      cont.itens += rowsItens.length;
+
+      // ── f) Dia completo
+      const vendasSemItens = rowsVenda.filter(r => r.cancelada === 'N' && !porVenda.has(Number(r.venda_codigo))).length;
+      {
+        const { error } = await supabase.from('cci_webposto_sync_dia').upsert({
+          chave_api_id: chaveApiId, empresa_codigo: empresaCodigo, data: dia,
+          status: 'ok', vendas: rowsVenda.length, itens: rowsItens.length,
+          vendas_sem_itens: vendasSemItens, job_id: jobId,
+          sincronizado_em: agoraIso(), atualizado_em: agoraIso(),
+        }, { onConflict: 'chave_api_id,empresa_codigo,data' });
+        if (error) throw new Error(`fechar dia ${dia}: ${error.message}`);
+      }
+
+      cont.diasFeitos++;
+      dia = proximoDia(dia);
+      await supabase.from('cci_webposto_sync_job').update({
+        cursor_data: dia <= diaFinal ? dia : null,
+        dias_feitos: cont.diasFeitos,
+        ultimo_progresso_em: agoraIso(),
+        vendas_inseridas: cont.vendas,
+        itens_inseridos: cont.itens,
+        vendas_canceladas_marcadas: cont.canceladas,
+      }).eq('id', jobId);
+
+      // ── g) Orçamento de tempo: devolve o restante para a fila.
+      if (dia <= diaFinal && Date.now() - inicio > ORCAMENTO_MS) {
+        await supabase.from('cci_webposto_sync_job').update({ status: 'aguardando' }).eq('id', jobId);
+        return json({ ok: true, job_id: jobId, parcial: true, proximo_dia: dia, dias_feitos: cont.diasFeitos, avisos });
       }
     }
 
-    // ── 7) Monta itens (com item_sequencia fallback por ordem)
-    // CUIDADO: o endpoint VENDA_ITEM da Quality às vezes retorna itens
-    // cuja venda NÃO está no endpoint VENDA (ex: vendas de períodos
-    // limítrofes, vendas com situação fora do filtro). Esses itens
-    // violariam o FK — então filtramos antes.
-    const setVendasOk = new Set(rowsVenda.map(r => Number(r.venda_codigo)));
-    const mapaDataVenda = new Map(rowsVenda.map(r => [Number(r.venda_codigo), r.data]));
-
-    const grouped = new Map<number, any[]>();
-    let itensOrfaos = 0;
-    for (const it of itensRaw) {
-      const vc = Number(it?.vendaCodigo);
-      if (!vc) continue;
-      if (!setVendasOk.has(vc)) { itensOrfaos++; continue; }
-      const arr = grouped.get(vc) || [];
-      arr.push(it);
-      grouped.set(vc, arr);
-    }
-    const rowsItens: any[] = [];
-    for (const [vc, arr] of grouped) {
-      arr.forEach((it, idx) => {
-        const seq = Number(it?.itemSequencia ?? it?.sequencia ?? (idx + 1));
-        const dataIt = extrairData(it) || mapaDataVenda.get(vc);
-        if (!seq || !dataIt) return;
-        rowsItens.push({
-          chave_api_id: chaveApiId,
-          empresa_codigo: empresaCodigo,
-          venda_codigo: vc,
-          item_sequencia: seq,
-          produto_codigo: it?.produtoCodigo ?? null,
-          data: dataIt,
-          quantidade:      num(it?.quantidade),
-          total_venda:     num(it?.totalVenda),
-          total_custo:     num(it?.totalCusto),
-          total_desconto:  num(it?.totalDesconto),
-          total_acrescimo: num(it?.totalAcrescimo),
-          icms_valor:      num(it?.icmsValor),
-          valor_pis:       num(it?.valorPis),
-          valor_cofins:    num(it?.valorCofins),
-          valor_cbs:       num(it?.valorCbs),
-          valor_ibs:       num(it?.valorIbs),
-          raw: it,
-          atualizada_em: new Date().toISOString(),
-        });
-      });
-    }
-
-    for (let i = 0; i < rowsItens.length; i += CHUNK) {
-      const slice = rowsItens.slice(i, i + CHUNK);
-      const { error } = await supabase.from('cci_webposto_venda_item').upsert(slice, {
-        onConflict: 'chave_api_id,empresa_codigo,venda_codigo,item_sequencia',
-      });
-      if (error) throw new Error(`upsert item chunk ${i}: ${error.message}`);
-      itensInseridos += slice.length;
-    }
-
-    // ── 8) Fecha job e config
+    // ── 3) Fecha job e config
     await supabase.from('cci_webposto_sync_job')
       .update({
         status: 'ok',
-        concluido_em: new Date().toISOString(),
-        vendas_inseridas: vendasInseridas,
-        itens_inseridos: itensInseridos,
-        vendas_atualizadas: vendasAtualizadas,
-        vendas_canceladas_marcadas: vendasCanceladasMarcadas,
+        concluido_em: agoraIso(),
+        cursor_data: null,
+        erro_mensagem: avisos.length ? `Avisos: ${avisos.join(' | ')}`.slice(0, 1000) : null,
       })
       .eq('id', jobId);
 
+    // ultima_data_sync nunca volta para trás (um reparo antigo não "atrasa" a empresa).
+    const { data: cfgAtual } = await supabase.from('cci_webposto_sync_config')
+      .select('ultima_data_sync')
+      .eq('chave_api_id', chaveApiId).eq('empresa_codigo', empresaCodigo)
+      .maybeSingle();
+    const ultima = cfgAtual?.ultima_data_sync && String(cfgAtual.ultima_data_sync) > diaFinal
+      ? cfgAtual.ultima_data_sync : diaFinal;
     await supabase.from('cci_webposto_sync_config').upsert({
       chave_api_id: chaveApiId,
       empresa_codigo: empresaCodigo,
-      ultima_sync_em: new Date().toISOString(),
-      ultima_data_sync: dataAte,
+      ultima_sync_em: agoraIso(),
+      ultima_data_sync: ultima,
       status: 'ok',
       erro_mensagem: null,
     }, { onConflict: 'chave_api_id,empresa_codigo' });
 
     return json({
       ok: true, job_id: jobId,
-      vendas_inseridas: vendasInseridas,
-      itens_inseridos: itensInseridos,
-      vendas_canceladas_marcadas: vendasCanceladasMarcadas,
-      itens_orfaos_descartados: itensOrfaos,
+      dias: cont.diasFeitos,
+      vendas_inseridas: cont.vendas,
+      itens_inseridos: cont.itens,
+      vendas_canceladas_marcadas: cont.canceladas,
+      itens_orfaos_descartados: itensOrfaos + pendentes.length,
+      avisos,
     });
   } catch (err) {
+    // Falha "normal" (Quality fora, erro de banco): volta para a fila de onde
+    // parou até MAX_TENTATIVAS; o dia em andamento continua 'incompleto'.
     const msg = err instanceof Error ? err.message : String(err);
+    const tentativas = (Number(job.tentativas) || 0) + 1;
+    const desiste = tentativas >= MAX_TENTATIVAS;
     await supabase.from('cci_webposto_sync_job')
       .update({
-        status: 'erro',
-        concluido_em: new Date().toISOString(),
-        erro_mensagem: msg.slice(0, 1000),
-        vendas_inseridas: vendasInseridas,
-        itens_inseridos: itensInseridos,
-        vendas_canceladas_marcadas: vendasCanceladasMarcadas,
+        status: desiste ? 'erro' : 'aguardando',
+        concluido_em: desiste ? agoraIso() : null,
+        tentativas,
+        erro_mensagem: (desiste ? msg : `Tentativa ${tentativas} de ${MAX_TENTATIVAS} falhou: ${msg}`).slice(0, 1000),
+        vendas_inseridas: cont.vendas,
+        itens_inseridos: cont.itens,
+        vendas_canceladas_marcadas: cont.canceladas,
       })
       .eq('id', jobId);
-    await supabase.from('cci_webposto_sync_config').upsert({
-      chave_api_id: chaveApiId, empresa_codigo: empresaCodigo,
-      status: 'erro', erro_mensagem: msg.slice(0, 500),
-    }, { onConflict: 'chave_api_id,empresa_codigo' });
-    return json({ error: 'Falha ao sincronizar', detail: msg, job_id: jobId }, 502);
+    if (desiste) {
+      await supabase.from('cci_webposto_sync_config').upsert({
+        chave_api_id: chaveApiId, empresa_codigo: empresaCodigo,
+        status: 'erro', erro_mensagem: msg.slice(0, 500),
+      }, { onConflict: 'chave_api_id,empresa_codigo' });
+    }
+    return json({ error: 'Falha ao sincronizar', detail: msg, job_id: jobId, vai_tentar_de_novo: !desiste }, 502);
   }
 });

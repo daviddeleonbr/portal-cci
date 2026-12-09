@@ -37,10 +37,18 @@
 | D25 | Sessão expirada: renovar e repetir a requisição, mensagem amigável | UX/infra | 01/12/2026 |
 | D26 | Pendências do BPO: estender o módulo existente, com destinatários em `uuid[]` e notificação por trigger | Produto/dados | 02/12/2026 |
 | D27 | Boa Vista e-extrato: credenciais só no servidor (função admin), vendas convertidas para o formato dos arquivos | Integração/segurança | 03/12/2026 |
+| D28 | Sync Webposto: o dia é a unidade de controle e a fila é do servidor (pg_cron), com no máx. 3 workers | Integração/infra | 09/12/2026 |
 
 ---
 
 ## 2. Decisões
+
+### D28 — Sync Webposto: dia como unidade e fila no servidor (09/12/2026)
+
+- **Contexto:** o worker baixava 7 dias de VENDA + VENDA_ITEM (com o `raw` jsonb) de uma vez; nas empresas grandes (~7 mil vendas/semana) a Edge Function era derrubada por limite de recurso (546), sem passar pelo catch. Os 13 workers disparavam juntos à 01:00. Consequências medidas: ~9 de 13 empresas falhando por noite, 203 jobs presos em `rodando` e vendas no cache **sem itens** (a venda era gravada antes dos itens), com relatórios abaixo do real em dias que a janela de 7 dias não refaz mais.
+- **Decisão:** (1) o worker processa **um dia por vez** e só marca o dia como `ok` em `cci_webposto_sync_dia` depois de gravar vendas e itens; (2) o job guarda `cursor_data` e volta para a fila após 90s ou erro (até 3 tentativas); (3) a fila é despachada pelo **tick do pg_cron** (máx. 3 simultâneos), que também devolve os órfãos; (4) uma verificação (90 dias) acha dias incompletos e cria jobs `reparo`. Não foi feita transação única por dia (lotes grandes já estouraram o statement timeout): a garantia vem do marcador de dia.
+- **Motivo:** cortar o pico de memória por execução (~7×), nunca deixar falha silenciosa e corrigir sozinho os buracos, sem depender de alguém abrir a tela.
+- **Consequências:** a rodada noturna leva ~5–10 min (antes ~1 min quando dava certo); disparo pela tela começa em até 1 min (ou na hora via `acordarFila`); a verificação varre vendas × itens e roda só no pg_cron (sem o timeout de 8s do PostgREST). O `raw` (≈22 GB nas duas tabelas) foi mantido — reduzir é decisão separada. Evidência: migration 258, `supabase/functions/webposto-sync-vendas`.
 
 ### D27 — Boa Vista e-extrato: credenciais só no servidor, conversão no navegador (03/12/2026)
 - **Contexto:** o Diagnóstico de cartões dependia de planilhas da Equals/adquirentes anexadas à mão. A Boa Vista (e-extrato) expõe as vendas de todas as operadoras por Web Service (manual v9.3.2, POST XML com headers `chaveAcesso`/`chaveSecreta`).

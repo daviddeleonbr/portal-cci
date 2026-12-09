@@ -2,6 +2,25 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.42.1",
+      "data": "2026-12-09",
+      "resumo": "Sincronização de vendas do Webposto mais estável.",
+      "itens": [
+        {
+          "tipo": "correcao",
+          "publico": "admin",
+          "titulo": "Sincronização Webposto sem falhas nas empresas grandes",
+          "descricao": "A sincronização noturna passa a baixar um dia por vez e roda até 3 empresas ao mesmo tempo. As empresas com muitas vendas deixam de falhar, e uma queda no meio é retomada sozinha de onde parou."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "admin",
+          "titulo": "Dias incompletos corrigidos automaticamente",
+          "descricao": "Dias com venda sem os itens (ou que não sincronizaram) dos últimos 90 dias são encontrados e refeitos sozinhos. Em Sincronização Webposto aparece a lista desses dias e o botão \"Verificar e reparar\"."
+        }
+      ]
+    },
+    {
       "versao": "1.42.0",
       "data": "2026-12-08",
       "resumo": "Fluxo de Caixa: escolha até que nível detalhar e PDF mais fácil de ler.",

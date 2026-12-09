@@ -120,7 +120,7 @@ Convenções nas tabelas de colunas: `NN` = NOT NULL; `PK`; `UQ` = unique na col
 ## Índice
 - **1. Auth / usuários / permissões**: `cci_usuarios_sistema`, `cci_refresh_tokens`, `password_reset_tokens`, `cci_perfis_permissao`
 - **2. Clientes / redes / cadastros de rede**: `chaves_api`, `empresas_api`, `as_rede`, `clientes`, `cliente_contas_bancarias`, `cliente_administradoras`, `rede_contas_intercompany`, `cliente_relatorios_bi`, `cliente_relatorios_bi_usuario`, `cci_acesso`
-- **3. Webposto — cache de vendas e classificações**: `cci_webposto_venda`, `cci_webposto_venda_item`, `cci_webposto_sync_config`, `cci_webposto_sync_config_rede`, `cci_webposto_sync_job`, `chave_api_produto_mix`
+- **3. Webposto — cache de vendas e classificações**: `cci_webposto_venda`, `cci_webposto_venda_item`, `cci_webposto_sync_config`, `cci_webposto_sync_config_rede`, `cci_webposto_sync_job`, `cci_webposto_sync_dia` (258), `cci_webposto_sync_controle` (258), `chave_api_produto_mix`
 - **4. Autosystem — classificações por rede**: `as_rede_grupo_produto`, `as_rede_conta_categoria`, `as_rede_produto_mix`, `as_rede_conta_caixa_banco`, `as_rede_conta_aplicacao`, `as_rede_categoria_prefixo`, `as_rede_conta_cartao`
 - **5. DRE / Fluxo de Caixa — máscaras e mapeamentos**: `mascaras_dre`, `grupos_dre`, `mapeamento_contas`, `mapeamento_empresa_contas`, `mapeamento_manual_contas`, `mapeamento_vendas_dre`, `mapeamento_vendas_autosystem`, `mascaras_fluxo_caixa`, `grupos_fluxo_caixa`, `mapeamento_contas_fluxo`, `mapeamento_empresa_contas_fluxo`, `mapeamento_manual_contas_fluxo`, `mascara_dre_rede`, `mascara_fluxo_rede`
 - **6. Exportação contábil (admin N3)**: `plano_contabil`, `plano_contabil_conta`, `plano_contabil_rede`, `de_para_mapa`, `de_para_conta_passagem`, `de_para_regra`, `historico_regra`, `de_para_exclusao`
@@ -708,15 +708,15 @@ Convenções nas tabelas de colunas: `NN` = NOT NULL; `PK`; `UQ` = unique na col
 
 ### `cci_webposto_sync_job`
 
-**Propósito:** Fila/log de jobs de sincronização (backfill, cron diário, manual) executados pelas Edge Functions webposto-sync-*.  
-**Migrations:** 068, 117
+**Propósito:** Fila/log de jobs de sincronização (backfill, cron diário, manual, reparo) executados pelas Edge Functions webposto-sync-*. Desde a 258 a fila é do servidor: o job é criado em `aguardando` e o tick `cci_webposto_sync_tick()` (pg_cron, 1/min) despacha no máx. 3 ao mesmo tempo; o worker processa um dia por vez e guarda o próximo dia em `cursor_data` (retomada).  
+**Migrations:** 068, 117, 258
 
 | Coluna | Tipo | NN | Default | PK/UQ/FK | Check / gerada | Mig | Obs |
 |---|---|---|---|---|---|---|---|
 | `id` | uuid | ✔ | `gen_random_uuid()` | PK |  | 068 |  |
 | `chave_api_id` | uuid | ✔ |  | → chaves_api(id) ON DELETE CASCADE |  | 068 |  |
 | `empresa_codigo` | integer | ✔ |  |  |  | 068 |  |
-| `tipo` | text | ✔ |  |  | CHECK (tipo in ('backfill_mensal','cron_diario','manual','ad_hoc')) | 068 |  |
+| `tipo` | text | ✔ |  |  | CHECK (tipo in ('backfill_mensal','cron_diario','manual','ad_hoc','reparo')) | 068, 258 | 'reparo' = criado pela verificação de dias incompletos |
 | `data_de` | date | ✔ |  |  |  | 068 |  |
 | `data_ate` | date | ✔ |  |  |  | 068 |  |
 | `status` | text | ✔ | `'aguardando'` |  | CHECK (status in ('aguardando','rodando','ok','erro')) | 068 |  |
@@ -729,13 +729,47 @@ Convenções nas tabelas de colunas: `NN` = NOT NULL; `PK`; `UQ` = unique na col
 | `erro_mensagem` | text |  |  |  |  | 068 |  |
 | `disparado_por` | uuid |  |  | → cci_usuarios_sistema(id) ON DELETE SET NULL |  | 068 |  |
 | `criado_em` | timestamptz | ✔ | `now()` |  |  | 068 |  |
+| `cursor_data` | date |  |  |  |  | 258 | próximo dia a processar (retomada) |
+| `tentativas` | integer | ✔ | `0` |  |  | 258 | quedas/erros; na 3ª vira `erro` |
+| `dias_total` | integer |  |  |  |  | 258 |  |
+| `dias_feitos` | integer | ✔ | `0` |  |  | 258 |  |
+| `ultimo_progresso_em` | timestamptz |  |  |  |  | 258 | sem progresso há 5 min ⇒ o tick devolve à fila |
 
-**Índices:** `idx_webposto_sync_job_empresa` (chave_api_id, empresa_codigo, criado_em desc) (068); `idx_webposto_sync_job_status` (status, criado_em desc) (068)
+**Índices:** `idx_webposto_sync_job_empresa` (chave_api_id, empresa_codigo, criado_em desc) (068); `idx_webposto_sync_job_status` (status, criado_em desc) (068); `idx_cci_webposto_sync_job_fila` (status, criado_em) parcial em `aguardando`/`rodando` (258)
 
 **RLS:** habilitado (117)
 - `webposto_sync_job_sel`: for select using (cci_is_admin() or chave_api_id = cci_jwt_chave_api_id()) (117)
 - `webposto_sync_job_mod`: for all using (cci_is_admin()) with check (cci_is_admin()) (117)
 **Realtime:** publicada em `supabase_realtime` (068)
+
+### `cci_webposto_sync_dia`
+
+**Propósito:** 1 linha por (rede, empresa, dia) do cache de vendas Webposto. `ok` só depois que as vendas **e os itens** do dia foram gravados; o worker marca `incompleto` ao começar o dia, então um worker derrubado deixa o dia para reparo. A verificação (`cci_webposto_sync_verificar`) também rebaixa para `incompleto` os dias com mais vendas sem item no cache do que a Quality devolveu.
+**Migrations:** 258
+
+| Coluna | Tipo | NN | Default | PK/UQ/FK | Check / gerada | Mig | Obs |
+|---|---|---|---|---|---|---|---|
+| `chave_api_id` | uuid | ✔ |  | PK; → chaves_api(id) ON DELETE CASCADE |  | 258 |  |
+| `empresa_codigo` | integer | ✔ |  | PK |  | 258 |  |
+| `data` | date | ✔ |  | PK |  | 258 |  |
+| `status` | text | ✔ | `'incompleto'` |  | CHECK (status in ('ok','incompleto')) | 258 |  |
+| `vendas` | integer |  |  |  |  | 258 |  |
+| `itens` | integer |  |  |  |  | 258 |  |
+| `vendas_sem_itens` | integer |  |  |  |  | 258 | sem item já na Quality (legítimas) |
+| `job_id` | uuid |  |  |  |  | 258 |  |
+| `sincronizado_em` | timestamptz |  |  |  |  | 258 |  |
+| `atualizado_em` | timestamptz | ✔ | `now()` |  |  | 258 |  |
+
+**Índices:** `idx_cci_webposto_sync_dia_status` (status, data) (258)
+
+**RLS:** habilitado (258) — `webposto_sync_dia_admin`: for all using/with check (cci_is_admin()). Anon sem acesso.
+
+### `cci_webposto_sync_controle`
+
+**Propósito:** linha única (`id = 1`) com o pedido de verificação de dias incompletos (`verificar_solicitado_em`, `verificar_dias`) e o resultado da última (`verificado_em`, `ultimo_resultado` jsonb). A verificação é pesada e só roda dentro do tick do pg_cron (sem o `statement_timeout` de 8s do PostgREST); orquestrador e tela só pedem via `cci_webposto_sync_solicitar_verificacao(dias)`.
+**Migrations:** 258. **RLS:** select só admin; escrita só pelas funções `SECURITY DEFINER`.
+
+**Funções (258):** `cci_webposto_sync_tick(p_verificar)` (órfãos → verificação pedida → despacho via pg_net, máx. 3 → status da rede; admin, service_role ou pg_cron), `cci_webposto_sync_verificar(dias)` (só service_role/postgres), `cci_webposto_sync_solicitar_verificacao(dias)` (admin/service_role), `cci_webposto_sync_pode()` (helper). **pg_cron:** `webposto_sync_tick` a cada minuto.
 
 ### `chave_api_produto_mix`
 

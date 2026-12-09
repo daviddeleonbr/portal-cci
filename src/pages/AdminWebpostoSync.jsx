@@ -136,35 +136,10 @@ export default function AdminWebpostoSync() {
     return () => clearInterval(id);
   }, [jobs, recarregarLeve]);
 
-  // Auto-cancel de jobs travados (rodando há mais de 5 min). Provavelmente
-  // foram mortos pelo timeout da edge function sem chegar ao catch. Não
-  // espera o usuário clicar — cancela na hora, com 5s de "graça" pra ele
-  // ver o aviso. Usa Set de IDs já programados pra evitar agendar 2x.
-  const cancelarAgendados = useRef(new Set());
-  useEffect(() => {
-    const limite = Date.now() - 5 * 60 * 1000;
-    const travados = jobs.filter(j =>
-      j.status === 'rodando'
-      && j.iniciado_em
-      && new Date(j.iniciado_em).getTime() < limite
-      && !cancelarAgendados.current.has(j.id),
-    );
-    if (travados.length === 0) return;
-    travados.forEach(j => cancelarAgendados.current.add(j.id));
-    setToast({
-      tipo: 'error',
-      mensagem: `${travados.length} job(s) travado(s) há +5min — cancelando em 5s...`,
-    });
-    const t = setTimeout(async () => {
-      for (const j of travados) {
-        try { await syncService.cancelarJob(j.id, 'Auto-cancelado: rodando há mais de 5 min sem progresso (provável timeout da edge function)'); }
-        catch { /* segue */ }
-      }
-      await recarregarLeve();
-      setToast({ tipo: 'success', mensagem: `${travados.length} job(s) travado(s) cancelado(s)` });
-    }, 5000);
-    return () => clearTimeout(t);
-  }, [jobs, recarregarLeve]);
+  // Jobs travados (worker derrubado sem chegar ao catch) NÃO são mais
+  // cancelados pelo navegador: o tick do servidor (cci_webposto_sync_tick,
+  // pg_cron a cada minuto) devolve à fila de onde parou e, na 3ª queda,
+  // marca erro com o motivo real (migration 258).
 
   const cfgRedeMap = useMemo(() => {
     const m = new Map();
@@ -513,7 +488,7 @@ export default function AdminWebpostoSync() {
   const [excluindoErros, setExcluindoErros] = useState(false);
   const limparErros = async (tipo = null) => {
     const escopo = tipo === 'cron_diario' ? 'do CRON' : 'do histórico';
-    if (!confirm(`Excluir DEFINITIVAMENTE todos os jobs em erro ${escopo}? Não dá pra desfazer.`)) return;
+    if (!confirm(`Excluir DEFINITIVAMENTE os jobs em erro ${escopo} com mais de ${syncService.MANTER_ERROS_DIAS} dias? Os mais recentes ficam como histórico. Não dá pra desfazer.`)) return;
     setExcluindoErros(true);
     try {
       const n = await syncService.excluirJobsErro({ tipo });
@@ -541,9 +516,6 @@ export default function AdminWebpostoSync() {
     }
   };
 
-  // Progresso da fila enquanto processa
-  const [progressoFila, setProgressoFila] = useState(null); // { processados, total }
-
   const forcarCron = async () => {
     if (!confirm('Disparar a sincronia automática AGORA pra todas as redes ativas?')) return;
     setDisparandoCron(true);
@@ -556,59 +528,57 @@ export default function AdminWebpostoSync() {
         setToast({ tipo: 'error', mensagem: 'Nenhum job criado — verifique se há redes ativas com empresas cadastradas.' });
         return;
       }
-      setToast({ tipo: 'success', mensagem: `${qtd} job(s) criado(s) em ${redes} rede(s). Disparando workers...` });
-      await recarregarCron();
-      await recarregarLeve();
-
-      // 2) Dispara os workers DO NAVEGADOR (sem depender de pg_net/background
-      // tasks). Cada invoke abre uma conexão TCP do browser que fica aberta
-      // até o worker terminar — sem risco de morrer prematuramente.
-      setProgressoFila({ processados: 0, total: qtd });
-      const resultado = await syncService.processarFilaAguardando({
-        tipo: 'cron_diario',
-        paralelismo: 6,
-        onProgresso: (proc, tot) => setProgressoFila({ processados: proc, total: tot }),
-      });
-      setProgressoFila(null);
-      if (resultado.erro > 0) {
-        setToast({ tipo: 'error', mensagem: `${resultado.ok} ok, ${resultado.erro} erro de ${resultado.total} workers.` });
-      } else {
-        setToast({ tipo: 'success', mensagem: `${resultado.ok}/${resultado.total} workers concluíram com sucesso.` });
-      }
+      // 2) Quem despacha os workers é o servidor (tick a cada minuto, no
+      // máximo 3 ao mesmo tempo) — o batch já acorda a fila na hora. O
+      // navegador só acompanha pelo histórico (Realtime + polling).
+      setToast({ tipo: 'success', mensagem: `${qtd} job(s) na fila em ${redes} rede(s). O servidor processa até 3 empresas por vez.` });
       await Promise.all([recarregarCron(), recarregarLeve()]);
     } catch (err) {
       setToast({ tipo: 'error', mensagem: 'Falha: ' + err.message });
     } finally {
       setDisparandoCron(false);
-      setProgressoFila(null);
     }
   };
 
-  // Processa qualquer job que ficou em 'aguardando' parado (cron real
-  // rodou sem disparar workers, ou disparo do navegador foi interrompido).
+  // Acorda a fila agora (sem esperar o próximo tick do pg_cron).
   const processarFilaParada = async () => {
-    const ativos = jobs.filter(j => j.status === 'aguardando').length;
-    if (ativos === 0) {
-      setToast({ tipo: 'success', mensagem: 'Sem jobs aguardando.' });
-      return;
-    }
-    if (!confirm(`Disparar workers pros ${ativos} job(s) que estão em "aguardando"?`)) return;
     setDisparandoCron(true);
-    setProgressoFila({ processados: 0, total: ativos });
     try {
-      const r = await syncService.processarFilaAguardando({
-        paralelismo: 6,
-        onProgresso: (proc, tot) => setProgressoFila({ processados: proc, total: tot }),
-      });
-      setProgressoFila(null);
-      setToast({ tipo: r.erro > 0 ? 'error' : 'success',
-        mensagem: `${r.ok}/${r.total} workers concluídos${r.erro > 0 ? ` · ${r.erro} erro` : ''}` });
+      const r = await syncService.acordarFila();
+      setToast({ tipo: 'success', mensagem: r?.disparados ? `${r.disparados} worker(s) disparado(s).` : 'Fila já está em andamento (até 3 por vez).' });
       await Promise.all([recarregarCron(), recarregarLeve()]);
     } catch (err) {
       setToast({ tipo: 'error', mensagem: 'Falha: ' + err.message });
     } finally {
       setDisparandoCron(false);
-      setProgressoFila(null);
+    }
+  };
+
+  // ─── Dias incompletos (venda sem item / dia não sincronizado) ──────────
+  const [diasIncompletos, setDiasIncompletos] = useState([]);
+  const [controleSync, setControleSync] = useState(null);
+  const [verificando, setVerificando] = useState(false);
+  const recarregarIncompletos = useCallback(async () => {
+    try {
+      const [dias, ctl] = await Promise.all([
+        syncService.listarDiasIncompletos(),
+        syncService.lerControleSync(),
+      ]);
+      setDiasIncompletos(dias); setControleSync(ctl);
+    } catch { /* noop — tabela nova pode não existir antes da migration */ }
+  }, []);
+  useEffect(() => { recarregarIncompletos(); }, [recarregarIncompletos, jobs]);
+
+  const verificarDias = async () => {
+    setVerificando(true);
+    try {
+      await syncService.solicitarVerificacao(90);
+      setToast({ tipo: 'success', mensagem: 'Verificação pedida — roda em até 1 minuto e cria os reparos dos dias incompletos.' });
+      await recarregarIncompletos();
+    } catch (err) {
+      setToast({ tipo: 'error', mensagem: 'Falha: ' + err.message });
+    } finally {
+      setVerificando(false);
     }
   };
 
@@ -1041,7 +1011,7 @@ export default function AdminWebpostoSync() {
           </div>
           <div className="min-w-0">
             <h3 className="text-[13px] font-semibold text-gray-800">Sincronia automática</h3>
-            <p className="text-[10.5px] text-gray-500">Cron diário 01:00 BRT · janela fixa de 7 dias · gaps históricos só via backfill manual</p>
+            <p className="text-[10.5px] text-gray-500">Cron diário 01:00 BRT · janela de 7 dias · até 3 empresas por vez · dias incompletos (até 90 dias) são refeitos sozinhos</p>
           </div>
           {(() => {
             const aguardandoCron = execucoesCron.filter(j => j.status === 'aguardando').length;
@@ -1103,24 +1073,62 @@ export default function AdminWebpostoSync() {
           </div>
         </div>
 
-        {/* Progresso em tempo real do disparo da fila */}
-        {progressoFila && (
-          <div className="px-4 py-3 border-b border-gray-100 bg-blue-50/60">
-            <div className="flex items-center justify-between gap-3 mb-1.5">
-              <p className="text-[11.5px] font-semibold text-blue-900 flex items-center gap-1.5">
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600" />
-                Disparando workers...
-              </p>
-              <p className="text-[11px] font-bold text-blue-900 tabular-nums">
-                {progressoFila.processados} / {progressoFila.total}
-              </p>
+        {/* Dias incompletos: venda sem item ou dia não sincronizado (migration 258).
+            A verificação roda toda noite e cria jobs 'reparo'; o botão pede agora. */}
+        {(() => {
+          const porEmp = new Map();
+          diasIncompletos.forEach(d => {
+            const k = `${d.chave_api_id}|${d.empresa_codigo}`;
+            const cur = porEmp.get(k) || { chave_api_id: d.chave_api_id, empresa_codigo: d.empresa_codigo, n: 0, de: d.data, ate: d.data };
+            cur.n++;
+            if (String(d.data) < String(cur.de)) cur.de = d.data;
+            if (String(d.data) > String(cur.ate)) cur.ate = d.data;
+            porEmp.set(k, cur);
+          });
+          const lista = [...porEmp.values()].sort((a, b) => b.n - a.n);
+          const pedidoPendente = controleSync?.verificar_solicitado_em
+            && (!controleSync.verificado_em || new Date(controleSync.verificar_solicitado_em) > new Date(controleSync.verificado_em));
+          const brData = (iso) => String(iso).split("-").reverse().join("/");
+          const nomeEmp = (it) => {
+            const rede = redes.find(r => r.id === it.chave_api_id);
+            const emp = rede?.empresas.find(e => Number(e.empresa_codigo) === Number(it.empresa_codigo));
+            return emp?.nome || `cód ${it.empresa_codigo}`;
+          };
+          return (
+            <div className={`px-4 py-2.5 border-b border-gray-100 ${lista.length ? 'bg-amber-50/50' : ''}`}>
+              <div className="flex items-center gap-2 flex-wrap">
+                {lista.length ? <AlertCircle className="h-3.5 w-3.5 text-amber-600" /> : <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />}
+                <p className="text-[11.5px] font-semibold text-gray-800">
+                  {lista.length
+                    ? `${diasIncompletos.length} dia(s) incompleto(s) em ${lista.length} empresa(s)`
+                    : 'Nenhum dia incompleto'}
+                </p>
+                <p className="text-[10px] text-gray-500">
+                  {pedidoPendente
+                    ? 'verificação pedida — roda em até 1 min'
+                    : controleSync?.verificado_em ? `última verificação ${fmtDataHora(controleSync.verificado_em)}` : ''}
+                </p>
+                <button onClick={verificarDias} disabled={verificando || pedidoPendente}
+                  title="Procura dias com venda sem item ou não sincronizados (últimos 90 dias) e cria os jobs de reparo"
+                  className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-white hover:bg-gray-50 border border-gray-200 px-2.5 py-1 text-[11px] font-semibold text-gray-700 disabled:opacity-50">
+                  {verificando ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
+                  Verificar e reparar
+                </button>
+              </div>
+              {lista.length > 0 && (
+                <ul className="mt-1.5 space-y-0.5">
+                  {lista.slice(0, 8).map(it => (
+                    <li key={`${it.chave_api_id}|${it.empresa_codigo}`} className="text-[10.5px] text-gray-600">
+                      <span className="font-medium text-gray-800">{nomeEmp(it)}</span>
+                      {' · '}{it.n} dia(s) · {brData(it.de)}{it.de !== it.ate ? ` → ${brData(it.ate)}` : ''}
+                    </li>
+                  ))}
+                  {lista.length > 8 && <li className="text-[10px] text-gray-400">+ {lista.length - 8} empresa(s)</li>}
+                </ul>
+              )}
             </div>
-            <div className="h-1.5 bg-blue-100 rounded-full overflow-hidden">
-              <div className="h-full bg-blue-600 transition-all duration-300"
-                style={{ width: `${(progressoFila.processados / Math.max(1, progressoFila.total)) * 100}%` }} />
-            </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* Alerta: redes ativas sem cron recente */}
         {redesAtivasSemCronRecente.length > 0 && (
@@ -1370,8 +1378,14 @@ export default function AdminWebpostoSync() {
                                         {j.status === 'erro' && <AlertCircle className="h-2.5 w-2.5" />}
                                         {j.status}
                                       </span>
+                                      {/* Progresso por dia (worker processa um dia por vez, migration 258) */}
+                                      {!temSubjobs && j.dias_total > 1 && (j.status === 'rodando' || j.status === 'aguardando') && (
+                                        <span className="ml-1.5 text-[9.5px] text-gray-500 tabular-nums">
+                                          {j.dias_feitos || 0}/{j.dias_total} dias
+                                        </span>
+                                      )}
                                       {j.erro_mensagem && (
-                                        <p className="text-[9.5px] text-rose-600 mt-0.5 truncate max-w-[300px]" title={j.erro_mensagem}>
+                                        <p className={`text-[9.5px] ${j.status === 'erro' ? 'text-rose-600' : 'text-amber-600'} mt-0.5 truncate max-w-[300px]`} title={j.erro_mensagem}>
                                           {j.erro_mensagem}
                                         </p>
                                       )}
