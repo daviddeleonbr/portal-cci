@@ -16,6 +16,7 @@ import * as mapService from '../services/mapeamentoService';
 import * as autosystemService from '../services/autosystemService';
 import { carregarAnaliseCartoes } from '../services/analiseCartoesService';
 import { serieDiaria } from '../utils/analiseCartoes';
+import PainelCartoes from '../components/cartoes/PainelCartoes';
 import { SELECAO_VAZIA, TODAS_DA_REDE, empresasDaRede } from '../utils/selecaoRede';
 import { formatCurrency } from '../utils/format';
 import { isoDataBR } from '../utils/dataBR';
@@ -44,6 +45,8 @@ export default function ConsultoriaAnaliseCartoes() {
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState('');
   const [cartaoSel, setCartaoSel] = useState('');
+  // Painel (em aberto + liquidados, migration 259) | Margem por cartão (análise das baixas)
+  const [aba, setAba] = useState('painel');
   const pedidoRef = useRef(0);
 
   useEffect(() => {
@@ -100,7 +103,18 @@ export default function ConsultoriaAnaliseCartoes() {
   return (
     <div className="space-y-4">
       <PageHeader title="Análise de cartões"
-        description="Taxas realmente descontadas nas baixas, o dia a dia, a margem que cada cartão deixa e o quanto a taxa consome da margem do combustível" />
+        description={aba === 'painel'
+          ? 'Cartões em atraso, a vencer e liquidados, com a taxa média por tipo de recebimento'
+          : 'Taxas realmente descontadas nas baixas, o dia a dia, a margem que cada cartão deixa e o quanto a taxa consome da margem do combustível'} />
+
+      <div className="inline-flex rounded-xl bg-gray-100 p-1 dark:bg-white/5" role="tablist">
+        {[['painel', 'Painel'], ['margem', 'Margem por cartão']].map(([id, rotulo]) => (
+          <button key={id} type="button" role="tab" aria-selected={aba === id} onClick={() => setAba(id)}
+            className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-colors ${aba === id ? 'bg-white text-blue-700 shadow-sm dark:bg-gray-800' : 'text-gray-600 hover:text-gray-900 dark:text-gray-300'}`}>
+            {rotulo}
+          </button>
+        ))}
+      </div>
 
       {/* Filtros fixos logo abaixo do cabeçalho do app (h-16), em vidro: fundo translúcido
           com desfoque, borda clara e brilho fino no topo. Uma linha só a partir do lg. */}
@@ -108,6 +122,7 @@ export default function ConsultoriaAnaliseCartoes() {
         <div className="w-full min-w-0 lg:w-auto lg:flex-1">
           <SeletorRedeEmpresa empresas={clientes} admin={admin} onTrocar={limpar} />
         </div>
+        {aba === 'margem' && (<>
         <div className="w-[9.5rem] shrink-0"><label className={rot}>Baixas de</label>
           <InputData value={de} onChange={e => { setDe(e.target.value); if (e.target.value > ate) setAte(e.target.value); limpar(); }} className={inp} /></div>
         <div className="w-[9.5rem] shrink-0"><label className={rot}>Até</label>
@@ -116,7 +131,20 @@ export default function ConsultoriaAnaliseCartoes() {
           className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 disabled:opacity-50">
           {carregando ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} Analisar
         </button>
+        </>)}
       </div>
+
+      {aba === 'painel' && (escopo.length
+        ? <PainelCartoes key={`${rede.tipo}:${rede.id}:${escopo.map(e => e.empresa_codigo).join(',')}`}
+            rede={rede} chave={rede.tipo === 'webposto' ? chavesApi.find(c => c.id === rede.id)?.chave : null} empresas={escopo} />
+        : (
+          <div className="rounded-2xl border border-dashed border-gray-200 bg-white p-12 text-center dark:border-white/10 dark:bg-white/5">
+            <CreditCard className="mx-auto mb-3 h-8 w-8 text-blue-500" />
+            <p className="text-sm font-medium text-gray-900 dark:text-gray-100">Escolha a rede e a empresa (ou a rede toda)</p>
+          </div>
+        ))}
+
+      {aba === 'margem' && (<>
 
       {erro && <p className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{erro}</p>}
 
@@ -135,6 +163,7 @@ export default function ConsultoriaAnaliseCartoes() {
       )}
 
       {modelo && !carregando && <Resultado m={modelo} cartaoSel={cartaoSel} onCartao={setCartaoSel} />}
+      </>)}
     </div>
   );
 }

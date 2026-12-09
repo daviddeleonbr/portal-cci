@@ -2,6 +2,25 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.43.0",
+      "data": "2026-12-09",
+      "resumo": "Análise de cartões ganhou um painel com atraso, a vencer, liquidados e taxa média.",
+      "itens": [
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Painel de cartões",
+          "descricao": "Em Consultoria › Análise de cartões, a nova aba Painel mostra os cartões em atraso, os que vencem hoje e os a vencer, a taxa média do mês e a evolução da taxa nos últimos 12 meses por tipo (crédito, débito, carteira digital, PIX). As abas detalham atrasados, a vencer, liquidados do mês e a taxa dia a dia. Vale para Webposto e Autosystem."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "admin",
+          "titulo": "Margem por cartão continua igual",
+          "descricao": "A análise que já existia (taxas descontadas, margem e combustível) agora fica na aba \"Margem por cartão\"."
+        }
+      ]
+    },
+    {
       "versao": "1.42.1",
       "data": "2026-12-09",
       "resumo": "Sincronização de vendas do Webposto mais estável.",

@@ -771,6 +771,35 @@ Convenções nas tabelas de colunas: `NN` = NOT NULL; `PK`; `UQ` = unique na col
 
 **Funções (258):** `cci_webposto_sync_tick(p_verificar)` (órfãos → verificação pedida → despacho via pg_net, máx. 3 → status da rede; admin, service_role ou pg_cron), `cci_webposto_sync_verificar(dias)` (só service_role/postgres), `cci_webposto_sync_solicitar_verificacao(dias)` (admin/service_role), `cci_webposto_sync_pode()` (helper). **pg_cron:** `webposto_sync_tick` a cada minuto.
 
+### `cci_cartao_liquidado_dia`
+
+**Propósito:** cartões **liquidados** por (rede, empresa, dia, cartão) para o Painel de cartões da Consultoria. Cartão = administradora (Webposto, `CARTAO_REMESSA` pela data de pagamento) ou conta de cartão (Autosystem, baixas do movto). O tipo (crédito/débito…) não é gravado — sai da modalidade cadastrada na leitura.
+**Migrations:** 259
+
+| Coluna | Tipo | NN | Default | PK/UQ/FK | Check / gerada | Mig | Obs |
+|---|---|---|---|---|---|---|---|
+| `id` | bigint | ✔ | identity | PK |  | 259 |  |
+| `chave_api_id` | uuid |  |  | → chaves_api(id) ON DELETE CASCADE | XOR com as_rede_id | 259 | Webposto |
+| `as_rede_id` | uuid |  |  | → as_rede(id) ON DELETE CASCADE | XOR com chave_api_id | 259 | Autosystem |
+| `empresa_codigo` | integer | ✔ |  |  |  | 259 |  |
+| `data` | date | ✔ |  |  |  | 259 | pagamento/baixa |
+| `cartao` | text | ✔ |  |  |  | 259 | administradoraCodigo ou conta |
+| `cartao_nome` | text |  |  |  |  | 259 |  |
+| `bruto`, `taxa`, `liquido`, `ajuste` | numeric(14,2) | ✔ | `0` |  |  | 259 |  |
+| `qtd` | integer | ✔ | `0` |  |  | 259 |  |
+| `atualizado_em` | timestamptz | ✔ | `now()` |  |  | 259 |  |
+
+**Índices:** `uq_cci_cartao_liquidado_dia` único (coalesce(chave_api_id, as_rede_id), empresa_codigo, data, cartao); `idx_cci_cartao_liquidado_dia_rede_data` (coalesce(chave_api_id, as_rede_id), data) (259)
+
+**RLS:** habilitado (259) — `cartao_liquidado_dia_sel`: select using (cci_is_admin() or cci_rede_bate(chave_api_id, as_rede_id)); escrita só service_role (Edge `cartoes-sync-liquidados`, que apaga e regrava o intervalo). Anon sem acesso.
+
+### `cci_cartao_liquidado_mes`
+
+**Propósito:** meses já importados por (rede, empresa), inclusive os sem movimento — o painel importa o que falta dos 12 meses.
+**Migrations:** 259. Colunas: `id`, `chave_api_id`/`as_rede_id` (XOR, FKs com cascade), `empresa_codigo`, `mes` (date, dia 1), `importado_em`, `linhas`. Único: (coalesce(chave_api_id, as_rede_id), empresa_codigo, mes). **RLS:** igual à de `cci_cartao_liquidado_dia`.
+
+**Funções (259):** `cci_cartao_painel_liquidados(p_chave_api_id, p_as_rede_id, p_empresas, p_mes)` (SECURITY INVOKER, jsonb com `dias` do mês por dia×cartão, `meses` dos 12 meses por mês×cartão e `importados`; authenticated), `cci_cartao_sync_noturno()` (pg_net → `cartoes-sync-liquidados` por rede já importada, últimos 45 dias; só postgres). **pg_cron:** `cartoes_liquidados_noturno` 04:30 UTC. Catálogo `bpo_cartao_catalogo` ganhou as modalidades "Carteira digital" e "PIX".
+
 ### `chave_api_produto_mix`
 
 **Propósito:** Classificação de produtos (aditivada/comum) por rede Webposto para cálculo do MIX de gasolina.  

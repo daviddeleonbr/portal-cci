@@ -899,6 +899,18 @@ Totais: sobras = Σ func.sobra ; faltas = Σ func.falta     (sobra de um NÃO co
   - Webposto: baixas = `CARTAO_REMESSA` (valorRemessa, taxasDespesas, valorLiquido); taxa das vendas = efetiva da administradora no período, ou a cadastrada se não houve baixa (aviso).
   - Autosystem: exige contas `cartao_pix` na rede (senão erro "Classifique as contas em Parâmetros"); taxa já rateada pela Edge `autosystem-cartoes-baixas`; "ajuste" (conta que não é banco nem taxa) mostrado à parte.
 
+#### 4.2.8a Painel de cartões da Consultoria (aba "Painel" de `ConsultoriaAnaliseCartoes.jsx`; `components/cartoes/PainelCartoes.jsx`, `cartoesPainelService.js`, `utils/cartoesPainel.js`; migration 259)
+
+- **Acesso:** mesma página (`/admin/consultoria/analise-cartoes`, nível 3). A análise antiga virou a aba "Margem por cartão" (sem mudança de regra).
+- **Taxa efetiva do painel = taxa ÷ bruto** (decisão de 09/12/2026). Difere da aba Margem (`taxa ÷ (taxa + líquido)`) quando há ajuste/acréscimo na baixa.
+- **Em atraso / Recebíveis hoje / Em aberto** (ao vivo): títulos de cartão **não baixados**, pelo vencimento — atraso = vencidos nos últimos **90 dias** (`DIAS_VENCIDOS`; há empresa que nunca baixou cartão), hoje = vencem hoje, em aberto = vencem depois de hoje (até 400 dias).
+  - Webposto: `CARTAO` com `apenasPendente` e `dataFiltro=VENCIMENTO`, por empresa; autorização/NSU no detalhe.
+  - Autosystem: Edge `autosystem-cartoes-abertos` — movto que **debita** conta `cartao_pix` com `child = 0` (mesmo critério de Contas a receber), já somado no servidor; autorização = `movto.documento`; detalhe só dos vencidos (até 3.000).
+  - ⚠️ Não verificado: se baixa **parcial** no Autosystem mantém `child = 0` (o título apareceria com o valor cheio).
+- **Taxa média** (topo) = taxa ÷ bruto dos **liquidados do mês selecionado** (Ano/Mês das abas Liquidados/Gráfica).
+- **Liquidados** vêm do banco (`cci_cartao_liquidado_dia`): Webposto = `CARTAO_REMESSA` pela **data de pagamento** (bruto = valorRemessa, taxa = taxasDespesas, líquido = valorLiquido, ajuste = acréscimos); Autosystem = baixas das contas `cartao_pix` (débito em banco = líquido, em conta "taxa" = taxa, outra = ajuste; bruto = líquido + taxa). Importação: meses que faltam dos 12 na 1ª abertura (blocos de até 3 meses, com progresso); mês corrente sempre reimporta os últimos 3 dias ao abrir; pg_cron 01:30 reimporta 45 dias das redes já importadas; botão "Reimportar mês".
+- **Tipo** (Crédito, Débito, Carteira digital, PIX, Benefícios, Frota, Não classificado): modalidade cadastrada (`cliente_administradoras.modalidade`/`frota` no Webposto; `as_rede_conta_cartao.modalidade` no Autosystem); sem modalidade, deduzido do nome ("DEBITO", "CREDITO", "PIX"…). O painel lista os cartões sem modalidade. Não é gravado: reclassificar não exige reimportar.
+
 #### 4.2.9 Sangrias (cliente + aba admin; `clienteSangriasService.js`; migrações 198, 205, 233; Edge `autosystem-sangrias-dia`)
 
 **Objetivo:** o cliente conta o dinheiro das sangrias por funcionário/turno, confirma, registra retiradas antes do depósito e (opcional) cria tarefa de depósito.

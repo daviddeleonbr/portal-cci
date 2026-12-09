@@ -25,6 +25,12 @@ verify_jwt = true
 [functions.autosystem-cartoes-baixas]
 verify_jwt = true
 
+[functions.autosystem-cartoes-abertos]
+verify_jwt = true
+
+[functions.cartoes-sync-liquidados]
+verify_jwt = true
+
 [functions.autosystem-compras-fornecedor]
 verify_jwt = true
 

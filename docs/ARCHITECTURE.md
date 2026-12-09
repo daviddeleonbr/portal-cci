@@ -190,6 +190,7 @@ Módulos compartilhados em `supabase/functions/_shared/`:
 | Job | Agenda (UTC) | Ação |
 |---|---|---|
 | `webposto_sync_diario` | 04:00 | `pg_net` → `webposto-sync-vendas-batch`: **só enfileira** 1 job por empresa (últimos 7 dias) e pede a verificação de dias incompletos (258) |
+| `cartoes_liquidados_noturno` | 04:30 | `cci_cartao_sync_noturno()`: `pg_net` → `cartoes-sync-liquidados` para cada rede com cartões já importados (últimos 45 dias) (259) |
 | `webposto_sync_tick` | a cada minuto | `cci_webposto_sync_tick()`: devolve à fila os jobs sem progresso há 5 min (3ª queda = erro), roda a verificação pedida (cria jobs `reparo`), despacha até **3** workers `webposto-sync-vendas` via `pg_net` e fecha o status da rede (258). O worker processa **um dia por vez** e marca `cci_webposto_sync_dia` |
 | `agendamentos_nf_emitir_diario` | 07:00 | `pg_net` → `agendamentos-nf-emitir` (NFS-e no Asaas) |
 | `cci-tarefas-gerar-diario` | 03:05 | `cci_tarefas_gerar()` |

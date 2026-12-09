@@ -38,10 +38,18 @@
 | D26 | Pendências do BPO: estender o módulo existente, com destinatários em `uuid[]` e notificação por trigger | Produto/dados | 02/12/2026 |
 | D27 | Boa Vista e-extrato: credenciais só no servidor (função admin), vendas convertidas para o formato dos arquivos | Integração/segurança | 03/12/2026 |
 | D28 | Sync Webposto: o dia é a unidade de controle e a fila é do servidor (pg_cron), com no máx. 3 workers | Integração/infra | 09/12/2026 |
+| D29 | Painel de cartões: liquidados importados por dia no banco, em aberto ao vivo; taxa ÷ bruto; tipo aplicado na leitura | Produto/dados | 09/12/2026 |
 
 ---
 
 ## 2. Decisões
+
+### D29 — Painel de cartões: liquidados no banco, em aberto ao vivo (09/12/2026)
+
+- **Contexto:** o painel (modelo do BI do cliente) precisa da taxa média de 12 meses, dos liquidados por mês e do em aberto, para Webposto e Autosystem. Buscar 12 meses de remessas na Quality ou de baixas no banco do cliente a cada abertura seria lento e pesaria no ERP (no Autosystem só fazemos SELECT).
+- **Decisão:** (1) liquidados **resumidos por dia × cartão** em `cci_cartao_liquidado_dia`, importados sob demanda (o que falta dos 12 meses, na 1ª abertura) e reimportados à noite (45 dias, pega baixas/ajustes retroativos); (2) **em aberto ao vivo** (muda o dia todo; cópia mostraria atraso já pago), somado no servidor no Autosystem; (3) **taxa efetiva = taxa ÷ bruto** no painel; (4) o **tipo** (crédito/débito/PIX…) não é gravado — vem da modalidade cadastrada (ou do nome) na leitura.
+- **Motivo:** painel abre na hora sem tocar o ERP para o histórico; reclassificar um cartão corrige o painel sem reimportar.
+- **Consequências:** ajuste com data retroativa de mais de 45 dias só entra com "Reimportar mês"; "Em atraso" cobre os vencidos dos últimos 90 dias; a taxa do painel difere da aba Margem (taxa ÷ (taxa + líquido)) quando há ajuste. Evidência: migration 259, `supabase/functions/cartoes-sync-liquidados`, `utils/cartoesPainel.js`.
 
 ### D28 — Sync Webposto: dia como unidade e fila no servidor (09/12/2026)
 
