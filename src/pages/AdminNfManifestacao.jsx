@@ -1,20 +1,23 @@
 // Admin CCI — fila de notas enviadas pelos clientes para validação/lançamento.
 //
 // Tab principal "Pendentes" mostra status_portal='enviada'. Histórico
-// (lancada/devolvida) acessível em outras tabs.
+// (lancada/devolvida) acessível em outras tabs. As notas chegam pela
+// sincronização NO SERVIDOR (Edge nf-manifestacao-sync + pg_cron de hora em
+// hora); a barra de sincronização mostra a última execução da rede.
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Loader2, AlertCircle, Search, RefreshCw,
   ChevronRight, ChevronDown, Building2, Paperclip,
-  CalendarRange, Network,
+  CalendarRange, Network, CloudDownload, AlertTriangle,
 } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
 import * as nfService from '../services/notaManifestacaoService';
 import * as mapService from '../services/mapeamentoService';
 import * as autosystemService from '../services/autosystemService';
 import * as clientesService from '../services/clientesService';
+import { CONFERENCIA_CURTA } from '../utils/nfManifestacao';
 import { formatCurrency } from '../utils/format';
 import { numeroNotaDaChave, serieDaChave, formatNumeroNota } from '../utils/nfe';
 import { useAtualizacaoAutomatica } from '../hooks/useAtualizacaoAutomatica';
@@ -80,6 +83,10 @@ export default function AdminNfManifestacao() {
   const [filtroRede, setFiltroRede] = useState('');  // '' (obrigatório escolher) | 'wp:<id>' | 'as:<id>'
   const [empresasRede, setEmpresasRede] = useState([]); // empresas (clientes) da rede escolhida
   const [expandidos, setExpandidos] = useState(() => new Set()); // ids de empresa ABERTOS (padrão: tudo recolhido)
+  const [situacaoSync, setSituacaoSync] = useState(null);   // nf_manifestacao_sync_rede da rede escolhida
+  const [sincronizando, setSincronizando] = useState(false);
+  const [avisoSync, setAvisoSync] = useState(null);          // { tipo: 'ok'|'erro', texto }
+  const [verSemEmpresa, setVerSemEmpresa] = useState(false);
 
   const toggleEmpresa = (id) => setExpandidos(prev => {
     const s = new Set(prev);
@@ -93,8 +100,23 @@ export default function AdminNfManifestacao() {
     autosystemService.listarRedes().then(rs => setRedesAs((rs || []).filter(r => r.ativo !== false))).catch(() => setRedesAs([]));
   }, []);
 
-  // silencioso (tempo real): sem spinner e SEM re-sincronizar o Autosystem
-  // (pesado) — só relê o que já está em nf_manifestacao.
+  const redeSel = useMemo(() => {
+    if (!filtroRede) return null;
+    const ehAs = filtroRede.startsWith('as:');
+    const id = filtroRede.slice(3);
+    return { ehAs, id, chaveApiId: ehAs ? null : id, asRedeId: ehAs ? id : null };
+  }, [filtroRede]);
+
+  const carregarSituacao = useCallback(async () => {
+    if (!redeSel) { setSituacaoSync(null); return; }
+    try {
+      setSituacaoSync(await nfService.obterSituacaoSync(redeSel));
+    } catch { setSituacaoSync(null); }
+  }, [redeSel]);
+
+  useEffect(() => { setAvisoSync(null); setVerSemEmpresa(false); carregarSituacao(); }, [carregarSituacao]);
+
+  // silencioso (tempo real): sem spinner — só relê o que já está em nf_manifestacao.
   const carregar = useCallback(async ({ silencioso = false } = {}) => {
     // Rede é obrigatória — sem seleção não carrega nada.
     if (!filtroRede) { setNotas([]); setEmpresasRede([]); return; }
@@ -110,17 +132,6 @@ export default function AdminNfManifestacao() {
         .filter(c => c[col] === redeId)
         .map(c => ({ id: c.id, nome: c.nome, cnpj: c.cnpj, empresa_codigo: c.empresa_codigo }));
       setEmpresasRede(empresas);
-
-      // Autosystem: a CCI puxa as notas "a manifestar" direto do ERP e as
-      // materializa em nf_manifestacao (não depende do cliente sincronizar).
-      // Busca a rede inteira (banco remoto single-tenant) e atribui cada nota
-      // à empresa dona; empresa única cai no fallback.
-      if (ehAs && !silencioso) {
-        await nfService.sincronizarComAutosystem({
-          asRedeId: redeId,
-          empresas: empresas.map(e => ({ id: e.id, empresa_codigo: e.empresa_codigo, cnpj: e.cnpj })),
-        });
-      }
 
       // Webposto e Autosystem compartilham o mesmo pipeline nf_manifestacao.
       // Autosystem NÃO filtra por data: a fila "a manifestar" pode abranger
@@ -139,14 +150,48 @@ export default function AdminNfManifestacao() {
 
   useEffect(() => { carregar(); }, [carregar]);
 
-  // Tempo real: notas/produtos/anexos mudaram (cliente preencheu, enviou…)
-  const recarregarSilencioso = useCallback(() => carregar({ silencioso: true }), [carregar]);
+  // Tempo real: notas/produtos/anexos mudaram (cliente preencheu, enviou…) ou
+  // terminou uma sincronização da rede.
+  const recarregarSilencioso = useCallback(() => {
+    carregar({ silencioso: true });
+    carregarSituacao();
+  }, [carregar, carregarSituacao]);
   useAtualizacaoAutomatica({
     canal: `nf-admin-${filtroRede || 'nenhuma'}`,
-    tabelas: [{ table: 'nf_manifestacao' }, { table: 'nf_manifestacao_produto' }, { table: 'nf_manifestacao_arquivo' }],
+    tabelas: [
+      { table: 'nf_manifestacao' }, { table: 'nf_manifestacao_produto' }, { table: 'nf_manifestacao_arquivo' },
+      { table: 'nf_manifestacao_sync_rede' },
+    ],
     recarregar: recarregarSilencioso,
     ativo: !!filtroRede,
   });
+
+  const sincronizarAgora = async () => {
+    if (!redeSel) return;
+    setSincronizando(true);
+    setAvisoSync(null);
+    try {
+      const r = await nfService.sincronizar(redeSel);
+      setAvisoSync({ tipo: 'ok', texto: r.mensagem || 'Sincronizado' });
+      await Promise.all([carregar({ silencioso: true }), carregarSituacao()]);
+    } catch (err) {
+      setAvisoSync({ tipo: 'erro', texto: err.message || 'Falha ao sincronizar' });
+      carregarSituacao();
+    } finally { setSincronizando(false); }
+  };
+
+  const alternarAutomatico = async () => {
+    if (!redeSel) return;
+    const ligar = !situacaoSync?.automatico;
+    try {
+      await nfService.definirSyncAutomatico({ ...redeSel, ligado: ligar });
+      await carregarSituacao();
+    } catch (err) {
+      setAvisoSync({ tipo: 'erro', texto: err.message || 'Falha ao alterar a sincronização automática' });
+    }
+  };
+
+  const semEmpresa = Array.isArray(situacaoSync?.nao_atribuidas) ? situacaoSync.nao_atribuidas : [];
 
   const contagens = useMemo(() => {
     const c = { cobrar: 0, enviada: 0, lancada: 0, devolvida: 0 };
@@ -241,6 +286,67 @@ export default function AdminNfManifestacao() {
           <span className="hidden sm:inline">Atualizar</span>
         </button>
       </PageHeader>
+
+      {/* Sincronização da rede (no servidor) */}
+      {redeSel && (
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-gray-100 dark:border-white/10 mb-4 px-4 py-3">
+          <div className="flex items-center gap-3 flex-wrap text-[12.5px]">
+            <CloudDownload className="h-4 w-4 text-blue-500 flex-shrink-0" />
+            <div className="flex-1 min-w-[220px] text-gray-700 dark:text-gray-300">
+              {situacaoSync?.ultimo_sync_em ? (
+                <>
+                  Última sincronização: <strong>{fmtDataHora(situacaoSync.ultimo_sync_em)}</strong>
+                  {situacaoSync.ultimo_ok === false
+                    ? <span className="text-rose-600 dark:text-rose-400"> · falhou: {situacaoSync.mensagem}</span>
+                    : situacaoSync.mensagem && <span className="text-gray-500 dark:text-gray-400"> · {situacaoSync.mensagem}</span>}
+                </>
+              ) : <span className="text-gray-500 dark:text-gray-400">Esta rede ainda não foi sincronizada pelo servidor.</span>}
+            </div>
+            <label className="inline-flex items-center gap-2 text-[12px] text-gray-600 dark:text-gray-300 cursor-pointer select-none"
+              title="Busca as notas no ERP de hora em hora (06h–22h)">
+              <input type="checkbox" checked={!!situacaoSync?.automatico} onChange={alternarAutomatico}
+                className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500" />
+              Automática (de hora em hora)
+            </label>
+            <button onClick={sincronizarAgora} disabled={sincronizando}
+              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 text-white px-3 py-1.5 text-[12px] font-semibold hover:bg-blue-700 disabled:opacity-50">
+              <RefreshCw className={`h-3.5 w-3.5 ${sincronizando ? 'animate-spin' : ''}`} />
+              {sincronizando ? 'Sincronizando…' : 'Sincronizar agora'}
+            </button>
+          </div>
+          {avisoSync && (
+            <p className={`mt-2 text-[12px] ${avisoSync.tipo === 'erro' ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
+              {avisoSync.texto}
+            </p>
+          )}
+          {semEmpresa.length > 0 && (
+            <div className="mt-2 rounded-lg bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 px-3 py-2 text-[12px] text-amber-800 dark:text-amber-300">
+              <button onClick={() => setVerSemEmpresa(v => !v)} className="inline-flex items-center gap-1.5 font-semibold">
+                <AlertTriangle className="h-3.5 w-3.5" />
+                {semEmpresa.length} nota(s) do ERP sem empresa correspondente no portal
+                {verSemEmpresa ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+              </button>
+              <p className="mt-0.5 text-amber-700/90 dark:text-amber-300/80">
+                Confira o CNPJ (ou o código) da empresa no cadastro do cliente — sem ele a nota não entra na fila.
+              </p>
+              {verSemEmpresa && (
+                <ul className="mt-2 space-y-1 max-h-56 overflow-y-auto">
+                  {semEmpresa.map(n => (
+                    <li key={n.chave} className="flex flex-wrap gap-x-3 font-mono text-[11px]">
+                      <span>{fmtData(n.data_emissao)}</span>
+                      <span className="font-sans">{n.emitente || '—'}</span>
+                      <span>{formatCurrency(n.valor)}</span>
+                      <span className="font-sans text-amber-700 dark:text-amber-400">
+                        empresa no ERP: {n.empresa_nome || '—'} · cód {n.empresa_codigo ?? '—'} · CNPJ {n.empresa_cnpj || '—'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Tabs do fluxo nf_manifestacao (Webposto e Autosystem) */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-gray-100 dark:border-white/10 mb-4 overflow-hidden">
@@ -356,7 +462,15 @@ export default function AdminNfManifestacao() {
                       <tr key={n.id}
                         onClick={() => navigate(`/admin/fiscal/manifestacao/${n.id}`)}
                         className="hover:bg-blue-50/30 dark:hover:bg-blue-500/[0.07] cursor-pointer transition-colors">
-                        <td className="px-4 py-3 pl-12 font-mono tabular-nums text-[12px] text-gray-700 dark:text-gray-300 whitespace-nowrap">{fmtDataHora(tsDaNota(n))}</td>
+                        <td className="px-4 py-3 pl-12 font-mono tabular-nums text-[12px] text-gray-700 dark:text-gray-300 whitespace-nowrap">
+                          {fmtDataHora(tsDaNota(n))}
+                          {n.status_portal === 'lancada' && n.lancada_origem === 'erp' && (
+                            <span className="block font-sans text-[10px] text-emerald-700 dark:text-emerald-400"
+                              title="A sincronização encontrou a entrada desta nota no ERP">
+                              pelo ERP · {CONFERENCIA_CURTA[n.lancada_conferencia] || '—'}
+                            </span>
+                          )}
+                        </td>
                         <td className="px-3 py-3">
                           <p className="text-[12.5px] text-gray-800 dark:text-gray-200 truncate max-w-[220px]" title={n.razao_social_fornecedor}>{n.razao_social_fornecedor || '—'}</p>
                           <p className="text-[10.5px] text-gray-400 dark:text-gray-500 font-mono">{n.cnpj_fornecedor || '—'}</p>

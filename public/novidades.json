@@ -2,6 +2,37 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.47.0",
+      "data": "2026-12-10",
+      "resumo": "Notas fiscais chegam sozinhas, com histórico e mais segurança no envio à CCI.",
+      "itens": [
+        {
+          "tipo": "melhoria",
+          "publico": "todos",
+          "titulo": "Notas fiscais chegam sozinhas",
+          "descricao": "As notas a manifestar agora são buscadas no sistema de hora em hora, sem precisar clicar em Sincronizar. O botão continua lá para quando quiser buscar na hora."
+        },
+        {
+          "tipo": "novidade",
+          "publico": "cliente",
+          "titulo": "Trazer a nota de volta",
+          "descricao": "Enviou uma nota e percebeu um erro? Enquanto a CCI não lançou, use Trazer de volta, corrija e envie de novo."
+        },
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Lançamento reconhecido pelo ERP",
+          "descricao": "Nota que já tem entrada no ERP sai sozinha da fila como Lançada pelo ERP, mostrando como estava a conferência do cliente. Dá para reabrir se precisar."
+        },
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Sincronização e histórico na Manifestação",
+          "descricao": "A fila mostra a última sincronização da rede, liga ou desliga a busca automática e avisa as notas que não encontraram a empresa no cadastro. Cada nota tem o histórico de quem fez o quê, e ao lançar dá para informar o número da entrada."
+        }
+      ]
+    },
+    {
       "versao": "1.46.0",
       "data": "2026-12-10",
       "resumo": "Texto maior e ajustável nas pendências, e novas abas em Contas a pagar.",

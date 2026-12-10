@@ -1,6 +1,6 @@
 # Banco de dados — Portal CCI
 
-> Estado analisado: migrations `001` → `249` (247 arquivos; não existem `024` e `136`), commit `598f41c` + migrations 246–249 (pendências; 248–249 = endurecimento de segurança), 03/12/2026. Atualizações pontuais depois disso: 253 (05/12/2026 — fecha `ofx_correlacoes_listar`, ver Parte C); 254 (05/12/2026 — limite do gerente cliente e revogação de sessões na troca de senha).
+> Estado analisado: migrations `001` → `249` (247 arquivos; não existem `024` e `136`), commit `598f41c` + migrations 246–249 (pendências; 248–249 = endurecimento de segurança), 03/12/2026. Atualizações pontuais depois disso: 253 (05/12/2026 — fecha `ofx_correlacoes_listar`, ver Parte C); 254 (05/12/2026 — limite do gerente cliente e revogação de sessões na troca de senha); 261 (10/12/2026 — Manifestação de Notas fase 1: RPCs de status, histórico, sincronização no servidor, ver §8).
 > **Fonte:** o estado final foi **derivado das migrations** em `supabase/migrations/`, aplicadas em ordem (parser de statements + revisão manual dos blocos `DO $$`). Não há arquivo de schema base nem dump do banco no repositório.
 > Legenda: **(inferido)** = não explícito no SQL · ⚠ = inconsistência/risco · ❓ = depende do estado real do banco (objetos criados pelo painel, ACLs default do Supabase).
 > Regras de negócio que usam estas tabelas → [BUSINESS_RULES.md](BUSINESS_RULES.md). Problemas abertos → [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).
@@ -2051,8 +2051,8 @@ Credenciais da API Boa Vista e-extrato por rede (Diagnosticar › API Boa Vista)
 
 ### `nf_manifestacao`
 
-**Propósito:** Notas fiscais a manifestar (Quality NOTA_MANIFESTACAO), com fluxo de status do portal (pendente → enviada → lançada/devolvida).  
-**Migrations:** 061, 062, 119, 168, 219
+**Propósito:** Notas fiscais a manifestar (Webposto: Quality NOTA_MANIFESTACAO; Autosystem: `nfe_manifestacao` do ERP), com fluxo de status do portal (pendente → enviada → lançada/devolvida). Desde a 261 as notas chegam pela Edge `nf-manifestacao-sync` (servidor) e o status só muda por RPC.  
+**Migrations:** 061, 062, 119, 168, 219, 261
 
 | Coluna | Tipo | NN | Default | PK/UQ/FK | Check / gerada | Mig | Obs |
 |---|---|---|---|---|---|---|---|
@@ -2084,19 +2084,76 @@ Credenciais da API Boa Vista e-extrato por rede (Diagnosticar › API Boa Vista)
 | `motivo_sem_boleto` | text |  |  |  |  | 062 |  |
 | `motivo_devol_nf` | text |  |  |  |  | 168 |  |
 | `motivo_devol_boleto` | text |  |  |  |  | 168 |  |
+| `enviada_por` | uuid |  |  |  |  | 261 | usuário cliente que enviou |
+| `lancamento_ref` | text |  |  |  |  | 261 | nº da entrada informado pela CCI (ou do ERP) |
+| `lancada_origem` | text |  |  |  | CHECK in ('manual','erp') | 261 | `erp` = a sincronização achou a entrada no ERP |
+| `lancada_conferencia` | text |  |  |  | CHECK in ('conferida','incompleta','sem') | 261 | como estava a conferência do cliente ao lançar |
+| `status_antes_erp` | text |  |  |  |  | 261 | status antes do lançamento automático ("Reabrir" volta para ele) |
+| `lancada_erp` | boolean |  |  |  |  | 261 | entrada no ERP? null = não verificada |
+| `lancada_erp_ref` | text |  |  |  |  | 261 | nº da compra (Webposto) / `nfe.nota_fiscal` (Autosystem) |
+| `lancada_erp_data` | date |  |  |  |  | 261 | data da entrada (Webposto) |
+| `lancada_erp_usuario` | text |  |  |  |  | 261 | quem lançou no Webposto, quando a API informa |
+| `erp_verificada_em` | timestamptz |  |  |  |  | 261 | |
+| `sincronizada_em` | timestamptz |  |  |  |  | 261 | última vez que veio na sincronização |
+| `dados_origem` | jsonb | ✔ | `'{}'` |  |  | 261 | campos crus da origem sem coluna própria |
 
 **Constraints de tabela:**
 - `unique (cliente_id, chave_documento)` (061)
+- `nf_manif_lancada_origem_check`, `nf_manif_lancada_conferencia_check` (261)
 
-**Índices:** `idx_nf_manif_cliente_status` (cliente_id, status_portal) (061); `idx_nf_manif_data` (data_emissao desc) (061)
+**Índices:** `idx_nf_manif_cliente_status` (cliente_id, status_portal) (061); `idx_nf_manif_data` (data_emissao desc) (061); `idx_nf_manif_verificar_erp` (cliente_id, data_emissao) where `lancada_erp is not true` (261)
 
 **Triggers:**
 - `trg_nf_manif_updated` — before update for each row → `update_updated_at()` (061) — seta `updated_at = now()`
-- `trg_nf_notificar_status` — after update of status_portal for each row → `nf_notificar_status()` (219) — notifica (cci_notificar) mudanças de `status_portal`
+- `trg_nf_manifestacao_guarda` — before update → `nf_manifestacao_guarda()` (261): fora das RPCs (flag `cci.nf_rpc`) e do service_role, barra mudar empresa/chave, status (exceto `pendente → em_preenchimento`), carimbos/motivos/campos de ERP e qualquer alteração com a nota `enviada`/`lancada`
+- `trg_nf_notificar_status` — after update of status_portal for each row → `nf_notificar_status()` (219; 261) — notifica mudanças de `status_portal`; desde a 261 **não** avisa reabertura (saindo de `lancada`) nem lançamento automático (`lancada_origem = 'erp'`); o aviso de devolução usa o motivo da NF/boleto
 
-**RLS:** habilitado (119)
-- `nf_manifestacao_tenant`: for all using (cci_pode_ver_cliente(cliente_id)) with check (cci_pode_ver_cliente(cliente_id)) (119)
+**RLS:** habilitado (119; refeita na 261)
+- `nf_manif_sel` / `nf_manif_upd`: `cci_nf_pode_ver_cliente(cliente_id)` (261) — admin dentro do escopo de redes (238) ou cliente da empresa **com a permissão `notas_fiscais`**
+- `nf_manif_ins` / `nf_manif_del`: `cci_is_admin() and cci_nf_pode_ver_cliente(cliente_id)` (261) — a sincronização grava com service_role
 **Realtime:** publicada em `supabase_realtime` (218 (DO loop))
+
+**RPCs (261):** `nf_enviar(p_id)` (cliente; valida produtos/destinação/NF/boleto), `nf_trazer_de_volta(p_id, p_motivo)` (cliente; `enviada → em_preenchimento`), `nf_lancar(p_id, p_lancamento_ref)`, `nf_devolver(p_id, p_motivos jsonb [{produto_id, motivo}], p_motivo_nf, p_motivo_boleto)`, `nf_reabrir(p_id)` (CCI: `cci_nf_admin_pode` = admin com `notas_fiscais` no escopo); todas `SECURITY DEFINER`, `to authenticated`, gravam `nf_manifestacao_evento`. Servidor (só service_role): `nf_sync_upsert(p_rows jsonb)` (cria `pendente` / atualiza dados da origem; a manifestação não "volta" para 0), `nf_marcar_erp(p_lancadas jsonb, p_nao uuid[])` (grava `lancada_erp*` e lança as encontradas com `lancada_origem='erp'`).
+
+### `nf_manifestacao_evento`
+
+**Propósito:** Histórico de cada nota (quem fez o quê, quando).  
+**Migrations:** 261
+
+| Coluna | Tipo | NN | Default | PK/UQ/FK | Obs |
+|---|---|---|---|---|---|
+| `id` | uuid | ✔ | `gen_random_uuid()` | PK | |
+| `nf_manifestacao_id` | uuid | ✔ |  | → nf_manifestacao(id) ON DELETE CASCADE | |
+| `tipo` | text | ✔ |  |  | `sincronizada` · `enviada` · `trazida_de_volta` · `lancada` · `lancada_erp` · `devolvida` · `reaberta` |
+| `usuario_id` | uuid |  |  |  | `cci_jwt_usuario_id()`; null = servidor |
+| `usuario_nome` | text |  |  |  | `cci_usuario_atual_nome()` |
+| `detalhe` | jsonb | ✔ | `'{}'` |  | motivo, ref., conferência… |
+| `criado_em` | timestamptz | ✔ | `now()` |  | |
+
+**Índices:** `idx_nf_evento_nota` (nf_manifestacao_id, criado_em)  
+**RLS:** `nf_evento_sel` select using `cci_pode_ver_manifestacao(nf_manifestacao_id)`; sem policies de escrita (só as RPCs, via `nf_registrar_evento`). Anon revogado.  
+**Realtime:** publicada (261)
+
+### `nf_manifestacao_sync_rede`
+
+**Propósito:** Situação da sincronização no servidor por rede + liga/desliga da sincronização automática.  
+**Migrations:** 261
+
+| Coluna | Tipo | NN | Default | PK/UQ/FK | Obs |
+|---|---|---|---|---|---|
+| `id` | uuid | ✔ | `gen_random_uuid()` | PK | |
+| `chave_api_id` | uuid |  |  | UQ → chaves_api(id) ON DELETE CASCADE | XOR com `as_rede_id` |
+| `as_rede_id` | uuid |  |  | UQ → as_rede(id) ON DELETE CASCADE | |
+| `automatico` | boolean | ✔ | `false` |  | entra no cron de hora em hora (a 261 liga as redes que já tinham nota) |
+| `em_andamento_desde` | timestamptz |  |  |  | trava (10 min) contra duas sincronizações juntas |
+| `ultimo_sync_em`, `ultimo_ok`, `mensagem` | | | | | resultado da última |
+| `novas`, `atualizadas`, `lancadas_erp`, `ignoradas` | int | | | | |
+| `nao_atribuidas` | jsonb | ✔ | `'[]'` |  | notas do ERP sem empresa correspondente (até 200) |
+| `atualizado_em` | timestamptz | ✔ | `now()` | | |
+
+**Constraint:** `nf_sync_rede_xor` (exatamente uma das redes).  
+**RLS:** `nf_sync_rede_sel` select: admin com `cci_admin_ve_rede` ou usuário com `notas_fiscais` e `cci_rede_bate`. Escrita: Edge (service_role) e RPC `nf_sync_definir_automatico(p_chave_api_id, p_as_rede_id, p_ligado)` (admin com `notas_fiscais`). Anon revogado.  
+**Realtime:** publicada (261)
 
 ### `nf_manifestacao_produto`
 
@@ -3695,6 +3752,7 @@ Observação: a restrição N1 da 238 só se aplica a `clientes`, `chaves_api`, 
 | `cci-tarefas-gerar-diario` | `5 3 * * *` | 192 | `select public.cci_tarefas_gerar()` (gera tarefas das rotinas) |
 | `cci-purgar-redes-excluidas` | `* * * * *` | 200 | `select public.cci_purgar_redes_excluidas()` (purga cache/rede com `chaves_api.excluida_em`) |
 | `cci-tarefas-avisos` | `*/5 * * * *` | 230 | `select public.cci_tarefas_avisos_enviar()` (dispara `cci_tarefa_aviso` pendentes) |
+| `nf_manifestacao_sync` | `17 0,1,9-23 * * *` (06h–22h BRT, de hora em hora) | 261 | `select public.cci_nf_sync_disparar()` → `net.http_post` → Edge `nf-manifestacao-sync`, uma chamada por rede com `nf_manifestacao_sync_rede.automatico` |
 
 - 222: `alter database postgres set timezone to 'America/Sao_Paulo'` (timestamptz continuam em UTC; pg_cron segue no fuso próprio).
 - URL do projeto Supabase está hardcoded nas migrations 069, 089 e na função `cci_push_disparar` (219); a service_role key é lida do Vault (`vault.decrypted_secrets`), não está no SQL.
@@ -3894,6 +3952,7 @@ Triggers em tabelas dropadas (não contam): `trg_suporte_mensagem_inserida`, `tr
 | `cci-purgar-redes-excluidas` | `* * * * *` (a cada minuto) | `select public.cci_purgar_redes_excluidas()` | 200 |
 | `cci-tarefas-avisos` | `*/5 * * * *` | `select public.cci_tarefas_avisos_enviar()` | 230 |
 | `cci-pendencias-agendadas` | `*/5 * * * *` | `select public.cci_pendencias_notificar_agendadas()` | 247 |
+| `nf_manifestacao_sync` | `17 0,1,9-23 * * *` | `select public.cci_nf_sync_disparar()` (pg_net → `/functions/v1/nf-manifestacao-sync` por rede, Bearer `vault['service_role_key']`) | 261 |
 
 URL do projeto está **hardcoded** nos jobs 069/089 e em `cci_push_disparar` (219) — staging/outro projeto exige editar.
 
@@ -3911,7 +3970,7 @@ URL do projeto está **hardcoded** nos jobs 069/089 e em `cci_push_disparar` (21
 | Bucket | Mig. | Policies em `storage.objects` (vivas) | Situação |
 |---|---|---|---|
 | `extratos-bancarios` | 021 | `extratos_bancarios_all` FOR ALL `bucket_id = …` (sem role, sem tenant) | **allow-all** (inclui anon) |
-| `nfs-manifestacao` | 061 | read/insert/update/delete só por `bucket_id` | **allow-all** |
+| `nfs-manifestacao` | 061 | `nfs_manif_sel/ins/upd/del`: `bucket_id` + `cci_storage_empresa_visivel(name, 1)` (249) | tenant ✅ (pasta = `cliente_id`) |
 | `outras-contas` | 065 | read/insert/update/delete só por `bucket_id` | **allow-all** |
 | `tarefas-evidencias` (15 MB, MIME restrito) | 192 | sel/ins/del: `bucket_id` + `cci_tarefa_visivel_path(name)` | tenant ✅ (sem UPDATE) |
 | `sangrias-retiradas` (15 MB) | 198 | sel/ins `to authenticated`: `bucket_id` + `cci_sangria_path_visivel(name)` | tenant ✅ (sem update/delete) |

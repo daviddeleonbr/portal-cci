@@ -124,17 +124,14 @@ export default function ClienteNotasFiscais() {
     }
     setSincronizando(true);
     try {
-      // Sincroniza a REDE inteira (banco remoto é single-tenant) e atribui cada
-      // nota à empresa dona pelo empresa_codigo (rede de empresa única recebe todas).
-      const { criadas, total } = await nfService.sincronizarComAutosystem({
-        asRedeId: redeId,
-        empresas: empresasDisponiveis,
-      });
+      // No servidor, a REDE inteira (banco remoto é da rede); cada nota vai para
+      // a empresa dona pelo CNPJ/código (rede de empresa única recebe todas).
+      const r = await nfService.sincronizar({ asRedeId: redeId });
       setToast({
         tipo: 'success',
-        mensagem: criadas > 0
-          ? `${criadas} nova(s) nota(s) sincronizada(s) (de ${total} a manifestar)`
-          : `Nenhuma nota nova (${total} já estavam sincronizadas)`,
+        mensagem: r.novas > 0
+          ? `${r.novas} nova(s) nota(s) sincronizada(s)`
+          : 'Nenhuma nota nova — tudo já estava sincronizado',
       });
       await carregar();
     } catch (err) {

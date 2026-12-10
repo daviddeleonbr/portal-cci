@@ -1,16 +1,16 @@
 // Admin CCI — detalhe da nota enviada: view-only de produtos + anexos
-// para baixar + ações Lançar / Devolver.
+// para baixar + ações Lançar / Devolver / Reabrir (RPCs da migration 261) e o
+// histórico da nota.
 
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   ArrowLeft, Loader2, AlertCircle, Download, File, FileText,
   CheckCircle2, XCircle, Package, Briefcase, Building2,
-  Calendar, Hash, Clock, PackagePlus, Image as ImageIcon,
+  Calendar, Hash, Clock, PackagePlus, Image as ImageIcon, RotateCcw, History,
 } from 'lucide-react';
 import Toast from '../components/ui/Toast';
 import Modal from '../components/ui/Modal';
-import { useAdminSession } from '../hooks/useAuth';
 import * as nfService from '../services/notaManifestacaoService';
 import { formatCurrency } from '../utils/format';
 import { textoQuantidade, temEmbalagem } from '../utils/nfQuantidade';
@@ -44,11 +44,26 @@ const SITUACAO_NFE = {
   1: { label: 'Confirmação da operação', bg: 'bg-emerald-50 dark:bg-emerald-500/15', text: 'text-emerald-700 dark:text-emerald-300', dot: 'bg-emerald-500' },
 };
 
+// Rótulos do histórico (nf_manifestacao_evento.tipo).
+const EVENTO_LABEL = {
+  sincronizada: 'Chegou pela sincronização com o ERP',
+  enviada: 'Cliente enviou para a CCI',
+  trazida_de_volta: 'Cliente trouxe de volta para corrigir',
+  devolvida: 'CCI devolveu para correção',
+  lancada: 'CCI marcou como lançada',
+  lancada_erp: 'Lançada automaticamente (entrada encontrada no ERP)',
+  reaberta: 'CCI reabriu o lançamento',
+};
+
+const CONFERENCIA_LABEL = {
+  conferida: 'conferida pelo cliente',
+  incompleta: 'conferência incompleta',
+  sem: 'sem conferência do cliente',
+};
+
 export default function AdminNfManifestacaoDetalhe() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const adminSession = useAdminSession();
-  const usuario = adminSession?.usuario;
 
   const [nota, setNota] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -60,13 +75,20 @@ export default function AdminNfManifestacaoDetalhe() {
   const [motivosItens, setMotivosItens] = useState({});
   const [motivoNf, setMotivoNf] = useState('');
   const [motivoBoleto, setMotivoBoleto] = useState('');
+  const [eventos, setEventos] = useState([]);
+  const [modalLancar, setModalLancar] = useState(false);
+  const [refLancamento, setRefLancamento] = useState('');
 
   const carregar = useCallback(async ({ silencioso = false } = {}) => {
     if (!silencioso) { setLoading(true); setError(null); }
     try {
-      const n = await nfService.obter(id);
+      const [n, evs] = await Promise.all([
+        nfService.obter(id),
+        nfService.listarEventos(id).catch(() => []),
+      ]);
       if (!n) throw new Error('Esta nota não existe mais (foi removida ou sincronizada de novo). Volte para a lista.');
       setNota(n);
+      setEventos(evs);
     } catch (err) {
       if (!silencioso) setError(err.message);
     } finally { if (!silencioso) setLoading(false); }
@@ -82,6 +104,7 @@ export default function AdminNfManifestacaoDetalhe() {
       { table: 'nf_manifestacao', filter: `id=eq.${id}` },
       { table: 'nf_manifestacao_produto', filter: `nf_manifestacao_id=eq.${id}` },
       { table: 'nf_manifestacao_arquivo', filter: `nf_manifestacao_id=eq.${id}` },
+      { table: 'nf_manifestacao_evento', filter: `nf_manifestacao_id=eq.${id}` },
     ],
     recarregar: recarregarSilencioso,
     ativo: !!id,
@@ -97,12 +120,27 @@ export default function AdminNfManifestacaoDetalhe() {
   };
 
   const lancar = async () => {
-    if (!confirm('Marcar esta nota como LANÇADA no sistema?')) return;
     setSalvando(true);
     try {
-      await nfService.marcarLancada(nota.id, { adminUsuarioId: usuario?.id });
+      await nfService.marcarLancada(nota.id, { lancamentoRef: refLancamento.trim() || null });
       setToast({ tipo: 'success', mensagem: 'Nota marcada como lançada' });
+      setModalLancar(false);
       setTimeout(() => navigate('/admin/fiscal/manifestacao'), 600);
+    } catch (err) {
+      setToast({ tipo: 'error', mensagem: 'Erro: ' + err.message });
+    } finally { setSalvando(false); }
+  };
+
+  const reabrir = async () => {
+    const msg = nota.lancada_origem === 'erp'
+      ? 'Reabrir esta nota? Ela volta para a situação de antes do lançamento automático. A sincronização não a lança de novo.'
+      : 'Reabrir esta nota? Ela volta para "Aguardando CCI".';
+    if (!confirm(msg)) return;
+    setSalvando(true);
+    try {
+      await nfService.reabrir(nota.id);
+      setToast({ tipo: 'success', mensagem: 'Lançamento desfeito' });
+      await carregar({ silencioso: true });
     } catch (err) {
       setToast({ tipo: 'error', mensagem: 'Erro: ' + err.message });
     } finally { setSalvando(false); }
@@ -124,7 +162,6 @@ export default function AdminNfManifestacaoDetalhe() {
         motivos,
         motivoNf,
         motivoBoleto,
-        adminUsuarioId: usuario?.id,
       });
       setToast({ tipo: 'success', mensagem: 'Nota devolvida ao cliente' });
       setModalDevolver(false);
@@ -233,8 +270,22 @@ export default function AdminNfManifestacaoDetalhe() {
         <div className="mt-3 pt-3 border-t border-gray-100 dark:border-white/10 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-gray-500 dark:text-gray-400">
           <span className="inline-flex items-center gap-1.5"><Clock className="h-3 w-3" /> Enviada: <strong className="text-gray-700 dark:text-gray-200">{fmtDataHora(nota.enviada_em)}</strong></span>
           {nota.lancada_em && <span className="inline-flex items-center gap-1.5"><CheckCircle2 className="h-3 w-3 text-emerald-500" /> Lançada: <strong className="text-gray-700 dark:text-gray-200">{fmtDataHora(nota.lancada_em)}</strong></span>}
+          {nota.status_portal !== 'lancada' && nota.lancada_erp === false && (
+            <span className="inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-300">Ainda sem entrada no ERP</span>
+          )}
           {nota.devolvida_em && <span className="inline-flex items-center gap-1.5"><XCircle className="h-3 w-3 text-rose-500" /> Devolvida: <strong className="text-gray-700 dark:text-gray-200">{fmtDataHora(nota.devolvida_em)}</strong></span>}
         </div>
+
+        {nota.status_portal === 'lancada' && (
+          <div className="mt-3 rounded-lg bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/20 p-3 text-sm text-emerald-800 dark:text-emerald-300">
+            {nota.lancada_origem === 'erp'
+              ? <>Lançada <strong>automaticamente</strong>: a sincronização encontrou a entrada no ERP
+                  {nota.lancada_erp_ref ? <> (nº <span className="font-mono">{nota.lancada_erp_ref}</span>)</> : null}
+                  {nota.lancada_erp_usuario ? <> · lançada por {nota.lancada_erp_usuario}</> : null}
+                  {nota.lancada_conferencia ? <> · {CONFERENCIA_LABEL[nota.lancada_conferencia]}</> : null}.</>
+              : <>Lançada pela CCI{nota.lancamento_ref ? <> · referência <span className="font-mono">{nota.lancamento_ref}</span></> : null}.</>}
+          </div>
+        )}
 
         {(nota.motivo_devolucao || (nota.status_portal === 'devolvida' && (nota.produtos || []).some(p => p.motivo_devolucao))) && (
           <div className="mt-3 rounded-lg bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/20 p-3 text-sm text-rose-800 dark:text-rose-300">
@@ -406,6 +457,41 @@ export default function AdminNfManifestacaoDetalhe() {
         </div>
       )}
 
+      {/* Histórico */}
+      {eventos.length > 0 && (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-gray-200/60 dark:border-white/10 shadow-sm p-4 sm:p-5">
+          <p className="text-sm font-semibold text-gray-900 dark:text-gray-100 flex items-center gap-2 mb-3">
+            <History className="h-4 w-4 text-gray-400" /> Histórico
+          </p>
+          <ol className="space-y-2">
+            {eventos.map(ev => (
+              <li key={ev.id} className="flex items-start gap-3 text-[12.5px]">
+                <span className="font-mono tabular-nums text-gray-400 dark:text-gray-500 whitespace-nowrap">{fmtDataHora(ev.criado_em)}</span>
+                <span className="text-gray-800 dark:text-gray-200">
+                  {EVENTO_LABEL[ev.tipo] || ev.tipo}
+                  {ev.usuario_nome && <span className="text-gray-500 dark:text-gray-400"> · {ev.usuario_nome}</span>}
+                  {ev.detalhe?.motivo && <span className="text-gray-500 dark:text-gray-400"> · “{ev.detalhe.motivo}”</span>}
+                  {ev.detalhe?.lancamento_ref && <span className="text-gray-500 dark:text-gray-400"> · ref. {ev.detalhe.lancamento_ref}</span>}
+                  {ev.tipo === 'lancada_erp' && ev.detalhe?.conferencia && (
+                    <span className="text-gray-500 dark:text-gray-400"> · {CONFERENCIA_LABEL[ev.detalhe.conferencia]}</span>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+
+      {/* Desfazer lançamento */}
+      {nota.status_portal === 'lancada' && (
+        <div className="flex justify-end">
+          <button onClick={reabrir} disabled={salvando}
+            className="inline-flex items-center gap-2 rounded-lg border border-gray-300 dark:border-white/15 bg-white dark:bg-slate-900 text-gray-700 dark:text-gray-200 px-4 py-2 text-sm font-medium hover:bg-gray-50 dark:hover:bg-white/[0.04] disabled:opacity-50">
+            <RotateCcw className="h-4 w-4" /> Reabrir (desfazer lançamento)
+          </button>
+        </div>
+      )}
+
       {/* Ações */}
       {podeAgir && (
         <div className="sticky bottom-4 bg-white dark:bg-slate-900 rounded-2xl border-2 border-blue-300 dark:border-blue-500/40 shadow-lg p-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
@@ -417,13 +503,36 @@ export default function AdminNfManifestacaoDetalhe() {
             className="inline-flex items-center justify-center gap-2 rounded-lg border border-rose-300 dark:border-rose-500/40 bg-white dark:bg-slate-900 text-rose-700 dark:text-rose-300 px-4 py-2.5 text-sm font-semibold hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors disabled:opacity-50">
             <XCircle className="h-4 w-4" /> Devolver
           </button>
-          <button onClick={lancar} disabled={salvando}
+          <button onClick={() => { setRefLancamento(''); setModalLancar(true); }} disabled={salvando}
             className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 text-white px-4 py-2.5 text-sm font-bold hover:bg-emerald-700 transition-colors disabled:opacity-50">
             {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
             Marcar como lançada
           </button>
         </div>
       )}
+
+      {/* Modal lançar — referência opcional da entrada no ERP */}
+      <Modal open={modalLancar} onClose={() => setModalLancar(false)} title="Marcar como lançada" size="sm"
+        footer={(
+          <div className="flex justify-end gap-2">
+            <button onClick={() => setModalLancar(false)}
+              className="rounded-lg px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/[0.06]">Cancelar</button>
+            <button onClick={lancar} disabled={salvando}
+              className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 text-white px-4 py-2 text-sm font-semibold hover:bg-emerald-700 disabled:opacity-50">
+              {salvando && <Loader2 className="h-4 w-4 animate-spin" />} Confirmar lançamento
+            </button>
+          </div>
+        )}>
+        <div className="space-y-2">
+          <p className="text-sm text-gray-600 dark:text-gray-300">Confirme depois de lançar a nota no ERP. O cliente é avisado.</p>
+          <label htmlFor="ref-lancamento" className="block text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+            Nº da entrada no ERP <span className="normal-case font-normal">(opcional)</span>
+          </label>
+          <input id="ref-lancamento" type="text" value={refLancamento} onChange={e => setRefLancamento(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter' && !salvando) lancar(); }}
+            className="w-full rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 text-gray-900 dark:text-gray-100 px-3 py-2 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/40" />
+        </div>
+      </Modal>
 
       {/* Modal devolver — motivo POR ITEM */}
       <Modal open={modalDevolver} onClose={() => setModalDevolver(false)} title="Devolver nota ao cliente" size="lg"

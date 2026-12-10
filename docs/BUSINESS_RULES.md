@@ -1051,13 +1051,16 @@ No relatório geral (`modeloSangrias`): por funcionário `aDepositar = apresenta
 | Manifestação (fila admin) | `/admin/fiscal/manifestacao` e `/:id` | admin `notas_fiscais` |
 | Manifestação (cliente) | `/cliente/webposto/financeiro/notas-fiscais[/:id]`, `/cliente/autosystem/financeiro/notas-fiscais[/:id]` | cliente `notas_fiscais` (o detalhe Autosystem reaproveita o componente Webposto, "tipo-aware") |
 
-### 5.1 Manifestação de NF de entrada (`notaManifestacaoService.js`; migrações 061–064, 167, 168, 217, 218; Edge `autosystem-nfe-manifestacao`)
+### 5.1 Manifestação de NF de entrada (`notaManifestacaoService.js`; migrações 061–064, 167, 168, 217, 218, 261; Edge `nf-manifestacao-sync`)
 
 **Objetivo:** para cada NF-e recebida pelo posto, o cliente informa os produtos (com destinação), anexa NF e boleto; a CCI valida e lança no ERP, ou devolve para correção.
 
-**Entrada das notas (sincronização):**
-- **Webposto (`sincronizarComQuality`)**: endpoint `NOTA_MANIFESTACAO`, padrão últimos 90 dias até hoje (a tela do cliente passa o período escolhido), sem cache. Cria só notas **novas** por `chave_documento` (dentro do cliente) com `status_portal='pendente'`; notas existentes **não são sobrescritas** ("preservam o trabalho do cliente").
-- **Autosystem (`sincronizarComAutosystem`)**: busca a **rede inteira** via Edge. Filtro da Edge: `nfe_evento = 0` ("sem operação"), exclui canceladas (`situacao_nfe = 3`) e não visualizadas (`visualiza = false`). Atribuição da nota à empresa: (1) CNPJ da empresa no ERP × `clientes.cnpj`; (2) `empresa_codigo`; (3) rede de **empresa única** → tudo nela. Em rede com várias empresas, nota sem correspondência é **ignorada** (contada em `ignoradas`). Grava `situacao_manifestacao = 0`; upsert `ignoreDuplicates` em `(cliente_id, chave_documento)`. O admin também dispara essa sincronização ao abrir a fila de uma rede Autosystem (`AdminNfManifestacao`, `carregar`).
+**Entrada das notas (sincronização no servidor — 261, DECISIONS D30):**
+- **Quem dispara:** pg_cron `nf_manifestacao_sync` de hora em hora (06h–22h BRT) para as redes com **sincronização automática** ligada (`nf_manifestacao_sync_rede.automatico`; a 261 ligou as redes que já tinham nota; a CCI liga/desliga na fila), o botão **Sincronizar agora** da fila da CCI e o botão **Sincronizar** do cliente (usuário da rede com `notas_fiscais`). Sempre a **rede inteira**, numa chamada à Edge `nf-manifestacao-sync`. Uma sincronização por rede por vez (trava de 10 min).
+- **Webposto:** Quality `NOTA_MANIFESTACAO` por empresa ativa com `empresa_codigo` (4 em paralelo), padrão últimos 90 dias (o cliente passa o período da tela).
+- **Autosystem:** `nfe_manifestacao` com `nfe_evento = 0`, sem canceladas (`situacao_nfe = 3`) e sem não visualizadas; sem filtro de data. Atribuição à empresa: (1) CNPJ da empresa no ERP × `clientes.cnpj` (só dígitos); (2) `empresa_codigo`; (3) rede de empresa única. Sem correspondência numa rede com várias empresas → **não entra**, mas fica listada (até 200) em `nao_atribuidas` e aparece em amarelo na fila da CCI. `situacao_manifestacao = 0`.
+- **Gravação (`nf_sync_upsert`):** nota nova entra `pendente` (evento `sincronizada`); a existente **é atualizada** só nos dados da origem (valor, códigos da Quality, protocolo, `dados_origem`), nunca no trabalho do cliente nem no status. A situação de manifestação não "volta" para 0.
+- **"O ERP manda no lançada" (`nf_marcar_erp`):** depois de gravar, confere as notas ainda não vistas no ERP (as do período + as em aberto de até 1 ano). Webposto: `COMPRA` (por `chaveDocumento`) desde a nota mais antiga, ou `compra_codigo` já vindo da manifestação. Autosystem: `nfe.nota_fiscal` preenchida **ou** Confirmação da Operação (210200) — mesmo critério do NotaOK. Achou → `lancada_erp = true` e a nota é **lançada sozinha** (`lancada_origem='erp'`, `lancada_conferencia` = `conferida` se estava enviada, `sem` se pendente, `incompleta` se em preenchimento/devolvida; sem notificar o cliente). Não achou → `lancada_erp = false` ("ainda sem entrada no ERP"). Falha nessa conferência não derruba a sincronização (vai na mensagem).
 - Unicidade: `unique (cliente_id, chave_documento)` (061).
 
 **Estados (`status_portal`, CHECK da 061) e transições:**
@@ -1065,17 +1068,19 @@ No relatório geral (`modeloSangrias`): por funcionário `aDepositar = apresenta
 | Estado | Gatilho | Quem / onde |
 |---|---|---|
 | `pendente` | criado na sincronização | serviço |
-| `em_preenchimento` | cliente adiciona produto, anexa arquivo ou edita quando estava `pendente` (`ClienteNotaFiscalDetalhe`: `adicionarProduto`, `uploadArquivo`) | cliente |
-| `enviada` ("Enviada à CCI") | `enviarParaCci` — limpa motivos de devolução (itens, NF, boleto) | cliente; nota fica **somente leitura** (`readonly` para `enviada`/`lancada`) |
-| `lancada` | `marcarLancada` (grava `lancada_em/por`, limpa motivos) | admin |
-| `devolvida` | `devolverParaCliente` (grava `devolvida_em/por`) | admin; em correção o cliente vê **só** os itens/arquivos com motivo (`soCorrecao`) e reenvia → `enviada` |
+| `em_preenchimento` | cliente adiciona produto, anexa arquivo ou edita quando estava `pendente` (`ClienteNotaFiscalDetalhe`: `adicionarProduto`, `uploadArquivo`) — única mudança de status permitida por UPDATE direto | cliente |
+| `enviada` ("Enviada à CCI") | RPC `nf_enviar` — valida e limpa motivos de devolução (itens, NF, boleto) | cliente; nota, produtos e anexos ficam **travados no banco** (trigger de guarda) enquanto `enviada`/`lancada` |
+| `lancada` | RPC `nf_lancar` (grava `lancada_em/por`, referência opcional, limpa motivos) ou automático pela sincronização (`lancada_origem='erp'`) | admin com `notas_fiscais` / servidor |
+| `em_preenchimento` (de volta) | RPC `nf_trazer_de_volta` — só de `enviada` | cliente ("Trazer de volta") |
+| (desfazer lançamento) | RPC `nf_reabrir` — manual volta para `enviada`; automático volta para `status_antes_erp` e a sincronização não o relança (já consta `lancada_erp`) | admin com `notas_fiscais` |
+| `devolvida` | RPC `nf_devolver` (grava `devolvida_em/por`) | admin; em correção o cliente vê **só** os itens/arquivos com motivo (`soCorrecao`) e reenvia → `enviada` |
 
-**Validações para enviar à CCI (`enviarParaCci` e pendências na tela):**
+**Validações para enviar à CCI (RPC `nf_enviar` no banco; a tela mostra as mesmas pendências):**
 - ao menos 1 produto;
 - todo produto com `tipo_destinacao` (`estoque` | `uso_consumo`);
 - ao menos 1 arquivo `nota_fiscal`;
 - ao menos 1 `boleto` **ou** `motivo_sem_boleto` preenchido.
-- **Não implementado:** o comentário de `enviarParaCci` cita "soma dos produtos == valor total da NF (tolerância de 1 centavo)", mas **o código não faz essa checagem** (nem o serviço nem a tela). Coerente com a 217: "O valor unitário deixou de ser pedido ao cliente" (default 0).
+- **Não implementado:** conferir soma dos produtos × valor da NF — o valor unitário deixou de ser pedido ao cliente (217, default 0); a conferência de valores fica para a fase do XML.
 
 **Produtos:**
 - `subtotal = round(quantidade × valor_unitario, 2)` (coluna gerada, 061).
@@ -1084,16 +1089,18 @@ No relatório geral (`modeloSangrias`): por funcionário `aDepositar = apresenta
 - `bonificacao` é só uma marca para a CCI lançar corretamente (comentário de `enviarParaCci`).
 - **Arquivos:** tipos `nota_fiscal`, `boleto` (nível nota) e `foto_produto`, `foto_codigo_barras` (exigem `produtoId`); bucket privado `nfs-manifestacao`, caminho `{cliente}/{nf}/{tipo}[/{produto}]/{ts}-{nome_sanitizado}`; link assinado de 60 min.
 
-**Devolução (`devolverParaCliente`; migrações 167/168):** exige ao menos um motivo — por item (`nf_manifestacao_produto.motivo_devolucao`), na Nota Fiscal (`motivo_devol_nf`) ou nos Boletos (`motivo_devol_boleto`). Zera os motivos de todos os itens antes de gravar os novos. O campo geral `nf_manifestacao.motivo_devolucao` ficou legado (sempre `null` agora).
+**Devolução (RPC `nf_devolver`; migrações 167/168/261):** exige ao menos um motivo — por item (`nf_manifestacao_produto.motivo_devolucao`), na Nota Fiscal (`motivo_devol_nf`) ou nos Boletos (`motivo_devol_boleto`). Zera os motivos de todos os itens antes de gravar os novos. O campo geral `nf_manifestacao.motivo_devolucao` ficou legado (sempre `null` agora).
 
 **Fila admin (`AdminNfManifestacao.jsx`, `TABS`):**
 - "Para cobrar" = `pendente` + `em_preenchimento` **e** `situacao_manifestacao === 0` (sem manifestação ainda);
 - "Pendentes CCI" = `enviada`; "Lançadas"; "Devolvidas".
 - Situação NF-e (`SITUACAO_MANIF`): 0 = sem manifestação; 1 = confirmação da operação.
 - Período por `data_emissao` vale só para Webposto; **Autosystem não filtra por data** ("a fila 'a manifestar' pode abranger meses").
+- Barra de sincronização da rede: última execução e resultado, **Sincronizar agora**, liga/desliga a automática e a lista de notas sem empresa. Abrir a fila **não** sincroniza mais (antes o Autosystem sincronizava no navegador).
+- Aba Lançadas marca "pelo ERP" + como estava a conferência; o detalhe mostra o **histórico** (`nf_manifestacao_evento`) e o botão **Reabrir**.
 - Tempo real (218): lista e detalhe recarregam quando nota/produto/anexo mudam; RLS vale no Realtime.
 
-**RLS:** `nf_manifestacao` por `cci_pode_ver_cliente(cliente_id)` para todas as operações (119). Como em Outras contas, as transições de status são garantidas pela UI/serviço, não por policy (inferência).
+**RLS (261):** ver/editar = `cci_nf_pode_ver_cliente(cliente_id)` — admin no escopo de redes (238) ou usuário cliente da empresa **com `notas_fiscais`** (fecha o S9 para este módulo); criar/apagar só admin (a sincronização usa service_role). As transições de status são garantidas **no banco** (RPCs + trigger `trg_nf_manifestacao_guarda`), não mais só pela UI.
 
 **Nota sobre o escopo:** a migração `166_analise_ia_notas_itens.sql` **não** é de manifestação de NF — trata de notas explicativas por item na Análise com IA.
 
@@ -1128,8 +1135,8 @@ No relatório geral (`modeloSangrias`): por funcionário `aDepositar = apresenta
 ### 5.3 Páginas de notas fiscais
 
 - **`NotasFiscais.jsx` (admin, permissão `fiscal`)**: abas "Notas" (NFS-e emitidas via Asaas, filtros por status/mês, emitir, cancelar, sincronizar) e "Agendamento" (CRUD de `agendamentos_nf`, emitir agora/todas, status do cron, correção de NBS em massa). Configuração do Asaas (testar conexão, buscar serviços municipais) na mesma página.
-- **`ClienteNotasFiscais.jsx` (Webposto / Autosystem)**: lista de notas **a manifestar** do cliente por status; botão "Sincronizar" (Webposto: Quality no período da tela; Autosystem: rede inteira, janela padrão ~90 dias até o fim do mês corrente). Exige chave/empresa Webposto configurada.
-- **`ClienteNotaFiscalDetalhe.jsx`**: preenchimento de produtos (scan/busca, produto novo, uso e consumo, embalagem), anexos, envio à CCI e correção de devolvidas (ver 5.1).
+- **`ClienteNotasFiscais.jsx` (Webposto / Autosystem)**: lista de notas **a manifestar** do cliente por status; botão "Sincronizar" chama a Edge `nf-manifestacao-sync` para a rede inteira (Webposto: período da tela). Webposto exige chave/empresa configurada.
+- **`ClienteNotaFiscalDetalhe.jsx`**: preenchimento de produtos (scan/busca, produto novo, uso e consumo, embalagem), anexos, envio à CCI, **"Trazer de volta"** (nota enviada) e correção de devolvidas (ver 5.1).
 
 ---
 
@@ -2207,11 +2214,11 @@ Fonte: `src/services/usuariosSistemaService.js`. O banco não tem catálogo (ace
 Segundo `docs/seguranca/PLANO_OPCAO2.md`, `ROTACAO_CHAVES.md`, `FASE3_RLS.md` e `AUDITORIA_PERMISSOES.md` (marcados como pendentes nesses docs):
 - **Rotação de chaves** pendente: senha seed do admin (migration 016), senhas de usuários que já foram legíveis, credenciais dos ERPs Autosystem, chave do Vault (030), chaves Quality, token Asaas, chave Anthropic.
 - TLS nas conexões Autosystem (TCP) desligado.
-- Policies de **Storage** (buckets `extratos_bancarios`, `nf_manifestacao`, `outras-contas`, `melhorias`, anexos do suporte) ainda allow-all. (`tarefas-evidencias` já tem policy própria, 192.)
+- Policies de **Storage** (buckets `extratos_bancarios`, `nf_manifestacao`, `outras-contas`, `melhorias`, anexos do suporte) ainda allow-all. (`nfs-manifestacao` já é por empresa desde a 249.) (`tarefas-evidencias` já tem policy própria, 192.)
 - CORS `*` nas Edge Functions.
 - Chaves de admin **não** são checadas no banco: todo admin passa em `cci_is_admin()` (exceção: Banco Inter).
 - Restrição de redes do N1 ainda não chega às tabelas de dados nem às Edge Functions Autosystem.
-- S9: tabelas como `outra_conta_pagar`, `nf_manifestacao`, `bpo_conciliacoes_caixas` aceitam leitura/escrita de qualquer usuário da empresa sem a chave correspondente.
+- S9: tabelas como `outra_conta_pagar`, `bpo_conciliacoes_caixas` aceitam leitura/escrita de qualquer usuário da empresa sem a chave correspondente.
 - S10: qualquer cliente lê permissões e empresas de todos os usuários da rede.
 - S11: só algumas Edge Functions Autosystem checam a chave de permissão.
 - `conferencia_recebimentos(_consultar)` existe no banco e não está no catálogo.
@@ -2240,7 +2247,7 @@ Segundo `docs/seguranca/PLANO_OPCAO2.md`, `ROTACAO_CHAVES.md`, `FASE3_RLS.md` e 
 1. **VALE_FUNCIONARIO (verificada):** confirmada no Relatório geral (`qualityApiService.buscarValesFuncionario`, `relatorioGeralCaixas.difPorVale`/`modeloWebposto`, teste em `relatorioGeralCaixas.test.js`). O "zerar" é comportamento do Webposto, não do app. **Não** é usada em `fechamentoCaixaService` (Fechamento de caixa do cliente) nem em `conferenciaRecebimentosService` → nesses, caixa consolidado deve aparecer sem diferença (inferência; não validei com dados reais). Também não verifiquei se a sobra/falta consolidada aparece no campo `valeFun` do `CAIXA_APRESENTADO` (contado como forma "Vale funcionário").
 2. **Conciliação bancária/OFX:** removida da UI (commit `f4d4c23`); serviços órfãos. Não há critério automático de matching nem tolerância no código atual. A mensagem "ao menos um item em cada lado" não bate com a validação (aceita um lado vazio).
 3. **`BpoAnaliseCartoes`:** comentário (divergência formas × valor) contradiz o filtro real (vendas com mais de um combustível).
-4. **Manifestação:** o comentário de `enviarParaCci` promete checar soma dos produtos = valor da NF (±1 centavo) — **não implementado**.
+4. **Manifestação:** conferir soma dos produtos = valor da NF — **não implementado** (o valor unitário não é pedido; fica para a fase do XML).
 5. **Migração 209 × serviço:** `ocorrencias` documentada como "o que houve" e usada como lista de formas adicionadas.
 6. **Fechamento de caixa (cliente):** legenda "recebido − (vendas + outras entradas)" × valor exibido `Σ CAIXA.diferenca`.
 7. **Prazos "dia útil" diferentes:** Contas a pagar usa feriados nacionais (`diasUteis.js`); a tarefa de depósito das sangrias usa só seg–sex (sem feriados).
@@ -2248,7 +2255,7 @@ Segundo `docs/seguranca/PLANO_OPCAO2.md`, `ROTACAO_CHAVES.md`, `FASE3_RLS.md` e 
 9. **Segurança (observações, sem testes):**
    - `NotasFiscais.jsx` lê `configuracoes_asaas` com `select('*')` e chama o Asaas do navegador com a chave da config (via proxy `/api/asaas`) — destoa da regra 3 do CLAUDE.md ("segredos nunca chegam ao navegador"); a leitura é admin-only pela RLS.
    - A Edge `agendamentos-nf-emitir` não decodifica o JWT nem confere `cci_tipo` (regra 4 do CLAUDE.md); depende só do `verify_jwt` da plataforma (não confirmei a configuração de deploy).
-   - `outra_conta_pagar` e `nf_manifestacao`: RLS por tenant sem restringir transições de status (inferência).
+   - `outra_conta_pagar`: RLS por tenant sem restringir transições de status (inferência). (`nf_manifestacao` corrigida na 261: transições só por RPC.)
    - Rotas `/admin/financeiro/banco-inter` e `/admin/boletos` guardadas por `contas_pagar`, enquanto a Edge `inter-api` exige `banco_inter`/`contas_receber`.
 10. **Caixa Administrativo Autosystem:** não implementado (mensagem explícita no código).
 11. **Outras contas no portal Autosystem:** sem rota (só Webposto).

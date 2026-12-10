@@ -1,22 +1,19 @@
 // ============================================================
 // Service de Notas Fiscais a Manifestar
 //
-// Camada de dados das tabelas `nf_manifestacao*` + sincronização com a
-// API Quality (endpoint NOTA_MANIFESTACAO) e gestão de arquivos no
-// bucket Supabase Storage `nfs-manifestacao`.
+// Camada de dados das tabelas `nf_manifestacao*`, gestão de arquivos no
+// bucket Supabase Storage `nfs-manifestacao` e chamada da sincronização no
+// servidor (Edge nf-manifestacao-sync). Mudanças de status: só por RPC (261).
 //
 // O fluxo de vida da nota:
-//   pendente  → cliente sincronizou da Quality, ainda não abriu
+//   pendente  → veio da sincronização com o ERP, ninguém abriu ainda
 //   em_preenchimento → cliente abriu e está preenchendo
 //   enviada   → cliente concluiu, aguarda CCI
-//   lancada   → admin CCI validou e lançou no sistema
+//   lancada   → CCI lançou no ERP (botão) ou a sincronização achou a entrada no ERP
 //   devolvida → admin pediu correção; cliente edita e reenvia
 // ============================================================
 
 import { supabase } from '../lib/supabase';
-import * as qualityApi from './qualityApiService';
-import { buscarNotasManifestarAutosystem } from './autosystemService';
-import { isoDataBR } from '../utils/dataBR';
 
 const BUCKET = 'nfs-manifestacao';
 const TIPOS_ARQUIVO = ['nota_fiscal', 'boleto', 'foto_produto', 'foto_codigo_barras'];
@@ -109,194 +106,61 @@ export async function obter(id) {
   return data;
 }
 
-// ─── Sincronização com Quality ───────────────────────────────
+// ─── Sincronização (no servidor) ─────────────────────────────
 
-// Busca o endpoint NOTA_MANIFESTACAO e cria registros novos (upsert por
-// chave_documento). Notas que já existem localmente NÃO são sobrescritas
-// (preservam o trabalho do cliente). Por padrão busca os últimos 90 dias
-// e força refetch (ignora cache de 1h do qualityApiService) — usuário
-// espera dados frescos ao clicar "Sincronizar".
-export async function sincronizarComQuality({
-  clienteId, apiKey, empresaCodigo,
-  dataInicial, dataFinal, diasAtras = 90,
-} = {}) {
-  if (!clienteId || !apiKey) throw new Error('clienteId e apiKey são obrigatórios');
-
-  // Default: últimos `diasAtras` até hoje (formato YYYY-MM-DD).
-  if (!dataInicial && diasAtras) {
-    const d = new Date(); d.setDate(d.getDate() - diasAtras);
-    dataInicial = isoDataBR(d);
-  }
-  if (!dataFinal) {
-    dataFinal = isoDataBR(new Date());
-  }
-
-  const remotas = await qualityApi.buscarNotaManifestacao(apiKey, {
-    empresaCodigo,
-    dataInicial, dataFinal,
-    noCache: true,
+// Sincroniza UMA rede no servidor (Edge nf-manifestacao-sync, migration 261):
+// busca as notas a manifestar no ERP (Webposto: Quality; Autosystem: banco do
+// cliente), cria as novas, atualiza as existentes e lança sozinha as que já têm
+// entrada no ERP. Também roda de hora em hora pelo pg_cron nas redes com a
+// sincronização automática ligada. Passe chaveApiId (Webposto) OU asRedeId.
+export async function sincronizar({ chaveApiId = null, asRedeId = null, dataDe = null, dataAte = null } = {}) {
+  if (!chaveApiId === !asRedeId) throw new Error('Informe a rede (Webposto ou Autosystem)');
+  const { data, error } = await supabase.functions.invoke('nf-manifestacao-sync', {
+    body: { chave_api_id: chaveApiId, as_rede_id: asRedeId, data_de: dataDe, data_ate: dataAte },
   });
-
-  // eslint-disable-next-line no-console
-  console.log('[sincronizarComQuality]', {
-    empresa: empresaCodigo, dataInicial, dataFinal,
-    total: remotas?.length || 0,
-  });
-
-  if (!Array.isArray(remotas) || remotas.length === 0) {
-    return { criadas: 0, total: 0, periodo: { dataInicial, dataFinal } };
-  }
-
-  // Quais já existem localmente?
-  const chaves = remotas.map(r => r.chaveDocumento).filter(Boolean);
-  const { data: existentes, error: errEx } = await supabase
-    .from('nf_manifestacao')
-    .select('chave_documento')
-    .eq('cliente_id', clienteId)
-    .in('chave_documento', chaves);
-  if (errEx) throw errEx;
-  const setExistentes = new Set((existentes || []).map(e => e.chave_documento));
-
-  const novas = remotas
-    .filter(r => r.chaveDocumento && !setExistentes.has(r.chaveDocumento))
-    .map(r => ({
-      cliente_id: clienteId,
-      empresa_codigo: r.empresaCodigo ?? empresaCodigo ?? null,
-      manifestacao_codigo: r.manifestacaoCodigo ?? null,
-      chave_documento: r.chaveDocumento,
-      cnpj_fornecedor: r.cnpjFornecedor || null,
-      razao_social_fornecedor: r.razaoSocialFornecedor || null,
-      data_emissao: r.dataEmissao || null,
-      valor: r.valor ?? null,
-      situacao_manifestacao: r.situacaoManifestacao ?? null,
-      motivo_manifestacao: r.motivoManifestacao || null,
-      compra_codigo: r.compraCodigo ?? null,
-      codigo_quality: r.codigo ?? null,
-      protocolo_manifestacao: r.protocoloManifestacao || null,
-      status_portal: 'pendente',
-    }));
-
-  if (novas.length > 0) {
-    const { error } = await supabase.from('nf_manifestacao').insert(novas);
-    if (error) throw error;
-  }
-  return { criadas: novas.length, total: remotas.length };
+  if (error) throw await erroDaFuncao(error);
+  if (data?.error) throw new Error(data.error);
+  return data; // { novas, atualizadas, lancadas_erp, ignoradas, nao_atribuidas, mensagem, ... }
 }
 
-// ─── Sincronização com Autosystem ────────────────────────────
-
-// Espelha `sincronizarComQuality`, mas a fonte é o banco remoto Autosystem
-// (via Edge Function autosystem-nfe-manifestacao). Traz as "notas a manifestar"
-// (Sem operação · não cancelada · visualizada — o filtro vive na edge) e cria
-// registros novos em `nf_manifestacao` (status pendente), deduplicando por
-// chave_documento dentro de cada cliente. Notas já existentes NÃO são
-// sobrescritas (preservam o trabalho do cliente).
-//
-// IMPORTANTE: busca a REDE INTEIRA (empresa_codigos = []). O banco remoto é
-// consolidado da rede. Cada nota é atribuída à empresa dona casando, nesta
-// ordem: (1) CNPJ da empresa do ERP × `clientes.cnpj` do portal — a ponte mais
-// confiável, pois os `empresa_codigo` do portal costumam não bater com os do
-// ERP; (2) `empresa_codigo`; (3) numa rede de empresa ÚNICA, cai tudo nela.
-// Numa rede com várias empresas, notas que não casam com nenhuma empresa são
-// IGNORADAS — nunca "despejadas" numa empresa arbitrária.
-//
-// `empresas` = [{ id, empresa_codigo, cnpj }] das empresas da rede (clientesRede).
-export async function sincronizarComAutosystem({
-  asRedeId, empresas = [],
-} = {}) {
-  if (!asRedeId) throw new Error('asRedeId é obrigatório');
-
-  const remotas = await buscarNotasManifestarAutosystem(asRedeId, [], {});
-  if (!Array.isArray(remotas) || remotas.length === 0) {
-    return { criadas: 0, total: 0, ignoradas: 0 };
-  }
-
-  // Diagnóstico: distribuição das notas por EMPRESA REAL do ERP (código + nome
-  // como vêm do Autosystem). Confira no DevTools → Console pra saber a qual
-  // empresa as notas de fato pertencem (independente do cadastro do portal).
-  const distrib = {};
-  for (const r of remotas) {
-    const k = `${r.empresa_codigo ?? '—'} · ${r.empresa_nome || '(sem nome)'}`;
-    if (!distrib[k]) distrib[k] = { qtd: 0, valor: 0 };
-    distrib[k].qtd += 1;
-    distrib[k].valor += Number(r.valor || 0);
-  }
-  // eslint-disable-next-line no-console
-  console.log('[sincronizarComAutosystem] notas a manifestar por empresa (ERP):', distrib);
-
-  // Só dígitos (compara CNPJ independente de formatação).
-  const soDigitos = (v) => String(v || '').replace(/\D/g, '');
-
-  // Mapas de resolução: CNPJ (preferido) e empresa_codigo → cliente_id.
-  const mapaCnpj = new Map();
-  const mapaCodigo = new Map();
-  for (const e of empresas) {
-    const cnpj = soDigitos(e?.cnpj);
-    if (cnpj) mapaCnpj.set(cnpj, e.id);
-    if (e?.empresa_codigo != null && e.empresa_codigo !== '') {
-      mapaCodigo.set(String(e.empresa_codigo), e.id);
+async function erroDaFuncao(error) {
+  try {
+    if (error.context && typeof error.context.json === 'function') {
+      const body = await error.context.json();
+      return new Error(body?.error || body?.detail || error.message);
     }
-  }
-  // Fallback SÓ para rede de empresa única (não há ambiguidade de destino).
-  const fallback = empresas.length === 1 ? empresas[0].id : null;
+  } catch { /* mantém a mensagem original */ }
+  return new Error(error.message || 'Falha ao sincronizar');
+}
 
-  // Resolve cliente_id por nota, deduplicando por chave dentro de cada cliente
-  // (o resultado remoto pode repetir a mesma chave por conta dos LEFT JOINs).
-  const porCliente = new Map(); // clienteId -> Map(chave -> nota)
-  let ignoradas = 0;
-  for (const r of remotas) {
-    if (!r.chave) { ignoradas++; continue; }
-    const clienteId = mapaCnpj.get(soDigitos(r.empresa_cnpj))
-      ?? mapaCodigo.get(String(r.empresa_codigo))
-      ?? fallback;
-    if (!clienteId) { ignoradas++; continue; }
-    if (!porCliente.has(clienteId)) porCliente.set(clienteId, new Map());
-    const m = porCliente.get(clienteId);
-    if (!m.has(r.chave)) m.set(r.chave, r); // 1ª ocorrência por chave
-  }
+// Situação da sincronização da rede (última execução, automática, notas sem empresa).
+export async function obterSituacaoSync({ chaveApiId = null, asRedeId = null } = {}) {
+  if (!chaveApiId && !asRedeId) return null;
+  let q = supabase.from('nf_manifestacao_sync_rede').select('*');
+  q = chaveApiId ? q.eq('chave_api_id', chaveApiId) : q.eq('as_rede_id', asRedeId);
+  const { data, error } = await q.maybeSingle();
+  if (error) throw error;
+  return data;
+}
 
-  let criadas = 0;
-  for (const [clienteId, mapaNotas] of porCliente) {
-    const notasCliente = [...mapaNotas.values()];
-    const chaves = notasCliente.map(r => r.chave);
-    const { data: existentes, error: errEx } = await supabase
-      .from('nf_manifestacao')
-      .select('chave_documento')
-      .eq('cliente_id', clienteId)
-      .in('chave_documento', chaves);
-    if (errEx) throw errEx;
-    const setExistentes = new Set((existentes || []).map(e => e.chave_documento));
+// Liga/desliga a sincronização automática (de hora em hora) da rede. Só CCI.
+export async function definirSyncAutomatico({ chaveApiId = null, asRedeId = null, ligado }) {
+  const { error } = await supabase.rpc('nf_sync_definir_automatico', {
+    p_chave_api_id: chaveApiId, p_as_rede_id: asRedeId, p_ligado: !!ligado,
+  });
+  if (error) throw error;
+}
 
-    const novas = notasCliente
-      .filter(r => !setExistentes.has(r.chave))
-      .map(r => ({
-        cliente_id: clienteId,
-        empresa_codigo: r.empresa_codigo ?? null,
-        chave_documento: r.chave,
-        cnpj_fornecedor: r.emitente_cnpj || null,
-        razao_social_fornecedor: r.emitente_nome || null,
-        data_emissao: r.data_emissao || null,
-        valor: r.valor ?? null,
-        // Notas do Autosystem são, por definição do filtro da edge
-        // (nfe_evento=0 "Sem operação"), ainda NÃO manifestadas → 0 = "Sem
-        // manifestação". Coloca-as na aba "Para cobrar" do admin (que filtra
-        // situacao_manifestacao === 0), igual ao Webposto.
-        situacao_manifestacao: 0,
-        status_portal: 'pendente',
-        // Colunas exclusivas da Quality ficam nulas no Autosystem.
-      }));
-
-    if (novas.length > 0) {
-      // upsert idempotente: ignora conflitos em (cliente_id, chave_documento)
-      // — imune a corrida e a chaves repetidas eventuais.
-      const { error } = await supabase
-        .from('nf_manifestacao')
-        .upsert(novas, { onConflict: 'cliente_id,chave_documento', ignoreDuplicates: true });
-      if (error) throw error;
-      criadas += novas.length;
-    }
-  }
-  return { criadas, total: remotas.length, ignoradas };
+// Histórico da nota (sincronizada, enviada, devolvida, lançada…), mais antigo primeiro.
+export async function listarEventos(nfId) {
+  if (!nfId) return [];
+  const { data, error } = await supabase
+    .from('nf_manifestacao_evento')
+    .select('id, tipo, usuario_nome, detalhe, criado_em')
+    .eq('nf_manifestacao_id', nfId)
+    .order('criado_em', { ascending: true });
+  if (error) throw error;
+  return data || [];
 }
 
 // ─── Edição da nota e produtos ───────────────────────────────
@@ -486,91 +350,46 @@ function sanitizarNomeArquivo(nome) {
 }
 
 // ─── Transições de status ────────────────────────────────────
+// Todas pelo banco (RPCs SECURITY DEFINER da migration 261): validam quem pode,
+// a situação atual e gravam o histórico. UPDATE direto de status é bloqueado.
 
-// Cliente envia para CCI. Exige:
-//   - ao menos 1 produto
-//   - cada produto com tipo_destinacao definido (estoque ou uso_consumo)
-//   - ao menos 1 arquivo Nota Fiscal (PDF/XML/foto)
-//   - boleto: ao menos 1 arquivo OU motivo_sem_boleto preenchido
-//   - soma dos produtos == valor total da NF (tolerância de 1 centavo).
-//     Bonificações entram com seu valor unitário normalmente — a marca de
-//     "bonificacao=true" é só um flag para a CCI lançar corretamente.
-export async function enviarParaCci(id) {
-  const nf = await obter(id);
-  if (!nf) throw new Error('Nota não encontrada');
-  if (!nf.produtos || nf.produtos.length === 0) throw new Error('Cadastre ao menos 1 produto');
-  const semDestinacao = nf.produtos.filter(p => !p.tipo_destinacao);
-  if (semDestinacao.length > 0) {
-    throw new Error(`${semDestinacao.length} produto(s) sem destinação definida (estoque ou uso e consumo).`);
-  }
-  const arqs = nf.arquivos || [];
-  if (!arqs.some(a => a.tipo === 'nota_fiscal')) throw new Error('Anexe ao menos 1 arquivo de Nota Fiscal');
-  const temBoleto = arqs.some(a => a.tipo === 'boleto');
-  const temMotivo = !!(nf.motivo_sem_boleto && nf.motivo_sem_boleto.trim());
-  if (!temBoleto && !temMotivo) {
-    throw new Error('Anexe pelo menos um boleto ou informe o motivo da ausência (ex: "paga em dinheiro").');
-  }
+async function rpcNota(nome, args) {
+  const { data, error } = await supabase.rpc(nome, args);
+  if (error) throw new Error(error.message);
+  return data;
+}
 
-  // Reenvio após correção: limpa os motivos de devolução (itens + arquivos).
-  await limparMotivosItens(id);
-  return atualizar(id, {
-    status_portal: 'enviada',
-    enviada_em: new Date().toISOString(),
-    motivo_devol_nf: null,
-    motivo_devol_boleto: null,
+// Cliente envia para a CCI. O banco exige: ao menos 1 produto, todos com
+// destinação, ao menos 1 arquivo de Nota Fiscal e boleto OU motivo sem boleto.
+export function enviarParaCci(id) {
+  return rpcNota('nf_enviar', { p_id: id });
+}
+
+// Cliente desfaz o envio enquanto a CCI não lançou (ex.: anexou a foto errada).
+export function trazerDeVolta(id, motivo = null) {
+  return rpcNota('nf_trazer_de_volta', { p_id: id, p_motivo: motivo || null });
+}
+
+// CCI marca como lançada. `lancamentoRef` = nº da entrada no ERP (opcional).
+export function marcarLancada(id, { lancamentoRef = null } = {}) {
+  return rpcNota('nf_lancar', { p_id: id, p_lancamento_ref: lancamentoRef || null });
+}
+
+// CCI devolve para correção — motivos POR ITEM e/ou na Nota Fiscal / Boletos.
+// `motivos`: [{ produtoId, motivo }]. Exige ao menos um motivo.
+export function devolverParaCliente(id, { motivos, motivoNf, motivoBoleto }) {
+  const lista = (motivos || [])
+    .map(m => ({ produto_id: m.produtoId, motivo: (m.motivo || '').trim() }))
+    .filter(m => m.produto_id && m.motivo);
+  return rpcNota('nf_devolver', {
+    p_id: id,
+    p_motivos: lista,
+    p_motivo_nf: (motivoNf || '').trim() || null,
+    p_motivo_boleto: (motivoBoleto || '').trim() || null,
   });
 }
 
-// Admin marca como lançada.
-export async function marcarLancada(id, { adminUsuarioId }) {
-  await limparMotivosItens(id);
-  return atualizar(id, {
-    status_portal: 'lancada',
-    lancada_em: new Date().toISOString(),
-    lancada_por: adminUsuarioId || null,
-    motivo_devolucao: null,
-    motivo_devol_nf: null,
-    motivo_devol_boleto: null,
-  });
-}
-
-// Limpa o motivo de devolução de todos os itens da nota (ao reenviar/lançar).
-async function limparMotivosItens(nfId) {
-  const { error } = await supabase
-    .from('nf_manifestacao_produto')
-    .update({ motivo_devolucao: null })
-    .eq('nf_manifestacao_id', nfId);
-  if (error) throw error;
-}
-
-// Admin devolve para correção — motivos POR ITEM e/ou na Nota Fiscal / Boletos.
-// `motivos`: [{ produtoId, motivo }] (os itens sem observação têm o motivo limpo).
-// `motivoNf` / `motivoBoleto`: texto opcional apontando problema nos arquivos.
-// Exige ao menos um motivo (item, NF ou boleto).
-export async function devolverParaCliente(id, { motivos, motivoNf, motivoBoleto, adminUsuarioId }) {
-  const lista = (motivos || []).map(m => ({ produtoId: m.produtoId, motivo: (m.motivo || '').trim() }));
-  const nf = (motivoNf || '').trim();
-  const boleto = (motivoBoleto || '').trim();
-  if (!lista.some(m => m.motivo) && !nf && !boleto) {
-    throw new Error('Aponte o motivo em ao menos um item, na Nota Fiscal ou nos Boletos');
-  }
-  // Zera todos os motivos de item e grava os informados (mantém consistência).
-  await limparMotivosItens(id);
-  const comMotivo = lista.filter(m => m.motivo && m.produtoId);
-  const resultados = await Promise.all(comMotivo.map(m =>
-    supabase.from('nf_manifestacao_produto')
-      .update({ motivo_devolucao: m.motivo })
-      .eq('id', m.produtoId)
-  ));
-  const falha = resultados.find(r => r.error);
-  if (falha?.error) throw falha.error;
-
-  return atualizar(id, {
-    status_portal: 'devolvida',
-    devolvida_em: new Date().toISOString(),
-    devolvida_por: adminUsuarioId || null,
-    motivo_devolucao: null,
-    motivo_devol_nf: nf || null,
-    motivo_devol_boleto: boleto || null,
-  });
+// CCI desfaz um lançamento (lançada pelo ERP volta para o status de antes).
+export function reabrir(id) {
+  return rpcNota('nf_reabrir', { p_id: id });
 }

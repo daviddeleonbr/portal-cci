@@ -252,25 +252,8 @@ export async function buscarComprasFornecedorAutosystem(redeId, empresaCodigos, 
 }
 
 // ─── Notas a manifestar (manifestação do destinatário / DFe) ──
-// Lista as NF-e recebidas que ainda não tiveram evento de manifestação
-// (nfe_evento = 0), por empresa. Somente CONSULTA. `empresaCodigos` = array
-// de códigos de empresa (empresa_codigo). Filtro opcional por data de emissão.
-// empresaCodigos vazio = todas as empresas da rede (só admin pode; a edge
-// function valida). Cliente deve passar as empresas do seu escopo.
-export async function buscarNotasManifestarAutosystem(redeId, empresaCodigos = [], filtros = {}) {
-  if (!redeId) throw new Error('rede_id é obrigatório');
-  const { data, error } = await supabase.functions.invoke('autosystem-nfe-manifestacao', {
-    body: {
-      rede_id: redeId,
-      empresa_codigos: Array.isArray(empresaCodigos) ? empresaCodigos : [],
-      data_de: filtros.data_de || null,
-      data_ate: filtros.data_ate || null,
-    },
-  });
-  if (error) throw await _extrairErroFn(error, 'Falha ao buscar notas a manifestar');
-  if (data?.error) throw new Error(data.detail || data.error);
-  return Array.isArray(data?.notas) ? data.notas : [];
-}
+// (As notas a manifestar do Autosystem agora vêm pela Edge
+// nf-manifestacao-sync, no servidor — ver notaManifestacaoService.sincronizar.)
 
 // ─── Contas (plano de contas Autosystem) ─────────────────────
 // Lê todas as contas via Edge Function. O front classifica e persiste em

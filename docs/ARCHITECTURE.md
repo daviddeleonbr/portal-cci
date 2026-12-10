@@ -178,7 +178,8 @@ Tudo em [src/App.jsx](../src/App.jsx). Padrões:
 | Banco | `inter-api` (mTLS + OAuth2) | admin N3 ou `banco_inter`/`contas_receber` |
 | Push | `push-enviar` | só service_role |
 | Jobs | `webposto-sync-vendas`, `webposto-sync-vendas-batch`, `agendamentos-nf-emitir` | ⚠ **nenhuma no código** (só `verify_jwt` do gateway) |
-| Autosystem (26) | `autosystem-*` (vendas, lançamentos, fluxo, contas a pagar/receber, estoque, sangrias, NF-e, catálogos, …) | `autorizarRede` (posse da rede) em 23; `autorizarAcesso` (rede + permissão + empresa) em `vendas`, `nfe-manifestacao`, `produto-busca` |
+| Manifestação de Notas | `nf-manifestacao-sync` (261): sincroniza UMA rede no servidor — Quality `NOTA_MANIFESTACAO`/`COMPRA` ou SELECT no Autosystem, `nf_sync_upsert` + `nf_marcar_erp`, situação em `nf_manifestacao_sync_rede`; chamada pelo pg_cron `nf_manifestacao_sync` (de hora em hora), pela fila da CCI e pelo botão do cliente | service_role/admin (`ehServidorOuAdmin`) ou cliente da rede com `notas_fiscais` |
+| Autosystem (26) | `autosystem-*` (vendas, lançamentos, fluxo, contas a pagar/receber, estoque, sangrias, NF-e, catálogos, …) | `autorizarRede` (posse da rede) em 23; `autorizarAcesso` (rede + permissão + empresa) em `vendas`, `nfe-manifestacao`, `produto-busca`. `autosystem-nfe-manifestacao` está **sem uso** desde a 261 (substituída por `nf-manifestacao-sync`; pode ser removida) |
 
 Módulos compartilhados em `supabase/functions/_shared/`:
 - `auth-jwt.ts` — assina/verifica o JWT HS256 (`APP_JWT_SECRET`), monta claims, TTL 1h (access) / 30 dias (refresh), `CORS` (`*`).
@@ -191,6 +192,7 @@ Módulos compartilhados em `supabase/functions/_shared/`:
 |---|---|---|
 | `webposto_sync_diario` | 04:00 | `pg_net` → `webposto-sync-vendas-batch`: **só enfileira** 1 job por empresa (últimos 7 dias) e pede a verificação de dias incompletos (258) |
 | `cartoes_liquidados_noturno` | 04:30 | `cci_cartao_sync_noturno()`: `pg_net` → `cartoes-sync-liquidados` para cada rede com cartões já importados (últimos 45 dias) (259) |
+| `nf_manifestacao_sync` | 06h–22h BRT, minuto 17 | `cci_nf_sync_disparar()`: `pg_net` → `nf-manifestacao-sync` para cada rede com a sincronização automática ligada (261) |
 | `webposto_sync_tick` | a cada minuto | `cci_webposto_sync_tick()`: devolve à fila os jobs sem progresso há 5 min (3ª queda = erro), roda a verificação pedida (cria jobs `reparo`), despacha até **3** workers `webposto-sync-vendas` via `pg_net` e fecha o status da rede (258). O worker processa **um dia por vez** e marca `cci_webposto_sync_dia` |
 | `agendamentos_nf_emitir_diario` | 07:00 | `pg_net` → `agendamentos-nf-emitir` (NFS-e no Asaas) |
 | `cci-tarefas-gerar-diario` | 03:05 | `cci_tarefas_gerar()` |

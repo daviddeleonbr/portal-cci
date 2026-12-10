@@ -12,7 +12,6 @@ import {
 import PageHeader from '../../../components/ui/PageHeader';
 import Toast from '../../../components/ui/Toast';
 import { useClienteSession } from '../../../hooks/useAuth';
-import * as mapService from '../../../services/mapeamentoService';
 import * as nfService from '../../../services/notaManifestacaoService';
 import { formatCurrency } from '../../../utils/format';
 import { numeroNotaDaChave, serieDaChave, formatNumeroNota } from '../../../utils/nfe';
@@ -110,21 +109,13 @@ export default function ClienteNotasFiscais() {
     }
     setSincronizando(true);
     try {
-      const chaves = await mapService.listarChavesApi();
-      const chave = chaves.find(c => c.id === cliente.chave_api_id);
-      if (!chave?.chave) throw new Error('Chave API não encontrada');
-      const { criadas, total } = await nfService.sincronizarComQuality({
-        clienteId: cliente.id,
-        apiKey: chave.chave,
-        empresaCodigo: cliente.empresa_codigo,
-        dataInicial: dataDe,
-        dataFinal: dataAte,
-      });
+      // No servidor, a rede inteira (a lista mostra só as empresas que o usuário vê).
+      const r = await nfService.sincronizar({ chaveApiId: cliente.chave_api_id, dataDe, dataAte });
       setToast({
         tipo: 'success',
-        mensagem: criadas > 0
-          ? `${criadas} nova(s) nota(s) sincronizada(s) (de ${total} na Quality)`
-          : `Nenhuma nota nova (${total} já estavam sincronizadas)`,
+        mensagem: r.novas > 0
+          ? `${r.novas} nova(s) nota(s) sincronizada(s)`
+          : 'Nenhuma nota nova — tudo já estava sincronizado',
       });
       await carregar();
     } catch (err) {

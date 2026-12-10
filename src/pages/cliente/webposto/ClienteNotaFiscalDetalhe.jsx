@@ -9,7 +9,7 @@ import {
   ArrowLeft, Loader2, AlertCircle, Save, Plus, Trash2, Pencil,
   Upload, File, FileText, Download, Send, CheckCircle2,
   Package, Briefcase, Building2, Calendar, Hash, ScanLine, X, Search,
-  Camera, Keyboard, PackagePlus, ImagePlus, Image as ImageIcon,
+  Camera, Keyboard, PackagePlus, ImagePlus, Image as ImageIcon, Undo2,
 } from 'lucide-react';
 import { useClienteSession } from '../../../hooks/useAuth';
 import Toast from '../../../components/ui/Toast';
@@ -59,6 +59,7 @@ export default function ClienteNotaFiscalDetalhe() {
   const [error, setError] = useState(null);
   const [salvando, setSalvando] = useState(false);
   const [enviando, setEnviando] = useState(false);
+  const [trazendo, setTrazendo] = useState(false);
   const [toast, setToast] = useState(null);
 
   // Edição em memória dos produtos (commit no banco no blur ou Enter).
@@ -212,6 +213,20 @@ export default function ClienteNotaFiscalDetalhe() {
     } finally { setEnviando(false); }
   };
 
+  // Desfaz o envio enquanto a CCI não lançou (ex.: anexou a foto errada).
+  const trazerDeVolta = async () => {
+    if (!nota) return;
+    if (!confirm('Trazer esta nota de volta para corrigir? Ela sai da fila da CCI até você enviar de novo.')) return;
+    setTrazendo(true);
+    try {
+      const atualizada = await nfService.trazerDeVolta(nota.id);
+      setNota(prev => ({ ...prev, ...atualizada }));
+      setToast({ tipo: 'success', mensagem: 'Nota de volta para edição. Corrija e envie de novo.' });
+    } catch (err) {
+      setToast({ tipo: 'error', mensagem: err.message });
+    } finally { setTrazendo(false); }
+  };
+
   if (loading) {
     return (
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-gray-100 dark:border-white/10 p-12 flex items-center justify-center gap-3 text-gray-500">
@@ -323,12 +338,29 @@ export default function ClienteNotaFiscalDetalhe() {
           <p className="font-mono text-[11px] text-gray-600 dark:text-gray-400 break-all mt-0.5">{nota.chave_documento}</p>
         </div>
 
-        {nota.status_portal === 'devolvida' && (nota.motivo_devolucao || produtosLocal.some(p => p.motivo_devolucao)) && (
+        {nota.status_portal === 'devolvida' && (nota.motivo_devolucao || nota.motivo_devol_nf || nota.motivo_devol_boleto || produtosLocal.some(p => p.motivo_devolucao)) && (
           <div className="mt-3 rounded-lg bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/20 p-3 text-sm text-rose-800 dark:text-rose-300">
             <p className="font-semibold mb-1">CCI devolveu para correção</p>
             {nota.motivo_devolucao
               ? <p>{nota.motivo_devolucao}</p>
-              : <p>Corrija os itens marcados abaixo (a observação está em cada produto) e reenvie.</p>}
+              : <p>Corrija o que a CCI marcou abaixo (a observação está em cada item ou anexo) e reenvie.</p>}
+          </div>
+        )}
+
+        {nota.status_portal === 'enviada' && (
+          <div className="mt-3 rounded-lg bg-blue-50 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/20 p-3 text-sm text-blue-800 dark:text-blue-300 flex items-center gap-3 flex-wrap">
+            <p className="flex-1 min-w-[200px]">Com a CCI para lançamento. Enviou algo errado? Traga de volta, corrija e envie de novo.</p>
+            <button onClick={trazerDeVolta} disabled={trazendo}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-blue-300 dark:border-blue-500/40 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-blue-700 dark:text-blue-300 hover:bg-blue-100/60 dark:hover:bg-white/[0.06] disabled:opacity-50">
+              {trazendo ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Undo2 className="h-3.5 w-3.5" />}
+              Trazer de volta
+            </button>
+          </div>
+        )}
+
+        {nota.status_portal === 'lancada' && nota.lancada_origem === 'erp' && (
+          <div className="mt-3 rounded-lg bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/20 p-3 text-sm text-emerald-800 dark:text-emerald-300">
+            A entrada desta nota já consta no {sistemaLabel}{nota.lancada_erp_ref ? ` (nº ${nota.lancada_erp_ref})` : ''}.
           </div>
         )}
       </div>

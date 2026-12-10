@@ -39,10 +39,18 @@
 | D27 | Boa Vista e-extrato: credenciais só no servidor (função admin), vendas convertidas para o formato dos arquivos | Integração/segurança | 03/12/2026 |
 | D28 | Sync Webposto: o dia é a unidade de controle e a fila é do servidor (pg_cron), com no máx. 3 workers | Integração/infra | 09/12/2026 |
 | D29 | Painel de cartões: liquidados importados por dia no banco, em aberto ao vivo; taxa ÷ bruto; tipo aplicado na leitura | Produto/dados | 09/12/2026 |
+| D30 | Manifestação de Notas: trazer o NotaOK por fases, evoluindo `nf_manifestacao*`; status só por RPC; sincronização no servidor; o ERP manda no "lançada" | Produto/dados/segurança | 10/12/2026 |
 
 ---
 
 ## 2. Decisões
+
+### D30 — Manifestação de Notas: porte do NotaOK, fase 1 (10/12/2026)
+
+- **Contexto:** o NotaOK (projeto separado, multitenant, mesma equipe) evoluiu o mesmo fluxo da Manifestação (ERP → cliente confere → CCI lança) com sincronização no servidor, histórico, lançamento detectado no ERP, conferência pelo XML e SEFAZ com certificado A1. Aqui não é multitenant: a CCI é o único escritório e os clientes são as redes. No módulo atual o cliente podia mudar o status pela API (S9), o Webposto só sincronizava quando o cliente clicava, o Autosystem sincronizava no navegador ao abrir a fila, notas existentes nunca eram atualizadas e as notas sem empresa sumiam sem aviso.
+- **Decisão:** trazer o NotaOK em 4 fases, **evoluindo as tabelas `nf_manifestacao*`** (não recriar; preservar as notas). Fase 1 (migration 261 + Edge `nf-manifestacao-sync`): (1) transições só por RPC `SECURITY DEFINER` + trigger de guarda (exceção: `pendente → em_preenchimento`); (2) histórico `nf_manifestacao_evento`; (3) sincronização da rede inteira no servidor, pg_cron de hora em hora só nas redes com "automática" ligada (ligada de início nas que já tinham nota); (4) **o ERP manda no "lançada"**: nota com entrada no ERP é lançada sozinha (`lancada_origem = erp`, sem aviso ao cliente), "Reabrir" volta ao status anterior e a sincronização não relança; (5) notas sem empresa ficam listadas. Fora do porte: organizações/landing/demo, Central CCI, metas/cobranças, setor loja×combustível, Visor360 (decisão do usuário) e "Preparar no Autosystem" (grava no ERP). Fases seguintes: 2 fila consolidada e controle de quem lança; 3 XML; 4 SEFAZ com A1 (decidido que entra).
+- **Motivo:** fechar a falha de status pela API, não depender de alguém clicar para as notas chegarem e tirar da fila "Para cobrar" o que já foi lançado no ERP.
+- **Consequências:** na 1ª sincronização de cada rede, notas antigas que já têm entrada no ERP viram "lançada pelo ERP" (sem notificação). No Autosystem a Confirmação da Operação conta como entrada (critério do NotaOK). Bundles antigos do PWA que ainda sincronizam pelo navegador ou mudam status por UPDATE passam a receber erro até atualizar. A Edge `autosystem-nfe-manifestacao` ficou sem uso. Evidência: `supabase/migrations/261_nf_manifestacao_fase1.sql`, `supabase/functions/nf-manifestacao-sync`.
 
 ### D29 — Painel de cartões: liquidados no banco, em aberto ao vivo (09/12/2026)
 
