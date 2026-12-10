@@ -7,8 +7,10 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   ArrowLeft, Loader2, AlertCircle, Download, File, FileText,
   CheckCircle2, XCircle, Package, Briefcase, Building2,
-  Calendar, Hash, Clock, PackagePlus, Image as ImageIcon, RotateCcw, History,
+  Calendar, Hash, Clock, PackagePlus, Image as ImageIcon, RotateCcw, History, UserCheck,
 } from 'lucide-react';
+import { useAdminSession } from '../hooks/useAuth';
+import { dataParaValidade } from '../utils/nfManifestacao';
 import Toast from '../components/ui/Toast';
 import Modal from '../components/ui/Modal';
 import * as nfService from '../services/notaManifestacaoService';
@@ -53,6 +55,9 @@ const EVENTO_LABEL = {
   lancada: 'CCI marcou como lançada',
   lancada_erp: 'Lançada automaticamente (entrada encontrada no ERP)',
   reaberta: 'CCI reabriu o lançamento',
+  lancamento_iniciado: 'CCI começou o lançamento',
+  lancamento_assumido: 'CCI assumiu o lançamento',
+  itens_informados_alterado: 'Cliente mudou a quantidade de itens informada',
 };
 
 const CONFERENCIA_LABEL = {
@@ -64,6 +69,7 @@ const CONFERENCIA_LABEL = {
 export default function AdminNfManifestacaoDetalhe() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const meuId = useAdminSession()?.usuario?.id;
 
   const [nota, setNota] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -126,6 +132,22 @@ export default function AdminNfManifestacaoDetalhe() {
       setToast({ tipo: 'success', mensagem: 'Nota marcada como lançada' });
       setModalLancar(false);
       setTimeout(() => navigate('/admin/fiscal/manifestacao'), 600);
+    } catch (err) {
+      setToast({ tipo: 'error', mensagem: 'Erro: ' + err.message });
+    } finally { setSalvando(false); }
+  };
+
+  // Começar (ou assumir) o lançamento: a fila mostra quem está lançando.
+  const iniciarLancamento = async (assumir = false) => {
+    setSalvando(true);
+    try {
+      const r = await nfService.iniciarLancamento(nota.id, { assumir });
+      if (r?.de_outro) {
+        if (confirm(`${r.nome || 'Outra pessoa'} já está lançando esta nota. Assumir o lançamento?`)) {
+          await nfService.iniciarLancamento(nota.id, { assumir: true });
+        } else return;
+      }
+      await carregar({ silencioso: true });
     } catch (err) {
       setToast({ tipo: 'error', mensagem: 'Erro: ' + err.message });
     } finally { setSalvando(false); }
@@ -348,6 +370,11 @@ export default function AdminNfManifestacaoDetalhe() {
         <div className="px-4 sm:px-5 py-3 border-b border-gray-100 dark:border-white/10 flex items-center gap-2">
           <p className="text-sm font-semibold text-gray-900 dark:text-gray-100">Produtos da nota</p>
           <span className="text-[11px] text-gray-400 dark:text-gray-500">· {nota.produtos?.length || 0} {(nota.produtos?.length === 1) ? 'item' : 'itens'}</span>
+          {nota.itens_informados != null && (
+            <span className={`text-[11px] ${nota.itens_informados === (nota.produtos?.length || 0) ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
+              · cliente informou {nota.itens_informados} na nota
+            </span>
+          )}
         </div>
         {(nota.produtos?.length || 0) === 0 ? (
           <div className="p-8 text-center text-sm text-gray-500 dark:text-gray-400 dark:text-gray-400">Cliente não cadastrou produtos</div>
@@ -403,6 +430,12 @@ export default function AdminNfManifestacaoDetalhe() {
                             </button>
                           ))}
                         </div>
+                        {(p.validade || p.observacao) && (
+                          <p className="mt-1 text-[11.5px] text-gray-600 dark:text-gray-300">
+                            {p.validade && <span className="mr-3">Validade: <strong className="font-mono">{dataParaValidade(p.validade)}</strong></span>}
+                            {p.observacao && <span className="italic">“{p.observacao}”</span>}
+                          </p>
+                        )}
                         {p.motivo_devolucao && (
                           <p className="mt-1 text-[11.5px] text-rose-700 dark:text-rose-300 flex items-start gap-1">
                             <span className="font-semibold whitespace-nowrap">⚠ Correção:</span>
@@ -497,8 +530,20 @@ export default function AdminNfManifestacaoDetalhe() {
         <div className="sticky bottom-4 bg-white dark:bg-slate-900 rounded-2xl border-2 border-blue-300 dark:border-blue-500/40 shadow-lg p-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
           <div className="flex-1 min-w-0">
             <p className="text-sm font-semibold text-gray-900 dark:text-gray-100">Validar nota</p>
-            <p className="text-[11px] text-gray-500 dark:text-gray-400">Após validar, marque como lançada ou devolva ao cliente com motivo.</p>
+            {!nota.lancamento_iniciado_por ? (
+              <p className="text-[11px] text-gray-500 dark:text-gray-400">Clique em Começar lançamento para a equipe saber que você está nela.</p>
+            ) : nota.lancamento_iniciado_por === meuId ? (
+              <p className="text-[11px] text-emerald-700 dark:text-emerald-400">Você está lançando desde {fmtDataHora(nota.lancamento_iniciado_em)}.</p>
+            ) : (
+              <p className="text-[11px] text-amber-700 dark:text-amber-400">{nota.lancamento_iniciado_por_nome || 'Outra pessoa'} está lançando desde {fmtDataHora(nota.lancamento_iniciado_em)}.</p>
+            )}
           </div>
+          {nota.lancamento_iniciado_por !== meuId && (
+            <button onClick={() => iniciarLancamento(!!nota.lancamento_iniciado_por)} disabled={salvando}
+              className="inline-flex items-center justify-center gap-2 rounded-lg border border-blue-300 dark:border-blue-500/40 bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-300 px-4 py-2.5 text-sm font-semibold hover:bg-blue-50 dark:hover:bg-blue-500/10 transition-colors disabled:opacity-50">
+              <UserCheck className="h-4 w-4" /> {nota.lancamento_iniciado_por ? 'Assumir lançamento' : 'Começar lançamento'}
+            </button>
+          )}
           <button onClick={() => setModalDevolver(true)} disabled={salvando}
             className="inline-flex items-center justify-center gap-2 rounded-lg border border-rose-300 dark:border-rose-500/40 bg-white dark:bg-slate-900 text-rose-700 dark:text-rose-300 px-4 py-2.5 text-sm font-semibold hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors disabled:opacity-50">
             <XCircle className="h-4 w-4" /> Devolver

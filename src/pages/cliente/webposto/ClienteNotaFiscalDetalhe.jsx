@@ -19,9 +19,12 @@ import * as qualityApi from '../../../services/qualityApiService';
 import * as autosystemService from '../../../services/autosystemService';
 import { formatCurrency } from '../../../utils/format';
 import CampoQuantidadeNf from '../../../components/nf/CampoQuantidadeNf';
-import { estadoQuantidade, colunasQuantidade, quantidadeValida, textoQuantidade } from '../../../utils/nfQuantidade';
+import LeitorCamera from '../../../components/nf/LeitorCamera';
+import { CAMERA_OK } from '../../../components/nf/leitorCodigos';
+import { estadoQuantidade, colunasQuantidade, quantidadeValida, textoQuantidade, nomeEmbalagem } from '../../../utils/nfQuantidade';
 import { numeroNotaDaChave, serieDaChave, formatNumeroNota } from '../../../utils/nfe';
 import { useAtualizacaoAutomatica } from '../../../hooks/useAtualizacaoAutomatica';
+import { validadeParaData, dataParaValidade } from '../../../utils/nfManifestacao';
 
 function fmtData(iso) {
   if (!iso) return '—';
@@ -60,6 +63,37 @@ export default function ClienteNotaFiscalDetalhe() {
   const [salvando, setSalvando] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [trazendo, setTrazendo] = useState(false);
+  const [regras, setRegras] = useState({ travar_itens_incompletos: false, exigir_produto_erp: false });
+  const [itensInformados, setItensInformados] = useState('');
+
+  // Regras da rede (262): a tela avisa; quem garante é o banco.
+  useEffect(() => {
+    const rede = origem === 'autosystem' ? { asRedeId } : { chaveApiId: cliente?.chave_api_id };
+    nfService.obterRegras(rede).then(setRegras).catch(() => {});
+  }, [origem, asRedeId, cliente?.chave_api_id]);
+
+  useEffect(() => {
+    setItensInformados(nota?.itens_informados != null ? String(nota.itens_informados) : '');
+  }, [nota?.itens_informados]);
+
+  const salvarItensInformados = async () => {
+    if (!nota) return;
+    const n = itensInformados.trim() === '' ? null : Math.round(Number(itensInformados));
+    if (n != null && !(n >= 1 && n <= 999)) {
+      setToast({ tipo: 'error', mensagem: 'Informe de 1 a 999 itens' });
+      return;
+    }
+    if (n === (nota.itens_informados ?? null)) return;
+    try {
+      const atualizada = await nfService.atualizar(nota.id, {
+        itens_informados: n,
+        ...(nota.status_portal === 'pendente' ? { status_portal: 'em_preenchimento' } : {}),
+      });
+      setNota(prev => ({ ...prev, ...atualizada }));
+    } catch (err) {
+      setToast({ tipo: 'error', mensagem: 'Erro ao salvar: ' + err.message });
+    }
+  };
   const [toast, setToast] = useState(null);
 
   // Edição em memória dos produtos (commit no banco no blur ou Enter).
@@ -122,6 +156,13 @@ export default function ClienteNotaFiscalDetalhe() {
         ...preenchimento,
       });
       setProdutosLocal(prev => [...prev, novo]);
+      // A rede lembra "este código vem em caixa com N" para a próxima leitura.
+      if (novo?.codigo_barras && Number(novo.unidades_por_embalagem) >= 2) {
+        nfService.lembrarEmbalagem({
+          clienteId: nota.cliente_id, codigoBarras: novo.codigo_barras,
+          embalagemTipo: novo.embalagem_tipo, unidades: novo.unidades_por_embalagem,
+        });
+      }
       if (nota.status_portal === 'pendente') {
         await nfService.atualizar(nota.id, { status_portal: 'em_preenchimento' });
         setNota(prev => ({ ...prev, status_portal: 'em_preenchimento' }));
@@ -277,6 +318,12 @@ export default function ClienteNotaFiscalDetalhe() {
   if (produtosLocal.length === 0)         pendencias.push('Ao menos 1 produto');
   const semDestinacao = produtosLocal.filter(p => !p.tipo_destinacao).length;
   if (semDestinacao > 0)                  pendencias.push(`Definir destinação de ${semDestinacao} produto${semDestinacao === 1 ? '' : 's'}`);
+  if (regras.travar_itens_incompletos) {
+    if (nota.itens_informados == null) pendencias.push('Informar quantos itens tem a nota (regra da rede)');
+    else if (nota.itens_informados !== produtosLocal.length) {
+      pendencias.push(`Conferir todos os itens: ${produtosLocal.length} de ${nota.itens_informados} (regra da rede)`);
+    }
+  }
   if (arquivosNF.length === 0)            pendencias.push('Nota fiscal anexada');
   const motivoSemBoletoOk = !!(nota.motivo_sem_boleto && nota.motivo_sem_boleto.trim());
   if (arquivosBol.length === 0 && !motivoSemBoletoOk) {
@@ -371,6 +418,20 @@ export default function ClienteNotaFiscalDetalhe() {
         <div className="px-4 sm:px-5 py-3 border-b border-gray-100 dark:border-white/10 flex items-center gap-2 flex-wrap">
           <p className="text-sm font-semibold text-gray-900 dark:text-gray-100">{soCorrecao ? 'Itens a corrigir' : 'Produtos da nota'}</p>
           <span className="text-[11px] text-gray-400 dark:text-gray-500">· {produtosVisiveis.length} {produtosVisiveis.length === 1 ? 'item' : 'itens'}</span>
+          {!soCorrecao && (
+            <label className="inline-flex items-center gap-1.5 text-[11.5px] text-gray-500 dark:text-gray-400">
+              de
+              <input type="text" inputMode="numeric" value={itensInformados} disabled={readonly}
+                onChange={e => setItensInformados(e.target.value.replace(/\D+/g, '').slice(0, 3))}
+                onBlur={salvarItensInformados}
+                onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                placeholder="?" aria-label="Quantos itens tem a nota"
+                title="Quantos itens (linhas de produto) a nota tem"
+                className={`w-12 h-7 px-1.5 rounded-md border text-center font-mono text-[12px] bg-white dark:bg-slate-800 text-gray-900 dark:text-gray-100 ${
+                  regras.travar_itens_incompletos && !itensInformados ? 'border-amber-400' : 'border-gray-200 dark:border-white/10'}`} />
+              na nota
+            </label>
+          )}
           {!readonly && !soCorrecao && (
             <div className="ml-auto flex items-center gap-1.5 flex-wrap">
               <button onClick={() => setModalScan(true)}
@@ -748,9 +809,12 @@ function ModalEditarProduto({ produto, numero, readonly, sistemaLabel = 'Webpost
     codigo_interno: produto.codigo_interno || '',
     bonificacao: !!produto.bonificacao,
     tipo_destinacao: produto.tipo_destinacao === 'uso_consumo' ? 'uso_consumo' : 'estoque',
+    validade: dataParaValidade(produto.validade),
+    observacao: produto.observacao || '',
   }));
   const [qtd, setQtd] = useState(() => estadoQuantidade(produto));
   const [salvando, setSalvando] = useState(false);
+  const validadeIso = validadeParaData(f.validade);   // null = digitada errada
   const set = (campo) => (e) => setF(x => ({ ...x, [campo]: e?.target ? (e.target.type === 'checkbox' ? e.target.checked : e.target.value) : e }));
 
   useEffect(() => {
@@ -769,6 +833,8 @@ function ModalEditarProduto({ produto, numero, readonly, sistemaLabel = 'Webpost
         ...colunasQuantidade(qtd),
         bonificacao: f.bonificacao,
         tipo_destinacao: f.tipo_destinacao,
+        validade: validadeIso || null,
+        observacao: f.observacao.trim() || null,
       });
     } finally { setSalvando(false); }
   };
@@ -837,6 +903,21 @@ function ModalEditarProduto({ produto, numero, readonly, sistemaLabel = 'Webpost
             <span className={`text-sm font-medium ${f.bonificacao ? 'text-pink-800 dark:text-pink-300' : 'text-gray-700 dark:text-gray-300'}`}>Produto em bonificação</span>
           </label>
 
+          <div className="grid grid-cols-1 sm:grid-cols-[150px_1fr] gap-2">
+            <div>
+              <label htmlFor="ed-val" className={rot}>Validade <span className="normal-case font-normal tracking-normal text-gray-400">(opcional)</span></label>
+              <input id="ed-val" type="text" inputMode="numeric" value={f.validade} onChange={set('validade')} disabled={readonly}
+                placeholder="MM/AA" aria-invalid={validadeIso === null}
+                className={`${inp} font-mono ${validadeIso === null ? 'border-rose-300 dark:border-rose-500/50' : ''}`} />
+              {validadeIso === null && <p className="text-[11px] text-rose-600 dark:text-rose-400 mt-0.5">Use DD/MM/AA ou MM/AA</p>}
+            </div>
+            <div>
+              <label htmlFor="ed-obs" className={rot}>Observação <span className="normal-case font-normal tracking-normal text-gray-400">(opcional)</span></label>
+              <input id="ed-obs" type="text" value={f.observacao} onChange={set('observacao')} disabled={readonly} maxLength={300}
+                placeholder={produto.produto_novo ? 'Sabor, tamanho, onde fica na loja…' : 'Algo que a CCI precisa saber'} className={inp} />
+            </div>
+          </div>
+
           {produto.motivo_devolucao && (
             <div className="rounded-lg bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/20 px-3 py-2 text-[12px] text-rose-800 dark:text-rose-300">
               <span className="font-semibold">⚠ Corrigir: </span>{produto.motivo_devolucao}
@@ -857,7 +938,7 @@ function ModalEditarProduto({ produto, numero, readonly, sistemaLabel = 'Webpost
             {readonly ? 'Fechar' : 'Cancelar'}
           </button>
           {!readonly && (
-            <button onClick={salvar} disabled={salvando || !quantidadeValida(qtd)}
+            <button onClick={salvar} disabled={salvando || !quantidadeValida(qtd) || validadeIso === null}
               className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-blue-600 text-white px-4 h-11 sm:h-auto sm:py-2 text-sm font-semibold hover:bg-blue-700 disabled:opacity-50">
               {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Salvar
             </button>
@@ -1196,8 +1277,8 @@ function ModalNovoProduto({ sistemaLabel = 'Webposto', onClose, onAdicionar }) {
             </label>
             {lendoCodigo ? (
               <div className="space-y-2">
-                <CameraScanner
-                  onDetectado={(cb) => { setCodigoBarras(cb); setLendoCodigo(false); }}
+                <LeitorCamera
+                  onLido={(cb) => { setCodigoBarras(cb); setLendoCodigo(false); }}
                   onErro={() => setLendoCodigo(false)} />
                 <button type="button" onClick={() => setLendoCodigo(false)}
                   className="w-full h-10 rounded-lg border border-gray-200 dark:border-white/10 text-sm font-medium text-gray-700 dark:text-gray-300">
@@ -1292,108 +1373,8 @@ function UploadFoto({ label, file, onChange }) {
   );
 }
 
-// BarcodeDetector é nativa no Chrome Android/Edge. iOS Safari não tem suporte
-// — nele o botão de câmera não aparece e o usuário usa o input manual.
-const CAMERA_DISPONIVEL = typeof window !== 'undefined'
-  && 'BarcodeDetector' in window
-  && typeof navigator !== 'undefined'
-  && !!navigator.mediaDevices?.getUserMedia;
-
-// Formatos suportados em PDV (EAN13/EAN8 cobre quase tudo; UPC pra
-// importados; code128/code39 pra etiquetas internas).
-const FORMATOS_BARRA = [
-  'ean_13', 'ean_8', 'upc_a', 'upc_e',
-  'code_128', 'code_39', 'itf',
-];
-
-// Câmera traseira em loop, detecta o código e dispara onDetectado.
-function CameraScanner({ onDetectado, onErro }) {
-  const videoRef = useRef(null);
-  const streamRef = useRef(null);
-  const detectorRef = useRef(null);
-  const rafRef = useRef(null);
-  const detectadoRef = useRef(false); // evita disparar onDetectado duas vezes
-
-  useEffect(() => {
-    let cancelado = false;
-
-    const start = async () => {
-      try {
-        // Instancia detector com formatos suportados pela engine
-        const Det = window.BarcodeDetector;
-        const suportados = await Det.getSupportedFormats?.() || FORMATOS_BARRA;
-        const formats = FORMATOS_BARRA.filter(f => suportados.includes(f));
-        detectorRef.current = new Det({ formats: formats.length ? formats : FORMATOS_BARRA });
-
-        // Câmera traseira preferida
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: 'environment' } },
-          audio: false,
-        });
-        if (cancelado) {
-          stream.getTracks().forEach(t => t.stop());
-          return;
-        }
-        streamRef.current = stream;
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          await videoRef.current.play();
-        }
-
-        // Loop de detecção
-        const tick = async () => {
-          if (cancelado || detectadoRef.current || !videoRef.current) return;
-          try {
-            const barcodes = await detectorRef.current.detect(videoRef.current);
-            if (barcodes && barcodes.length > 0) {
-              const raw = String(barcodes[0].rawValue || '').trim();
-              if (raw) {
-                detectadoRef.current = true;
-                // Feedback haptico (mobile)
-                try { navigator.vibrate?.(50); } catch { /* ignore */ }
-                onDetectado?.(raw);
-                return;
-              }
-            }
-          } catch { /* alguns frames falham — segue tentando */ }
-          rafRef.current = requestAnimationFrame(tick);
-        };
-        rafRef.current = requestAnimationFrame(tick);
-      } catch (err) {
-        onErro?.(
-          err?.name === 'NotAllowedError'
-            ? 'Permissão de câmera negada. Habilite nas configurações do navegador.'
-            : 'Não foi possível acessar a câmera: ' + (err?.message || err)
-        );
-      }
-    };
-    start();
-
-    return () => {
-      cancelado = true;
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach(t => t.stop());
-        streamRef.current = null;
-      }
-    };
-  }, [onDetectado, onErro]);
-
-  return (
-    <div className="relative rounded-xl overflow-hidden bg-black aspect-[4/3] sm:aspect-video">
-      <video ref={videoRef} playsInline muted
-        className="absolute inset-0 w-full h-full object-cover" />
-      {/* Overlay com viewfinder */}
-      <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-        <div className="w-[80%] h-[35%] border-2 border-white/80 rounded-lg shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]">
-          <div className="absolute inset-0 flex items-center justify-center">
-            <div className="w-full h-0.5 bg-blue-400/80 animate-pulse" />
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
+// Câmera: componente compartilhado (nativo ou ZXing/WebAssembly — funciona no iPhone).
+const CAMERA_DISPONIVEL = CAMERA_OK;
 
 function ModalScanProduto({ cliente, empresaCodigo = null, origem = 'webposto', redeId, onClose, onAdicionar, onErro }) {
   const ehAutosystem = origem === 'autosystem';
@@ -1404,6 +1385,7 @@ function ModalScanProduto({ cliente, empresaCodigo = null, origem = 'webposto', 
   const [resultados, setResultados] = useState([]); // múltiplos (busca por descrição)
   const [naoEncontrado, setNaoEncontrado] = useState(false);
   const [qtd, setQtd] = useState(() => estadoQuantidade()); // unidades ou caixas × unidades
+  const [embLembrada, setEmbLembrada] = useState(null);       // { embalagem_tipo, unidades } da rede
   const [bonificacao, setBonificacao] = useState(false);
   const [modoCamera, setModoCamera] = useState(false);
   const inputRef = useRef(null);
@@ -1434,6 +1416,17 @@ function ModalScanProduto({ cliente, empresaCodigo = null, origem = 'webposto', 
     setProduto(p);
     setResultados([]);
     setNaoEncontrado(false);
+    aplicarEmbalagemLembrada(p?.codigo_barra);
+  };
+
+  // A rede já recebeu este código em caixa/fardo? Já abre com "1 caixa × N".
+  const aplicarEmbalagemLembrada = async (codBarra) => {
+    setEmbLembrada(null);
+    if (!codBarra) return;
+    const e = await nfService.buscarEmbalagemLembrada(codBarra);
+    if (!e) return;
+    setEmbLembrada(e);
+    setQtd(estadoQuantidade({ quantidade: e.unidades, embalagem_qtd: 1, embalagem_tipo: e.embalagem_tipo, unidades_por_embalagem: e.unidades }));
   };
 
   // Busca automática (debounce) ao digitar/escanear; Enter busca na hora.
@@ -1516,7 +1509,7 @@ function ModalScanProduto({ cliente, empresaCodigo = null, origem = 'webposto', 
   };
 
   const limparEResearch = () => {
-    setProduto(null); setResultados([]); setNaoEncontrado(false); setCodigo(''); setQtd(estadoQuantidade()); setBonificacao(false);
+    setProduto(null); setResultados([]); setNaoEncontrado(false); setCodigo(''); setQtd(estadoQuantidade()); setBonificacao(false); setEmbLembrada(null);
     ultimoBuscado.current = '';
     setTimeout(() => inputRef.current?.focus(), 50);
   };
@@ -1545,8 +1538,8 @@ function ModalScanProduto({ cliente, empresaCodigo = null, origem = 'webposto', 
         <div className="flex-1 overflow-y-auto overscroll-contain">
         {modoCamera ? (
           <div className="px-4 sm:px-5 pt-4">
-            <CameraScanner
-              onDetectado={(cb) => {
+            <LeitorCamera
+              onLido={(cb) => {
                 setCodigo(cb);
                 setModoCamera(false);
                 buscar(cb);
@@ -1683,6 +1676,11 @@ function ModalScanProduto({ cliente, empresaCodigo = null, origem = 'webposto', 
                 <span className="hidden sm:inline text-[10.5px] text-gray-500 dark:text-gray-400 ml-auto">(CCI lança como bonificação)</span>
               </label>
 
+              {embLembrada && (
+                <p className="text-[11.5px] text-blue-700 dark:text-blue-300 -mb-1">
+                  A rede já recebeu este produto em {nomeEmbalagem(embLembrada.embalagem_tipo, 1)} com {embLembrada.unidades} un — confira a quantidade.
+                </p>
+              )}
               <CampoQuantidadeNf valor={qtd} onChange={setQtd} idBase="scan" />
             </>
           )}

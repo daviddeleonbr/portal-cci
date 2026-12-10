@@ -1,23 +1,28 @@
-// Admin CCI — fila de notas enviadas pelos clientes para validação/lançamento.
+// Admin CCI — fila de notas a manifestar de TODAS as redes (ou de uma).
 //
-// Tab principal "Pendentes" mostra status_portal='enviada'. Histórico
-// (lancada/devolvida) acessível em outras tabs. As notas chegam pela
-// sincronização NO SERVIDOR (Edge nf-manifestacao-sync + pg_cron de hora em
-// hora); a barra de sincronização mostra a última execução da rede.
+// As notas chegam pela sincronização NO SERVIDOR (Edge nf-manifestacao-sync +
+// pg_cron de hora em hora). Abas pelo andamento: Para cobrar (cliente não
+// enviou), Aguardando lançamento, Em lançamento (alguém da CCI começou), Lançadas,
+// Devolvidas e "Sem entrada no ERP" (lançada à mão, mas o ERP não mostra).
+// As notas em aberto vêm de qualquer data; o período vale para lançadas e
+// devolvidas. Exporta a aba em CSV ou PDF. Com uma rede escolhida: situação da
+// sincronização, automática liga/desliga e as regras da conferência da rede.
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Loader2, AlertCircle, Search, RefreshCw,
   ChevronRight, ChevronDown, Building2, Paperclip,
-  CalendarRange, Network, CloudDownload, AlertTriangle,
+  CalendarRange, CloudDownload, AlertTriangle, FileDown, ShieldCheck, UserCheck,
 } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
 import * as nfService from '../services/notaManifestacaoService';
 import * as mapService from '../services/mapeamentoService';
 import * as autosystemService from '../services/autosystemService';
 import * as clientesService from '../services/clientesService';
-import { CONFERENCIA_CURTA } from '../utils/nfManifestacao';
+import {
+  CONFERENCIA_CURTA, abaDaNota, lancadaSemEntradaNoErp, linhaExportacao, paraCsv,
+} from '../utils/nfManifestacao';
 import { formatCurrency } from '../utils/format';
 import { numeroNotaDaChave, serieDaChave, formatNumeroNota } from '../utils/nfe';
 import { useAtualizacaoAutomatica } from '../hooks/useAtualizacaoAutomatica';
@@ -44,20 +49,22 @@ function fmtDataHora(iso) {
   return d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
 
-// Tabs: a primeira lista notas que o cliente ainda não enviou (pra a CCI
-// cobrar). As demais são pós-processamento.
-// 'cobrar' agrupa pendente + em_preenchimento (ambas significam "cliente
-// não enviou ainda").
 const TABS = [
-  { key: 'cobrar',    label: 'Para cobrar',  cor: 'amber',   dot: 'bg-amber-500',
-    statusBd: ['pendente', 'em_preenchimento'] },
-  { key: 'enviada',   label: 'Pendentes CCI', cor: 'blue',    dot: 'bg-blue-500' },
-  { key: 'lancada',   label: 'Lançadas',     cor: 'emerald', dot: 'bg-emerald-500' },
-  { key: 'devolvida', label: 'Devolvidas',   cor: 'rose',    dot: 'bg-rose-500' },
+  { key: 'cobrar',        label: 'Para cobrar',            cor: 'amber',   dot: 'bg-amber-500',   ts: 'Sincronizada em', campoTs: 'created_at' },
+  { key: 'aguardando',    label: 'Aguardando lançamento',  cor: 'blue',    dot: 'bg-blue-500',    ts: 'Enviada em',      campoTs: 'enviada_em' },
+  { key: 'em_lancamento', label: 'Em lançamento',          cor: 'indigo',  dot: 'bg-indigo-500',  ts: 'Começou em',      campoTs: 'lancamento_iniciado_em' },
+  { key: 'lancada',       label: 'Lançadas',               cor: 'emerald', dot: 'bg-emerald-500', ts: 'Lançada em',      campoTs: 'lancada_em' },
+  { key: 'devolvida',     label: 'Devolvidas',             cor: 'rose',    dot: 'bg-rose-500',    ts: 'Devolvida em',    campoTs: 'devolvida_em' },
+  { key: 'sem_erp',       label: 'Sem entrada no ERP',     cor: 'orange',  dot: 'bg-orange-500',  ts: 'Lançada em',      campoTs: 'lancada_em',
+    dica: 'Marcadas como lançadas pela CCI, mas a sincronização não achou a entrada no ERP' },
 ];
+// Classes completas (o Tailwind não enxerga classe montada por interpolação).
+const TAB_ATIVA = {
+  amber: 'border-amber-600 text-amber-700', blue: 'border-blue-600 text-blue-700', indigo: 'border-indigo-600 text-indigo-700',
+  emerald: 'border-emerald-600 text-emerald-700', rose: 'border-rose-600 text-rose-700', orange: 'border-orange-600 text-orange-700',
+};
 
-// Situações da manifestação NFe (campo `situacao_manifestacao` da Quality).
-// 0 = sem manifestação ainda; 1 = ciência da operação confirmada.
+// Situações da manifestação NFe (campo `situacao_manifestacao`).
 const SITUACAO_MANIF = {
   0: { label: 'Sem manifestação',         bg: 'bg-amber-50',   text: 'text-amber-700',   dot: 'bg-amber-500' },
   1: { label: 'Confirmação da operação',  bg: 'bg-emerald-50', text: 'text-emerald-700', dot: 'bg-emerald-500' },
@@ -68,25 +75,44 @@ function pillSituacao(codigo) {
   return cfg;
 }
 
+const COLUNAS_EXPORT = [
+  { campo: 'rede', titulo: 'Rede' }, { campo: 'empresa', titulo: 'Empresa' },
+  { campo: 'fornecedor', titulo: 'Fornecedor' }, { campo: 'cnpj_fornecedor', titulo: 'CNPJ fornecedor' },
+  { campo: 'numero', titulo: 'Nº NF' }, { campo: 'serie', titulo: 'Série' }, { campo: 'emissao', titulo: 'Emissão' },
+  { campo: 'valor', titulo: 'Valor' }, { campo: 'situacao', titulo: 'Situação' }, { campo: 'lancando', titulo: 'Lançando' },
+  { campo: 'chave', titulo: 'Chave' },
+];
+
+function baixarArquivo(conteudo, nome, tipo) {
+  const url = URL.createObjectURL(new Blob([conteudo], { type: tipo }));
+  const a = document.createElement('a');
+  a.href = url; a.download = nome;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export default function AdminNfManifestacao() {
   const navigate = useNavigate();
   const [notas, setNotas] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [tab, setTab] = useState('cobrar');
+  const [tab, setTab] = useState('aguardando');
   const [busca, setBusca] = useState('');
   const [filtroSituacao, setFiltroSituacao] = useState('todas'); // 'todas' | '0' | '1'
   const [dataDe, setDataDe] = useState(inicioMesAtual());
   const [dataAte, setDataAte] = useState(hojeStr());
   const [redes, setRedes] = useState([]);            // Webposto [{ id, nome }]
   const [redesAs, setRedesAs] = useState([]);        // Autosystem [{ id, nome }]
-  const [filtroRede, setFiltroRede] = useState('');  // '' (obrigatório escolher) | 'wp:<id>' | 'as:<id>'
-  const [empresasRede, setEmpresasRede] = useState([]); // empresas (clientes) da rede escolhida
-  const [expandidos, setExpandidos] = useState(() => new Set()); // ids de empresa ABERTOS (padrão: tudo recolhido)
-  const [situacaoSync, setSituacaoSync] = useState(null);   // nf_manifestacao_sync_rede da rede escolhida
-  const [sincronizando, setSincronizando] = useState(false);
-  const [avisoSync, setAvisoSync] = useState(null);          // { tipo: 'ok'|'erro', texto }
+  const [filtroRede, setFiltroRede] = useState('');  // '' = todas | 'wp:<id>' | 'as:<id>'
+  const [empresasRede, setEmpresasRede] = useState([]); // empresas da rede escolhida (nós da árvore)
+  const [expandidos, setExpandidos] = useState(() => new Set());
+  const [situacoes, setSituacoes] = useState([]);    // nf_manifestacao_sync_rede de todas as redes
+  const [sincronizando, setSincronizando] = useState(null); // id da rede sincronizando
+  const [avisoSync, setAvisoSync] = useState(null);  // { tipo: 'ok'|'erro', texto }
   const [verSemEmpresa, setVerSemEmpresa] = useState(false);
+  const [verRedes, setVerRedes] = useState(false);
+  const [regras, setRegras] = useState(null);
+  const [salvandoRegras, setSalvandoRegras] = useState(false);
 
   const toggleEmpresa = (id) => setExpandidos(prev => {
     const s = new Set(prev);
@@ -94,11 +120,18 @@ export default function AdminNfManifestacao() {
     return s;
   });
 
-  // Carrega redes (Webposto + Autosystem) uma vez pra popular o select.
   useEffect(() => {
     mapService.listarChavesApi().then(setRedes).catch(() => setRedes([]));
     autosystemService.listarRedes().then(rs => setRedesAs((rs || []).filter(r => r.ativo !== false))).catch(() => setRedesAs([]));
   }, []);
+
+  const nomeRede = useMemo(() => {
+    const m = new Map();
+    redes.forEach(r => m.set(`wp:${r.id}`, r.nome));
+    redesAs.forEach(r => m.set(`as:${r.id}`, r.nome));
+    return m;
+  }, [redes, redesAs]);
+  const chaveRedeDe = (c) => (c?.as_rede_id ? `as:${c.as_rede_id}` : c?.chave_api_id ? `wp:${c.chave_api_id}` : '');
 
   const redeSel = useMemo(() => {
     if (!filtroRede) return null;
@@ -107,97 +140,125 @@ export default function AdminNfManifestacao() {
     return { ehAs, id, chaveApiId: ehAs ? null : id, asRedeId: ehAs ? id : null };
   }, [filtroRede]);
 
-  const carregarSituacao = useCallback(async () => {
-    if (!redeSel) { setSituacaoSync(null); return; }
-    try {
-      setSituacaoSync(await nfService.obterSituacaoSync(redeSel));
-    } catch { setSituacaoSync(null); }
+  const carregarSituacoes = useCallback(async () => {
+    try { setSituacoes(await nfService.listarSituacaoSync()); } catch { setSituacoes([]); }
+  }, []);
+  useEffect(() => { carregarSituacoes(); }, [carregarSituacoes]);
+
+  const situacaoSync = useMemo(() => {
+    if (!redeSel) return null;
+    return situacoes.find(s => (redeSel.ehAs ? s.as_rede_id : s.chave_api_id) === redeSel.id) || null;
+  }, [situacoes, redeSel]);
+
+  useEffect(() => {
+    setAvisoSync(null); setVerSemEmpresa(false); setRegras(null);
+    if (redeSel) nfService.obterRegras(redeSel).then(setRegras).catch(() => setRegras(null));
   }, [redeSel]);
 
-  useEffect(() => { setAvisoSync(null); setVerSemEmpresa(false); carregarSituacao(); }, [carregarSituacao]);
-
-  // silencioso (tempo real): sem spinner — só relê o que já está em nf_manifestacao.
+  // silencioso (tempo real): sem spinner.
   const carregar = useCallback(async ({ silencioso = false } = {}) => {
-    // Rede é obrigatória — sem seleção não carrega nada.
-    if (!filtroRede) { setNotas([]); setEmpresasRede([]); return; }
     if (!silencioso) { setLoading(true); setError(null); }
     try {
-      const ehAs = filtroRede.startsWith('as:');
-      const redeId = filtroRede.slice(3);
-
-      // Empresas (clientes) da rede escolhida — nós da árvore.
-      const todos = await clientesService.listarClientes().catch(() => []);
-      const col = ehAs ? 'as_rede_id' : 'chave_api_id';
-      const empresas = (todos || [])
-        .filter(c => c[col] === redeId)
-        .map(c => ({ id: c.id, nome: c.nome, cnpj: c.cnpj, empresa_codigo: c.empresa_codigo }));
-      setEmpresasRede(empresas);
-
-      // Webposto e Autosystem compartilham o mesmo pipeline nf_manifestacao.
-      // Autosystem NÃO filtra por data: a fila "a manifestar" pode abranger
-      // meses (o prazo é longo) — filtrar pelo mês esconderia notas antigas.
+      if (redeSel) {
+        const todos = await clientesService.listarClientes().catch(() => []);
+        const col = redeSel.ehAs ? 'as_rede_id' : 'chave_api_id';
+        setEmpresasRede((todos || []).filter(c => c[col] === redeSel.id)
+          .map(c => ({ id: c.id, nome: c.nome, cnpj: c.cnpj, chave_api_id: c.chave_api_id, as_rede_id: c.as_rede_id })));
+      } else {
+        setEmpresasRede([]);
+      }
       const lista = await nfService.listarParaAdmin({
-        dataDe: ehAs ? null : dataDe,
-        dataAte: ehAs ? null : dataAte,
-        chaveApiId: ehAs ? null : redeId,
-        asRedeId:   ehAs ? redeId : null,
+        chaveApiId: redeSel?.chaveApiId || null,
+        asRedeId: redeSel?.asRedeId || null,
+        dataDe, dataAte,
       });
       setNotas(lista);
     } catch (err) {
       if (!silencioso) setError(err.message || 'Falha ao carregar');
     } finally { if (!silencioso) setLoading(false); }
-  }, [dataDe, dataAte, filtroRede]);
+  }, [dataDe, dataAte, redeSel]);
 
   useEffect(() => { carregar(); }, [carregar]);
 
-  // Tempo real: notas/produtos/anexos mudaram (cliente preencheu, enviou…) ou
-  // terminou uma sincronização da rede.
   const recarregarSilencioso = useCallback(() => {
     carregar({ silencioso: true });
-    carregarSituacao();
-  }, [carregar, carregarSituacao]);
+    carregarSituacoes();
+  }, [carregar, carregarSituacoes]);
   useAtualizacaoAutomatica({
-    canal: `nf-admin-${filtroRede || 'nenhuma'}`,
+    canal: `nf-admin-${filtroRede || 'todas'}`,
     tabelas: [
       { table: 'nf_manifestacao' }, { table: 'nf_manifestacao_produto' }, { table: 'nf_manifestacao_arquivo' },
       { table: 'nf_manifestacao_sync_rede' },
     ],
     recarregar: recarregarSilencioso,
-    ativo: !!filtroRede,
   });
 
-  const sincronizarAgora = async () => {
-    if (!redeSel) return;
-    setSincronizando(true);
+  const sincronizarRede = async (rede) => {
+    const id = rede.chaveApiId || rede.asRedeId;
+    setSincronizando(id);
     setAvisoSync(null);
     try {
-      const r = await nfService.sincronizar(redeSel);
+      const r = await nfService.sincronizar(rede);
       setAvisoSync({ tipo: 'ok', texto: r.mensagem || 'Sincronizado' });
-      await Promise.all([carregar({ silencioso: true }), carregarSituacao()]);
+      await Promise.all([carregar({ silencioso: true }), carregarSituacoes()]);
     } catch (err) {
       setAvisoSync({ tipo: 'erro', texto: err.message || 'Falha ao sincronizar' });
-      carregarSituacao();
-    } finally { setSincronizando(false); }
+      carregarSituacoes();
+    } finally { setSincronizando(null); }
   };
 
   const alternarAutomatico = async () => {
     if (!redeSel) return;
-    const ligar = !situacaoSync?.automatico;
     try {
-      await nfService.definirSyncAutomatico({ ...redeSel, ligado: ligar });
-      await carregarSituacao();
+      await nfService.definirSyncAutomatico({ ...redeSel, ligado: !situacaoSync?.automatico });
+      await carregarSituacoes();
     } catch (err) {
       setAvisoSync({ tipo: 'erro', texto: err.message || 'Falha ao alterar a sincronização automática' });
     }
   };
 
+  const alternarRegra = async (campo) => {
+    if (!redeSel || !regras) return;
+    const nova = { ...regras, [campo]: !regras[campo] };
+    setSalvandoRegras(true);
+    try {
+      await nfService.salvarRegras({
+        ...redeSel,
+        travarItensIncompletos: nova.travar_itens_incompletos,
+        exigirProdutoErp: nova.exigir_produto_erp,
+      });
+      setRegras(await nfService.obterRegras(redeSel));
+    } catch (err) {
+      setAvisoSync({ tipo: 'erro', texto: err.message || 'Falha ao salvar as regras' });
+    } finally { setSalvandoRegras(false); }
+  };
+
   const semEmpresa = Array.isArray(situacaoSync?.nao_atribuidas) ? situacaoSync.nao_atribuidas : [];
 
+  // Resumo de todas as redes (sem rede escolhida).
+  const resumoRedes = useMemo(() => {
+    const lista = situacoes.map(s => {
+      const chave = s.as_rede_id ? `as:${s.as_rede_id}` : `wp:${s.chave_api_id}`;
+      return { ...s, chave, nome: nomeRede.get(chave) || '(rede)', rede: s.as_rede_id ? { asRedeId: s.as_rede_id } : { chaveApiId: s.chave_api_id } };
+    }).sort((a, b) => a.nome.localeCompare(b.nome));
+    const ultimas = lista.map(s => s.ultimo_sync_em).filter(Boolean).sort();
+    return {
+      lista,
+      automaticas: lista.filter(s => s.automatico).length,
+      comFalha: lista.filter(s => s.ultimo_ok === false).length,
+      semEmpresa: lista.reduce((t, s) => t + (Array.isArray(s.nao_atribuidas) ? s.nao_atribuidas.length : 0), 0),
+      ultima: ultimas[ultimas.length - 1] || null,
+    };
+  }, [situacoes, nomeRede]);
+
+  // Aba de cada nota (+ a aba de conferência "Sem entrada no ERP").
   const contagens = useMemo(() => {
-    const c = { cobrar: 0, enviada: 0, lancada: 0, devolvida: 0 };
+    const c = Object.fromEntries(TABS.map(t => [t.key, 0]));
     notas.forEach(n => {
-      if (n.status_portal === 'pendente' || n.status_portal === 'em_preenchimento') c.cobrar++;
-      else c[n.status_portal] = (c[n.status_portal] || 0) + 1;
+      const a = abaDaNota(n);
+      if (a === 'cobrar' && Number(n.situacao_manifestacao) !== 0) return;
+      if (a) c[a]++;
+      if (lancadaSemEntradaNoErp(n)) c.sem_erp++;
     });
     return c;
   }, [notas]);
@@ -205,9 +266,8 @@ export default function AdminNfManifestacao() {
   const tabAtual = TABS.find(t => t.key === tab);
   const filtradas = useMemo(() => {
     const q = busca.trim().toLowerCase();
-    const statusFiltro = tabAtual?.statusBd || [tab];
     return notas
-      .filter(n => statusFiltro.includes(n.status_portal))
+      .filter(n => (tab === 'sem_erp' ? lancadaSemEntradaNoErp(n) : abaDaNota(n) === tab))
       .filter(n => {
         // Na aba "Para cobrar" só interessa quem ainda não fez manifestação.
         if (tab === 'cobrar') return Number(n.situacao_manifestacao) === 0;
@@ -217,56 +277,83 @@ export default function AdminNfManifestacao() {
       .filter(n => {
         if (!q) return true;
         return [
-          n.razao_social_fornecedor, n.cnpj_fornecedor,
-          n.chave_documento, n.cliente?.nome, n.cliente?.cnpj,
-        ].some(v => String(v || '').toLowerCase().includes(q));
+          n.razao_social_fornecedor, n.cnpj_fornecedor, n.chave_documento,
+          n.cliente?.nome, n.cliente?.cnpj, nomeRede.get(chaveRedeDe(n.cliente)), n.lancamento_iniciado_por_nome,
+          numeroNotaDaChave(n.chave_documento),
+        ].some(v => String(v ?? '').toLowerCase().includes(q));
       });
-  }, [notas, tab, tabAtual, busca, filtroSituacao]);
+  }, [notas, tab, busca, filtroSituacao, nomeRede]);
 
   const totalValor = filtradas.reduce((s, n) => s + Number(n.valor || 0), 0);
 
-  // Árvore: agrupa as notas filtradas por empresa (cliente). Semeia com TODAS
-  // as empresas da rede pra que cada uma apareça como nó, mesmo sem notas na
-  // aba atual. Notas de empresa fora da lista (defensivo) ganham nó próprio.
+  // Árvore por empresa (com a rede no rótulo quando a fila é de todas as redes).
+  // Rede escolhida: semeia com todas as empresas dela (aparecem mesmo sem nota).
   const grupos = useMemo(() => {
     const porEmpresa = new Map();
     for (const e of empresasRede) porEmpresa.set(e.id, { empresa: e, notas: [] });
     for (const n of filtradas) {
       const key = n.cliente?.id || n.cliente_id;
-      if (!porEmpresa.has(key)) {
-        porEmpresa.set(key, { empresa: { id: key, nome: n.cliente?.nome, cnpj: n.cliente?.cnpj }, notas: [] });
-      }
+      if (!porEmpresa.has(key)) porEmpresa.set(key, { empresa: { id: key, ...n.cliente }, notas: [] });
       porEmpresa.get(key).notas.push(n);
     }
     return [...porEmpresa.values()]
-      .map(g => ({ ...g, total: g.notas.reduce((s, n) => s + Number(n.valor || 0), 0) }))
-      .sort((a, b) => (a.empresa.nome || '').localeCompare(b.empresa.nome || ''));
-  }, [empresasRede, filtradas]);
+      .map(g => ({
+        ...g,
+        rede: nomeRede.get(chaveRedeDe(g.empresa)) || '',
+        total: g.notas.reduce((s, n) => s + Number(n.valor || 0), 0),
+        notas: g.notas.sort((a, b) => String(b[tabAtual.campoTs] || '').localeCompare(String(a[tabAtual.campoTs] || ''))),
+      }))
+      .sort((a, b) => a.rede.localeCompare(b.rede) || (a.empresa.nome || '').localeCompare(b.empresa.nome || ''));
+  }, [empresasRede, filtradas, nomeRede, tabAtual]);
 
-  const tsLabel = tab === 'cobrar' ? 'Sincronizada em'
-    : tab === 'enviada' ? 'Enviada em'
-    : tab === 'lancada' ? 'Lançada em' : 'Devolvida em';
-  const tsDaNota = (n) => tab === 'cobrar' ? n.created_at
-    : tab === 'enviada' ? n.enviada_em
-    : tab === 'lancada' ? n.lancada_em : n.devolvida_em;
+  const todosAbertos = grupos.length > 0 && grupos.every(g => expandidos.has(g.empresa.id));
+  const alternarTodos = () => setExpandidos(todosAbertos ? new Set() : new Set(grupos.map(g => g.empresa.id)));
+
+  // ─── Exportação ──────────────────────────────────────────
+  const linhasExport = () => grupos.flatMap(g => g.notas.map(n => linhaExportacao(n, {
+    numero: numeroNotaDaChave(n.chave_documento), serie: serieDaChave(n.chave_documento), rede: g.rede,
+  })));
+  const nomeArquivo = (ext) => `manifestacao-${tab}-${hojeStr()}.${ext}`;
+
+  const exportarCsv = () => {
+    baixarArquivo('﻿' + paraCsv(linhasExport(), COLUNAS_EXPORT), nomeArquivo('csv'), 'text/csv;charset=utf-8');
+  };
+
+  const exportarPdf = async () => {
+    const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
+    const linhas = linhasExport();
+    doc.setFontSize(13);
+    doc.text(`Manifestação de Notas — ${tabAtual.label}`, 40, 36);
+    doc.setFontSize(9);
+    doc.text(`${redeSel ? nomeRede.get(filtroRede) : 'Todas as redes'} · ${linhas.length} nota(s) · ${formatCurrency(totalValor)} · gerado em ${fmtDataHora(new Date().toISOString())}`, 40, 52);
+    autoTable(doc, {
+      startY: 62,
+      styles: { fontSize: 7.5, cellPadding: 3 },
+      headStyles: { fillColor: [30, 64, 175] },
+      head: [['Rede', 'Empresa', 'Fornecedor', 'Nº NF', 'Emissão', 'Valor', 'Lançando']],
+      body: linhas.map(l => [l.rede, l.empresa, l.fornecedor, l.numero, l.emissao, formatCurrency(l.valor), l.lancando]),
+      columnStyles: { 5: { halign: 'right' } },
+    });
+    doc.save(nomeArquivo('pdf'));
+  };
+
+  const inputCls = 'h-9 rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 text-gray-900 dark:text-gray-100 px-2 text-xs focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/40';
+  const btnCls = 'inline-flex items-center gap-2 rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 px-3 py-2 text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-white/[0.04] transition-colors disabled:opacity-50 min-w-[44px] justify-center';
 
   return (
     <div>
-      <PageHeader title="Manifestação de Notas" description="Notas a manifestar — cobrança de clientes, validação e lançamento">
+      <PageHeader title="Manifestação de Notas" description="Notas a manifestar de todas as redes — cobrança, lançamento e conferência com o ERP">
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider flex items-center gap-1 whitespace-nowrap">
+          <span className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider flex items-center gap-1 whitespace-nowrap"
+            title="Vale para lançadas e devolvidas; as notas em aberto aparecem de qualquer data">
             <CalendarRange className="h-3 w-3" /> Emissão
           </span>
-          <input type="date" value={dataDe} onChange={e => setDataDe(e.target.value)}
-            className="h-9 rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 text-gray-900 dark:text-gray-100 px-2 text-xs focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/40" />
+          <input type="date" value={dataDe} onChange={e => setDataDe(e.target.value)} className={inputCls} />
           <span className="text-[10px] text-gray-400">e</span>
-          <input type="date" value={dataAte} onChange={e => setDataAte(e.target.value)}
-            className="h-9 rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 text-gray-900 dark:text-gray-100 px-2 text-xs focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/40" />
-          <select value={filtroRede} onChange={e => setFiltroRede(e.target.value)}
-            className={`h-9 rounded-lg border bg-white dark:bg-slate-800 text-gray-700 dark:text-gray-200 px-2 text-xs focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/40 min-w-[200px] ${
-              filtroRede ? 'border-gray-200 dark:border-white/10 focus:border-blue-400' : 'border-amber-300 dark:border-amber-500/40 focus:border-amber-400'
-            }`}>
-            <option value="">Selecione uma rede…</option>
+          <input type="date" value={dataAte} onChange={e => setDataAte(e.target.value)} className={inputCls} />
+          <select value={filtroRede} onChange={e => setFiltroRede(e.target.value)} className={`${inputCls} min-w-[200px]`}>
+            <option value="">Todas as redes</option>
             {redes.length > 0 && (
               <optgroup label="Webposto">
                 {redes.map(r => <option key={`wp:${r.id}`} value={`wp:${r.id}`}>{r.nome}</option>)}
@@ -279,89 +366,162 @@ export default function AdminNfManifestacao() {
             )}
           </select>
         </div>
-        <button onClick={carregar} disabled={loading}
-          aria-label="Atualizar"
-          className="inline-flex items-center gap-2 rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 px-3 sm:px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-white/[0.04] transition-colors disabled:opacity-50 min-w-[44px] justify-center">
+        <button onClick={() => carregar()} disabled={loading} aria-label="Atualizar" className={btnCls}>
           <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
           <span className="hidden sm:inline">Atualizar</span>
         </button>
+        <button onClick={exportarCsv} disabled={!filtradas.length} aria-label="Exportar CSV" className={btnCls} title="Exportar a aba em CSV (Excel)">
+          <FileDown className="h-4 w-4" /><span className="hidden sm:inline">CSV</span>
+        </button>
+        <button onClick={exportarPdf} disabled={!filtradas.length} aria-label="Exportar PDF" className={btnCls} title="Exportar a aba em PDF">
+          <FileDown className="h-4 w-4" /><span className="hidden sm:inline">PDF</span>
+        </button>
       </PageHeader>
 
-      {/* Sincronização da rede (no servidor) */}
-      {redeSel && (
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-gray-100 dark:border-white/10 mb-4 px-4 py-3">
-          <div className="flex items-center gap-3 flex-wrap text-[12.5px]">
-            <CloudDownload className="h-4 w-4 text-blue-500 flex-shrink-0" />
-            <div className="flex-1 min-w-[220px] text-gray-700 dark:text-gray-300">
-              {situacaoSync?.ultimo_sync_em ? (
-                <>
-                  Última sincronização: <strong>{fmtDataHora(situacaoSync.ultimo_sync_em)}</strong>
-                  {situacaoSync.ultimo_ok === false
-                    ? <span className="text-rose-600 dark:text-rose-400"> · falhou: {situacaoSync.mensagem}</span>
-                    : situacaoSync.mensagem && <span className="text-gray-500 dark:text-gray-400"> · {situacaoSync.mensagem}</span>}
-                </>
-              ) : <span className="text-gray-500 dark:text-gray-400">Esta rede ainda não foi sincronizada pelo servidor.</span>}
-            </div>
-            <label className="inline-flex items-center gap-2 text-[12px] text-gray-600 dark:text-gray-300 cursor-pointer select-none"
-              title="Busca as notas no ERP de hora em hora (06h–22h)">
-              <input type="checkbox" checked={!!situacaoSync?.automatico} onChange={alternarAutomatico}
-                className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500" />
-              Automática (de hora em hora)
-            </label>
-            <button onClick={sincronizarAgora} disabled={sincronizando}
-              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 text-white px-3 py-1.5 text-[12px] font-semibold hover:bg-blue-700 disabled:opacity-50">
-              <RefreshCw className={`h-3.5 w-3.5 ${sincronizando ? 'animate-spin' : ''}`} />
-              {sincronizando ? 'Sincronizando…' : 'Sincronizar agora'}
-            </button>
-          </div>
-          {avisoSync && (
-            <p className={`mt-2 text-[12px] ${avisoSync.tipo === 'erro' ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
-              {avisoSync.texto}
-            </p>
-          )}
-          {semEmpresa.length > 0 && (
-            <div className="mt-2 rounded-lg bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 px-3 py-2 text-[12px] text-amber-800 dark:text-amber-300">
-              <button onClick={() => setVerSemEmpresa(v => !v)} className="inline-flex items-center gap-1.5 font-semibold">
-                <AlertTriangle className="h-3.5 w-3.5" />
-                {semEmpresa.length} nota(s) do ERP sem empresa correspondente no portal
-                {verSemEmpresa ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+      {/* Sincronização: de uma rede (com regras) ou resumo de todas */}
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-gray-100 dark:border-white/10 mb-4 px-4 py-3">
+        {redeSel ? (
+          <>
+            <div className="flex items-center gap-3 flex-wrap text-[12.5px]">
+              <CloudDownload className="h-4 w-4 text-blue-500 flex-shrink-0" />
+              <div className="flex-1 min-w-[220px] text-gray-700 dark:text-gray-300">
+                {situacaoSync?.ultimo_sync_em ? (
+                  <>
+                    Última sincronização: <strong>{fmtDataHora(situacaoSync.ultimo_sync_em)}</strong>
+                    {situacaoSync.ultimo_ok === false
+                      ? <span className="text-rose-600 dark:text-rose-400"> · falhou: {situacaoSync.mensagem}</span>
+                      : situacaoSync.mensagem && <span className="text-gray-500 dark:text-gray-400"> · {situacaoSync.mensagem}</span>}
+                  </>
+                ) : <span className="text-gray-500 dark:text-gray-400">Esta rede ainda não foi sincronizada pelo servidor.</span>}
+              </div>
+              <label className="inline-flex items-center gap-2 text-[12px] text-gray-600 dark:text-gray-300 cursor-pointer select-none"
+                title="Busca as notas no ERP de hora em hora (06h–22h)">
+                <input type="checkbox" checked={!!situacaoSync?.automatico} onChange={alternarAutomatico}
+                  className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500" />
+                Automática (de hora em hora)
+              </label>
+              <button onClick={() => sincronizarRede(redeSel)} disabled={!!sincronizando}
+                className="inline-flex items-center gap-2 rounded-lg bg-blue-600 text-white px-3 py-1.5 text-[12px] font-semibold hover:bg-blue-700 disabled:opacity-50">
+                <RefreshCw className={`h-3.5 w-3.5 ${sincronizando ? 'animate-spin' : ''}`} />
+                {sincronizando ? 'Sincronizando…' : 'Sincronizar agora'}
               </button>
-              <p className="mt-0.5 text-amber-700/90 dark:text-amber-300/80">
-                Confira o CNPJ (ou o código) da empresa no cadastro do cliente — sem ele a nota não entra na fila.
-              </p>
-              {verSemEmpresa && (
-                <ul className="mt-2 space-y-1 max-h-56 overflow-y-auto">
-                  {semEmpresa.map(n => (
-                    <li key={n.chave} className="flex flex-wrap gap-x-3 font-mono text-[11px]">
-                      <span>{fmtData(n.data_emissao)}</span>
-                      <span className="font-sans">{n.emitente || '—'}</span>
-                      <span>{formatCurrency(n.valor)}</span>
-                      <span className="font-sans text-amber-700 dark:text-amber-400">
-                        empresa no ERP: {n.empresa_nome || '—'} · cód {n.empresa_codigo ?? '—'} · CNPJ {n.empresa_cnpj || '—'}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
             </div>
-          )}
-        </div>
-      )}
 
-      {/* Tabs do fluxo nf_manifestacao (Webposto e Autosystem) */}
+            {regras && (
+              <div className="mt-2 pt-2 border-t border-gray-100 dark:border-white/10 flex items-center gap-x-5 gap-y-1.5 flex-wrap text-[12px] text-gray-600 dark:text-gray-300">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider text-[10px]">
+                  <ShieldCheck className="h-3.5 w-3.5" /> Regras da rede
+                </span>
+                <label className="inline-flex items-center gap-2 cursor-pointer select-none"
+                  title="O cliente informa quantos itens a nota tem e só envia com todos conferidos">
+                  <input type="checkbox" checked={!!regras.travar_itens_incompletos} disabled={salvandoRegras}
+                    onChange={() => alternarRegra('travar_itens_incompletos')}
+                    className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500" />
+                  Só enviar com todos os itens conferidos
+                </label>
+                <label className="inline-flex items-center gap-2 cursor-pointer select-none"
+                  title="Item de estoque precisa do código do ERP; o que não está no catálogo vai como Produto novo">
+                  <input type="checkbox" checked={!!regras.exigir_produto_erp} disabled={salvandoRegras}
+                    onChange={() => alternarRegra('exigir_produto_erp')}
+                    className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500" />
+                  Só produto do catálogo do ERP
+                </label>
+                {regras.atualizado_por_nome && (
+                  <span className="text-[11px] text-gray-400">alterado por {regras.atualizado_por_nome} em {fmtDataHora(regras.atualizado_em)}</span>
+                )}
+              </div>
+            )}
+
+            {semEmpresa.length > 0 && (
+              <div className="mt-2 rounded-lg bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 px-3 py-2 text-[12px] text-amber-800 dark:text-amber-300">
+                <button onClick={() => setVerSemEmpresa(v => !v)} className="inline-flex items-center gap-1.5 font-semibold">
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                  {semEmpresa.length} nota(s) do ERP sem empresa correspondente no portal
+                  {verSemEmpresa ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                </button>
+                <p className="mt-0.5 text-amber-700/90 dark:text-amber-300/80">
+                  Confira o CNPJ (ou o código) da empresa no cadastro do cliente — sem ele a nota não entra na fila.
+                </p>
+                {verSemEmpresa && (
+                  <ul className="mt-2 space-y-1 max-h-56 overflow-y-auto">
+                    {semEmpresa.map(n => (
+                      <li key={n.chave} className="flex flex-wrap gap-x-3 font-mono text-[11px]">
+                        <span>{fmtData(n.data_emissao)}</span>
+                        <span className="font-sans">{n.emitente || '—'}</span>
+                        <span>{formatCurrency(n.valor)}</span>
+                        <span className="font-sans text-amber-700 dark:text-amber-400">
+                          empresa no ERP: {n.empresa_nome || '—'} · cód {n.empresa_codigo ?? '—'} · CNPJ {n.empresa_cnpj || '—'}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <button onClick={() => setVerRedes(v => !v)} className="w-full flex items-center gap-3 flex-wrap text-[12.5px] text-left">
+              <CloudDownload className="h-4 w-4 text-blue-500 flex-shrink-0" />
+              <span className="flex-1 min-w-[220px] text-gray-700 dark:text-gray-300">
+                Sincronização: <strong>{resumoRedes.automaticas}</strong> rede(s) automática(s)
+                {resumoRedes.ultima && <> · última às <strong>{fmtDataHora(resumoRedes.ultima)}</strong></>}
+                {resumoRedes.comFalha > 0 && <span className="text-rose-600 dark:text-rose-400"> · {resumoRedes.comFalha} com falha</span>}
+                {resumoRedes.semEmpresa > 0 && <span className="text-amber-700 dark:text-amber-400"> · {resumoRedes.semEmpresa} nota(s) sem empresa</span>}
+              </span>
+              <span className="text-[11px] text-blue-600 dark:text-blue-400 inline-flex items-center gap-1">
+                {verRedes ? 'Ocultar redes' : 'Ver redes'} {verRedes ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+              </span>
+            </button>
+            {verRedes && (
+              <table className="mt-2 w-full text-[12px]">
+                <tbody className="divide-y divide-gray-100 dark:divide-white/10">
+                  {resumoRedes.lista.map(s => (
+                    <tr key={s.id}>
+                      <td className="py-1.5 pr-3">
+                        <button onClick={() => setFiltroRede(s.chave)} className="font-medium text-gray-800 dark:text-gray-200 hover:text-blue-600">{s.nome}</button>
+                        {!s.automatico && <span className="ml-2 text-[10.5px] text-gray-400">manual</span>}
+                      </td>
+                      <td className="py-1.5 pr-3 font-mono text-gray-600 dark:text-gray-400 whitespace-nowrap">{fmtDataHora(s.ultimo_sync_em)}</td>
+                      <td className={`py-1.5 pr-3 ${s.ultimo_ok === false ? 'text-rose-600 dark:text-rose-400' : 'text-gray-500 dark:text-gray-400'}`}>
+                        {s.ultimo_ok === false ? 'falhou: ' : ''}{s.mensagem || (s.ultimo_sync_em ? '' : 'ainda não sincronizada')}
+                      </td>
+                      <td className="py-1.5 text-right">
+                        <button onClick={() => sincronizarRede(s.rede)} disabled={!!sincronizando}
+                          className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 font-semibold disabled:opacity-50">
+                          <RefreshCw className={`h-3 w-3 ${sincronizando === (s.chave_api_id || s.as_rede_id) ? 'animate-spin' : ''}`} /> Sincronizar
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                  {resumoRedes.lista.length === 0 && (
+                    <tr><td className="py-2 text-gray-500">Nenhuma rede sincronizada ainda. Escolha uma rede para sincronizar e ligar a automática.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            )}
+          </>
+        )}
+        {avisoSync && (
+          <p className={`mt-2 text-[12px] ${avisoSync.tipo === 'erro' ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
+            {avisoSync.texto}
+          </p>
+        )}
+      </div>
+
+      {/* Abas */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-gray-100 dark:border-white/10 mb-4 overflow-hidden">
         <div className="flex items-center gap-1 px-2 border-b border-gray-100 overflow-x-auto">
           {TABS.map(t => {
             const ativo = tab === t.key;
-            const n = contagens[t.key] || 0;
             return (
-              <button key={t.key} onClick={() => setTab(t.key)}
+              <button key={t.key} onClick={() => setTab(t.key)} title={t.dica}
                 className={`flex items-center gap-2 px-4 py-3 text-[12.5px] font-medium border-b-2 transition-colors whitespace-nowrap ${
-                  ativo ? `border-${t.cor}-600 text-${t.cor}-700` : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-50/60 dark:hover:bg-white/[0.04]'
+                  ativo ? TAB_ATIVA[t.cor] : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-50/60 dark:hover:bg-white/[0.04]'
                 }`}>
                 <span className={`h-2 w-2 rounded-full ${t.dot}`} />
                 {t.label}
-                <span className="text-[10.5px] text-gray-400 dark:text-gray-500">· {n}</span>
+                <span className="text-[10.5px] text-gray-400 dark:text-gray-500">· {contagens[t.key] || 0}</span>
               </button>
             );
           })}
@@ -373,7 +533,7 @@ export default function AdminNfManifestacao() {
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
           <input type="text" value={busca} onChange={e => setBusca(e.target.value)}
-            placeholder="Buscar por cliente, fornecedor, CNPJ ou chave..."
+            placeholder="Buscar por rede, empresa, fornecedor, CNPJ, nº da nota, chave ou quem está lançando..."
             className="w-full rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 pl-10 pr-4 py-2.5 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/40" />
         </div>
         {tab === 'cobrar' ? (
@@ -398,28 +558,25 @@ export default function AdminNfManifestacao() {
         </div>
       )}
 
-      {!filtroRede ? (
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-amber-200 dark:border-amber-500/30 p-12 text-center">
-          <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-amber-50 dark:bg-amber-500/15 mb-3">
-            <Network className="h-6 w-6 text-amber-600 dark:text-amber-400" />
-          </div>
-          <p className="text-sm font-medium text-gray-900 dark:text-gray-100">Selecione uma rede</p>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-            Escolha uma rede no seletor acima para ver as empresas e suas notas.
-          </p>
-        </div>
-      ) : loading ? (
+      {loading ? (
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-gray-100 dark:border-white/10 p-12 flex items-center justify-center gap-3 text-gray-500">
           <Loader2 className="h-5 w-5 animate-spin text-blue-600" />
           <span className="text-sm">Carregando...</span>
         </div>
       ) : (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-gray-200/60 dark:border-white/10 shadow-sm overflow-hidden">
+          {grupos.length > 0 && (
+            <div className="flex justify-end px-3 pt-2">
+              <button onClick={alternarTodos} className="text-[11.5px] font-medium text-blue-600 dark:text-blue-400 hover:underline">
+                {todosAbertos ? 'Recolher todas' : 'Expandir todas'}
+              </button>
+            </div>
+          )}
           <div className="overflow-x-auto">
             <table className="w-full text-sm min-w-[1000px]">
               <thead className="bg-gray-50/80 dark:bg-white/[0.03] border-b border-gray-100 dark:border-white/10">
                 <tr className="text-left text-[10px] font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                  <th className="px-4 py-2.5">{tsLabel}</th>
+                  <th className="px-4 py-2.5">{tabAtual.ts}</th>
                   <th className="px-3 py-2.5">Fornecedor</th>
                   <th className="px-3 py-2.5">Nº NF</th>
                   <th className="px-3 py-2.5">Emissão</th>
@@ -430,17 +587,22 @@ export default function AdminNfManifestacao() {
                   <th className="px-2 py-2.5" />
                 </tr>
               </thead>
+              {grupos.length === 0 && (
+                <tbody>
+                  <tr><td colSpan={9} className="px-4 py-10 text-center text-sm text-gray-500 dark:text-gray-400">Nenhuma nota nesta aba.</td></tr>
+                </tbody>
+              )}
               {grupos.map(g => {
                 const expandido = expandidos.has(g.empresa.id);
                 return (
                   <tbody key={g.empresa.id} className="divide-y divide-gray-100 dark:divide-white/10 border-b border-gray-100 dark:border-white/10">
-                    {/* Nó da empresa (branch da árvore) */}
                     <tr onClick={() => toggleEmpresa(g.empresa.id)}
                       className="bg-gray-50/70 dark:bg-white/[0.04] hover:bg-gray-100/70 dark:hover:bg-white/[0.06] cursor-pointer transition-colors">
                       <td colSpan={9} className="px-3 py-2.5">
                         <div className="flex items-center gap-2">
                           {expandido ? <ChevronDown className="h-4 w-4 text-gray-400 flex-shrink-0" /> : <ChevronRight className="h-4 w-4 text-gray-400 flex-shrink-0" />}
                           <Building2 className="h-4 w-4 text-blue-500 dark:text-blue-400 flex-shrink-0" />
+                          {!redeSel && g.rede && <span className="text-[11px] text-gray-500 dark:text-gray-400 truncate max-w-[180px]">{g.rede} ›</span>}
                           <span className="text-[13px] font-semibold text-gray-900 dark:text-gray-100 truncate max-w-[280px]" title={g.empresa.nome}>{g.empresa.nome || '—'}</span>
                           {g.empresa.cnpj && <span className="text-[10.5px] text-gray-400 dark:text-gray-500 font-mono hidden sm:inline">{g.empresa.cnpj}</span>}
                           <span className="ml-auto flex items-center gap-3 text-[11px] text-gray-500 dark:text-gray-400">
@@ -451,7 +613,6 @@ export default function AdminNfManifestacao() {
                       </td>
                     </tr>
 
-                    {/* Folhas: as notas da empresa */}
                     {expandido && (g.notas.length === 0 ? (
                       <tr>
                         <td colSpan={9} className="px-3 py-3 pl-12 text-[12px] text-gray-400 dark:text-gray-500 italic">
@@ -463,11 +624,16 @@ export default function AdminNfManifestacao() {
                         onClick={() => navigate(`/admin/fiscal/manifestacao/${n.id}`)}
                         className="hover:bg-blue-50/30 dark:hover:bg-blue-500/[0.07] cursor-pointer transition-colors">
                         <td className="px-4 py-3 pl-12 font-mono tabular-nums text-[12px] text-gray-700 dark:text-gray-300 whitespace-nowrap">
-                          {fmtDataHora(tsDaNota(n))}
+                          {fmtDataHora(n[tabAtual.campoTs])}
                           {n.status_portal === 'lancada' && n.lancada_origem === 'erp' && (
                             <span className="block font-sans text-[10px] text-emerald-700 dark:text-emerald-400"
                               title="A sincronização encontrou a entrada desta nota no ERP">
                               pelo ERP · {CONFERENCIA_CURTA[n.lancada_conferencia] || '—'}
+                            </span>
+                          )}
+                          {n.status_portal === 'enviada' && n.lancamento_iniciado_por_nome && (
+                            <span className="flex items-center gap-1 font-sans text-[10px] text-indigo-700 dark:text-indigo-300">
+                              <UserCheck className="h-3 w-3" /> {n.lancamento_iniciado_por_nome}
                             </span>
                           )}
                         </td>
@@ -503,7 +669,10 @@ export default function AdminNfManifestacao() {
                             );
                           })()}
                         </td>
-                        <td className="px-3 py-3 text-center font-mono tabular-nums text-[12px] text-gray-700 dark:text-gray-300">{n.qtdProdutos}</td>
+                        <td className="px-3 py-3 text-center font-mono tabular-nums text-[12px] text-gray-700 dark:text-gray-300">
+                          {n.qtdProdutos}
+                          {n.itens_informados != null && <span className="text-gray-400">/{n.itens_informados}</span>}
+                        </td>
                         <td className="px-3 py-3 text-center text-[11px] text-gray-700 dark:text-gray-300">
                           <span className="inline-flex items-center gap-1">
                             <Paperclip className="h-3 w-3 text-gray-400" />

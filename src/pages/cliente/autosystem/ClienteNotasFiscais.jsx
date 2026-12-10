@@ -10,7 +10,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   FileSpreadsheet, RefreshCw, Loader2, AlertCircle, Search,
-  ChevronRight, Calendar, Paperclip, CalendarRange, SlidersHorizontal,
+  ChevronRight, ScanBarcode, Calendar, Paperclip, CalendarRange, SlidersHorizontal,
 } from 'lucide-react';
 import PageHeader from '../../../components/ui/PageHeader';
 import Toast from '../../../components/ui/Toast';
@@ -23,6 +23,8 @@ import { numeroNotaDaChave, serieDaChave, formatNumeroNota } from '../../../util
 import InputData from '../../../components/ui/InputData';
 import Modal from '../../../components/ui/Modal';
 import { useAtualizacaoAutomatica } from '../../../hooks/useAtualizacaoAutomatica';
+import ModalLerChaveNota from '../../../components/nf/ModalLerChaveNota';
+import { CAMERA_OK } from '../../../components/nf/leitorCodigos';
 
 const STATUS_PILLS = {
   pendente:         { label: 'Pendente',      bg: 'bg-gray-100 dark:bg-white/[0.06]',      text: 'text-gray-700 dark:text-gray-300',     dot: 'bg-gray-400' },
@@ -72,6 +74,7 @@ export default function ClienteNotasFiscais() {
   const [notas, setNotas] = useState([]);
   const [loading, setLoading] = useState(false);
   const [sincronizando, setSincronizando] = useState(false);
+  const [lendoNota, setLendoNota] = useState(false);   // leitor do código de barras do DANFE
   const [error, setError] = useState(null);
   const [tabStatus, setTabStatus] = useState('pendente');
   const [busca, setBusca] = useState('');
@@ -277,6 +280,14 @@ export default function ClienteNotasFiscais() {
           <InputData value={dataAte} onChange={e => setDataAte(e.target.value)}
             className="h-9 rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 text-gray-900 dark:text-gray-100 px-2 text-xs focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/40" />
         </div>
+        {CAMERA_OK && (
+          <button onClick={() => setLendoNota(true)}
+            aria-label="Ler o código de barras da nota"
+            className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 sm:px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors min-w-[44px] justify-center">
+            <ScanBarcode className="h-4 w-4" />
+            <span className="hidden sm:inline">Ler nota</span>
+          </button>
+        )}
         <button onClick={sincronizar} disabled={sincronizando || !empresaAtual}
           aria-label="Sincronizar com Autosystem"
           className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 sm:px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-50 min-w-[44px] justify-center">
@@ -419,6 +430,12 @@ export default function ClienteNotasFiscais() {
         </>
       )}
 
+      {lendoNota && (
+        <ModalLerChaveNota
+          abrir={(id) => { setLendoNota(false); navigate(`/cliente/autosystem/financeiro/notas-fiscais/${id}`); }}
+          sincronizar={async () => { await nfService.sincronizar({ asRedeId: redeId }); await carregar({ silencioso: true }); }}
+          onFechar={() => setLendoNota(false)} />
+      )}
       {toast && <Toast tipo={toast.tipo} mensagem={toast.mensagem} onClose={() => setToast(null)} />}
     </div>
   );

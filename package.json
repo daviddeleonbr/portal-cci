@@ -17,6 +17,7 @@
     "@dnd-kit/utilities": "^3.2.2",
     "@supabase/supabase-js": "^2.103.2",
     "@tailwindcss/vite": "^4.2.2",
+    "barcode-detector": "^3.2.5",
     "framer-motion": "^12.38.0",
     "geist": "^1.7.0",
     "jspdf": "^4.2.1",

@@ -75,6 +75,7 @@ flowchart LR
 | Animação | framer-motion | |
 | Drag & drop | `@dnd-kit/*` | máscaras DRE/Fluxo, ordenação |
 | PDF / planilha | jsPDF + jspdf-autotable, `xlsx` (SheetJS 0.18) | relatórios exportados no navegador |
+| Código de barras | `barcode-detector` (ponyfill com ZXing em WebAssembly) | `components/nf/LeitorCamera.jsx`: nativo quando o navegador lê EAN, senão ZXing (iPhone); `.wasm` carregado sob demanda |
 | Ícones / fonte | lucide-react, Geist, Sora (Google Fonts) | |
 | Backend | Supabase (`@supabase/supabase-js` 2) | Postgres, PostgREST, Edge Functions, Realtime, Storage, Vault |
 | Edge Functions | Deno + TypeScript | `supabase/functions/*` |

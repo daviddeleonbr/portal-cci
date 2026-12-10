@@ -48,36 +48,49 @@ export async function listarPorCliente(clienteId, { status } = {}) {
   return (data || []).map(enriquecerContagens);
 }
 
-// Lista todas as notas enviadas para admin (qualquer cliente).
-// Lista para admin com filtros opcionais. `status` aceita string única OU
-// array (ex: ['pendente','em_preenchimento'] pra fila de cobrança).
-// `chaveApiId` filtra por rede do cliente. `dataDe`/`dataAte` filtram por
-// data_emissao da NF (formato YYYY-MM-DD).
-export async function listarParaAdmin({ status, chaveApiId, asRedeId, dataDe, dataAte } = {}) {
-  let q = supabase
+// Fila da CCI (todas as redes ou uma). As notas EM ABERTO (pendente, em
+// preenchimento, enviada) vêm sempre, de qualquer data — a fila não pode esconder
+// nota antiga; o período (data de emissão) vale para lançadas e devolvidas.
+// Rede: chaveApiId (Webposto) OU asRedeId (Autosystem); sem nenhum = todas.
+// Paginado (o PostgREST devolve no máx. 1000 linhas por consulta).
+const STATUS_ABERTOS = ['pendente', 'em_preenchimento', 'enviada'];
+export async function listarParaAdmin({ chaveApiId = null, asRedeId = null, dataDe = null, dataAte = null } = {}) {
+  const montar = () => {
+    let q = supabase
+      .from('nf_manifestacao')
+      .select(`*,
+        cliente:clientes!inner(id, nome, cnpj, chave_api_id, as_rede_id),
+        produtos:nf_manifestacao_produto(count),
+        arquivos:nf_manifestacao_arquivo(id, tipo)`);
+    if (chaveApiId) q = q.eq('cliente.chave_api_id', chaveApiId);
+    if (asRedeId)   q = q.eq('cliente.as_rede_id', asRedeId);
+    if (dataDe && dataAte) {
+      q = q.or(`status_portal.in.(${STATUS_ABERTOS.join(',')}),and(data_emissao.gte.${dataDe},data_emissao.lte.${dataAte})`);
+    }
+    return q.order('id');
+  };
+  const rows = [];
+  for (let pagina = 0; pagina < 50; pagina++) {
+    const { data, error } = await montar().range(pagina * 1000, pagina * 1000 + 999);
+    if (error) throw error;
+    rows.push(...(data || []));
+    if (!data || data.length < 1000) break;
+  }
+  return rows.map(enriquecerContagens);
+}
+
+// Acha a nota pela chave de 44 dígitos (leitura do código de barras do DANFE).
+// A RLS limita ao que o usuário vê. Devolve { id, status_portal } ou null.
+export async function buscarPorChave(chave) {
+  const c = String(chave || '').replace(/\D/g, '');
+  if (c.length !== 44) return null;
+  const { data, error } = await supabase
     .from('nf_manifestacao')
-    .select(`*,
-      cliente:clientes(id, nome, cnpj, chave_api_id, as_rede_id),
-      produtos:nf_manifestacao_produto(count),
-      arquivos:nf_manifestacao_arquivo(id, tipo)`)
-    .order('enviada_em', { ascending: false, nullsFirst: false });
-
-  if (Array.isArray(status))      q = q.in('status_portal', status);
-  else if (status)                q = q.eq('status_portal', status);
-  else                            q = q.in('status_portal', ['pendente', 'em_preenchimento', 'enviada', 'lancada', 'devolvida']);
-
-  if (dataDe)  q = q.gte('data_emissao', dataDe);
-  if (dataAte) q = q.lte('data_emissao', dataAte);
-
-  const { data, error } = await q;
+    .select('id, status_portal, cliente_id')
+    .eq('chave_documento', c)
+    .limit(1);
   if (error) throw error;
-
-  let rows = (data || []).map(enriquecerContagens);
-  // Filtro de rede aplicado no JS (relação aninhada — Postgrest exige outro padrão).
-  // Webposto = chave_api_id; Autosystem = as_rede_id.
-  if (chaveApiId) rows = rows.filter(r => r.cliente?.chave_api_id === chaveApiId);
-  if (asRedeId)   rows = rows.filter(r => r.cliente?.as_rede_id === asRedeId);
-  return rows;
+  return data?.[0] || null;
 }
 
 function enriquecerContagens(row) {
@@ -143,6 +156,13 @@ export async function obterSituacaoSync({ chaveApiId = null, asRedeId = null } =
   return data;
 }
 
+// Situação da sincronização de TODAS as redes (fila consolidada da CCI).
+export async function listarSituacaoSync() {
+  const { data, error } = await supabase.from('nf_manifestacao_sync_rede').select('*');
+  if (error) throw error;
+  return data || [];
+}
+
 // Liga/desliga a sincronização automática (de hora em hora) da rede. Só CCI.
 export async function definirSyncAutomatico({ chaveApiId = null, asRedeId = null, ligado }) {
   const { error } = await supabase.rpc('nf_sync_definir_automatico', {
@@ -198,6 +218,9 @@ export async function adicionarProduto(nfId, produto) {
     produto_novo: !!produto.produto_novo,
     tipo_destinacao: produto.tipo_destinacao || 'estoque',
     bonificacao: !!produto.bonificacao,
+    // 262: validade (opcional) e observação do item
+    validade: produto.validade || null,
+    observacao: (produto.observacao || '').trim() || null,
   };
   const { data, error } = await supabase
     .from('nf_manifestacao_produto')
@@ -214,7 +237,7 @@ export async function adicionarProduto(nfId, produto) {
 // falhar, remove o produto pra não deixar estado inconsistente.
 export async function adicionarProdutoNovo({
   nfId, clienteId, descricao, codigoBarras, quantidade, valorUnitario, ordem,
-  fotoProduto, fotoCodigoBarras, qtdColunas = {},
+  fotoProduto, fotoCodigoBarras, qtdColunas = {}, observacao = null, validade = null,
 }) {
   if (!nfId || !clienteId) throw new Error('nfId e clienteId obrigatórios');
   if (!descricao || !descricao.trim()) throw new Error('Descrição do produto é obrigatória');
@@ -230,6 +253,7 @@ export async function adicionarProdutoNovo({
       descricao: descricao.trim(),
       quantidade, valor_unitario: valorUnitario,
       ...qtdColunas, // quantidade + embalagem (sobrescreve quantidade quando vem)
+      observacao, validade,
       ordem,
       produto_novo: true,
     });
@@ -349,6 +373,53 @@ function sanitizarNomeArquivo(nome) {
     .replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 120);
 }
 
+// ─── Regras da rede (migration 262) ──────────────────────────
+
+const REGRAS_PADRAO = { travar_itens_incompletos: false, exigir_produto_erp: false };
+
+// Regras de uma rede (sem linha = tudo desligado).
+export async function obterRegras({ chaveApiId = null, asRedeId = null } = {}) {
+  if (!chaveApiId && !asRedeId) return { ...REGRAS_PADRAO };
+  let q = supabase.from('nf_regras_rede').select('*');
+  q = chaveApiId ? q.eq('chave_api_id', chaveApiId) : q.eq('as_rede_id', asRedeId);
+  const { data, error } = await q.maybeSingle();
+  if (error) throw error;
+  return data || { ...REGRAS_PADRAO };
+}
+
+// Só CCI (admin com notas_fiscais). Cada mudança vai para a auditoria.
+export async function salvarRegras({ chaveApiId = null, asRedeId = null, travarItensIncompletos, exigirProdutoErp }) {
+  const { error } = await supabase.rpc('nf_regras_salvar', {
+    p_chave_api_id: chaveApiId, p_as_rede_id: asRedeId,
+    p_travar_itens: !!travarItensIncompletos, p_exigir_produto_erp: !!exigirProdutoErp,
+  });
+  if (error) throw new Error(error.message);
+}
+
+// ─── Embalagem lembrada pela rede (migration 262) ────────────
+
+// Última embalagem usada para o código de barras na rede do usuário.
+export async function buscarEmbalagemLembrada(codigoBarras) {
+  const cod = String(codigoBarras || '').replace(/\D/g, '');
+  if (!cod) return null;
+  const { data, error } = await supabase
+    .from('nf_produto_embalagem')
+    .select('embalagem_tipo, unidades')
+    .eq('codigo_barras', cod)
+    .limit(1);
+  if (error) return null;           // só um atalho: falha não atrapalha a conferência
+  return data?.[0] || null;
+}
+
+// Guarda "este código vem em caixa com N" para a rede (best-effort).
+export async function lembrarEmbalagem({ clienteId, codigoBarras, embalagemTipo, unidades }) {
+  if (!clienteId || !codigoBarras || !(Number(unidades) >= 2)) return;
+  await supabase.rpc('nf_embalagem_lembrar', {
+    p_cliente_id: clienteId, p_codigo: String(codigoBarras),
+    p_tipo: embalagemTipo || 'caixa', p_unidades: Math.round(Number(unidades)),
+  }).then(() => {}, () => {});
+}
+
 // ─── Transições de status ────────────────────────────────────
 // Todas pelo banco (RPCs SECURITY DEFINER da migration 261): validam quem pode,
 // a situação atual e gravam o histórico. UPDATE direto de status é bloqueado.
@@ -368,6 +439,13 @@ export function enviarParaCci(id) {
 // Cliente desfaz o envio enquanto a CCI não lançou (ex.: anexou a foto errada).
 export function trazerDeVolta(id, motivo = null) {
   return rpcNota('nf_trazer_de_volta', { p_id: id, p_motivo: motivo || null });
+}
+
+// CCI começa (ou assume) o lançamento: fica registrado quem está lançando.
+// Devolve { iniciado_por, nome, de_outro?, ja_era? } — de_outro = outra pessoa já
+// começou (chame de novo com assumir=true para assumir).
+export function iniciarLancamento(id, { assumir = false } = {}) {
+  return rpcNota('nf_iniciar_lancamento', { p_id: id, p_assumir: !!assumir });
 }
 
 // CCI marca como lançada. `lancamentoRef` = nº da entrada no ERP (opcional).

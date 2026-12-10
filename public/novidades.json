@@ -2,6 +2,49 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.48.0",
+      "data": "2026-12-10",
+      "resumo": "Fila de notas de todas as redes, câmera no iPhone e leitura da nota pelo código de barras.",
+      "itens": [
+        {
+          "tipo": "novidade",
+          "publico": "cliente",
+          "titulo": "Ler a nota pelo código de barras",
+          "descricao": "Em Notas Fiscais, toque em Ler nota e aponte para o código de barras do DANFE: a nota abre direto. Se ela ainda não chegou, dá para buscar no sistema na hora."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "cliente",
+          "titulo": "Câmera também no iPhone",
+          "descricao": "A leitura do código de barras dos produtos agora funciona no iPhone e em mais celulares Android."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "cliente",
+          "titulo": "Embalagem lembrada, validade e observação",
+          "descricao": "O produto que já veio em caixa abre com a quantidade da caixa preenchida. Cada item pode ter validade e uma observação para a CCI."
+        },
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Fila única de todas as redes",
+          "descricao": "A Manifestação mostra as notas de todas as redes juntas, com as abas Aguardando lançamento, Em lançamento e Sem entrada no ERP, e exporta em CSV ou PDF."
+        },
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Quem está lançando",
+          "descricao": "Clique em Começar lançamento para a equipe saber que a nota está com você. Dá para assumir uma nota que outra pessoa começou."
+        },
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Regras por rede",
+          "descricao": "Com a rede escolhida, ligue: só enviar com todos os itens conferidos, e só produto do catálogo do ERP."
+        }
+      ]
+    },
+    {
       "versao": "1.47.0",
       "data": "2026-12-10",
       "resumo": "Notas fiscais chegam sozinhas, com histórico e mais segurança no envio à CCI.",

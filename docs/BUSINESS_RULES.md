@@ -1051,7 +1051,7 @@ No relatório geral (`modeloSangrias`): por funcionário `aDepositar = apresenta
 | Manifestação (fila admin) | `/admin/fiscal/manifestacao` e `/:id` | admin `notas_fiscais` |
 | Manifestação (cliente) | `/cliente/webposto/financeiro/notas-fiscais[/:id]`, `/cliente/autosystem/financeiro/notas-fiscais[/:id]` | cliente `notas_fiscais` (o detalhe Autosystem reaproveita o componente Webposto, "tipo-aware") |
 
-### 5.1 Manifestação de NF de entrada (`notaManifestacaoService.js`; migrações 061–064, 167, 168, 217, 218, 261; Edge `nf-manifestacao-sync`)
+### 5.1 Manifestação de NF de entrada (`notaManifestacaoService.js`; migrações 061–064, 167, 168, 217, 218, 261, 262; Edge `nf-manifestacao-sync`)
 
 **Objetivo:** para cada NF-e recebida pelo posto, o cliente informa os produtos (com destinação), anexa NF e boleto; a CCI valida e lança no ERP, ou devolve para correção.
 
@@ -1091,11 +1091,24 @@ No relatório geral (`modeloSangrias`): por funcionário `aDepositar = apresenta
 
 **Devolução (RPC `nf_devolver`; migrações 167/168/261):** exige ao menos um motivo — por item (`nf_manifestacao_produto.motivo_devolucao`), na Nota Fiscal (`motivo_devol_nf`) ou nos Boletos (`motivo_devol_boleto`). Zera os motivos de todos os itens antes de gravar os novos. O campo geral `nf_manifestacao.motivo_devolucao` ficou legado (sempre `null` agora).
 
+**Quem está lançando (262):** na nota enviada a CCI clica **Começar lançamento** (`nf_iniciar_lancamento`); se outra pessoa já começou, a tela pergunta e pode **Assumir** (evento `lancamento_assumido`). Some quando a nota sai de `enviada` sem ser lançada. O cliente **não** traz de volta uma nota que a CCI começou a lançar. Lançamento achado no ERP vai em nome de quem começou (`lancada_por`).
+
+**Regras da rede (262, `nf_regras_rede`, começam desligadas; a CCI liga na fila com a rede escolhida; cada mudança vai para `nf_regras_auditoria`):**
+- **Só enviar com todos os itens conferidos** (`travar_itens_incompletos`): o cliente informa quantos itens a nota tem (`itens_informados`, campo "de ? na nota" no detalhe) e `nf_enviar` só aceita se o número de produtos for igual. Mudar a quantidade com a regra ligada vai para o histórico.
+- **Só produto do catálogo do ERP** (`exigir_produto_erp`): item de estoque que não é "Produto novo" precisa do código do ERP (`codigo_interno`); o banco recusa (trigger). Uso e consumo não precisa. A CCI pode corrigir itens.
+
+**Itens (262):** validade opcional (digitada DD/MM/AA ou MM/AA; só mês/ano = último dia do mês — `validadeParaData` em `utils/nfManifestacao.js`) e observação. **Embalagem lembrada:** ao adicionar item com código de barras em caixa/fardo (≥ 2 un), a rede guarda tipo + unidades (`nf_produto_embalagem`); na próxima leitura do mesmo código a busca já abre com "1 caixa × N" e avisa para conferir.
+
+**Câmera (262):** leitor `components/nf/LeitorCamera.jsx` — nativo quando o navegador lê EAN, senão ZXing em WebAssembly (pacote `barcode-detector`): passa a funcionar no **iPhone**. Confirmação "segure firme" (mesmo código lido 3× em 0,7 s; EAN com dígito verificador). **Ler nota** nas listas do cliente: lê o código de barras do DANFE (a chave), abre a nota; se ela ainda não está no portal, oferece **Buscar no ERP** (sincroniza a rede e procura de novo).
+
 **Fila admin (`AdminNfManifestacao.jsx`, `TABS`):**
+- **Todas as redes por padrão** (262); a rede escolhida só filtra. Agrupada por empresa, com a rede no rótulo; "Expandir/Recolher todas".
 - "Para cobrar" = `pendente` + `em_preenchimento` **e** `situacao_manifestacao === 0` (sem manifestação ainda);
-- "Pendentes CCI" = `enviada`; "Lançadas"; "Devolvidas".
+- "Aguardando lançamento" = `enviada` sem ninguém lançando; "Em lançamento" = `enviada` com `lancamento_iniciado_por` (mostra o nome); "Lançadas"; "Devolvidas"; **"Sem entrada no ERP"** = lançada à mão pela CCI (`lancada_origem = manual`) que a sincronização não achou no ERP (`lancada_erp = false`) — conferência de erro (`abaDaNota`, `lancadaSemEntradaNoErp`).
+- Notas **em aberto** (pendente, em preenchimento, enviada) vêm de qualquer data; o período (emissão) vale para lançadas e devolvidas — vale para Webposto e Autosystem. Leitura paginada (sem o limite de 1000 linhas).
+- Exporta a aba em **CSV** (`;`, vírgula decimal, BOM para o Excel) e **PDF** (jsPDF).
+- Sem rede escolhida: resumo da sincronização de todas as redes (automáticas, última, com falha, notas sem empresa) com "Sincronizar" por rede.
 - Situação NF-e (`SITUACAO_MANIF`): 0 = sem manifestação; 1 = confirmação da operação.
-- Período por `data_emissao` vale só para Webposto; **Autosystem não filtra por data** ("a fila 'a manifestar' pode abranger meses").
 - Barra de sincronização da rede: última execução e resultado, **Sincronizar agora**, liga/desliga a automática e a lista de notas sem empresa. Abrir a fila **não** sincroniza mais (antes o Autosystem sincronizava no navegador).
 - Aba Lançadas marca "pelo ERP" + como estava a conferência; o detalhe mostra o **histórico** (`nf_manifestacao_evento`) e o botão **Reabrir**.
 - Tempo real (218): lista e detalhe recarregam quando nota/produto/anexo mudam; RLS vale no Realtime.

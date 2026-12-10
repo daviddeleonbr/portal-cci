@@ -39,11 +39,19 @@
 | D27 | Boa Vista e-extrato: credenciais só no servidor (função admin), vendas convertidas para o formato dos arquivos | Integração/segurança | 03/12/2026 |
 | D28 | Sync Webposto: o dia é a unidade de controle e a fila é do servidor (pg_cron), com no máx. 3 workers | Integração/infra | 09/12/2026 |
 | D29 | Painel de cartões: liquidados importados por dia no banco, em aberto ao vivo; taxa ÷ bruto; tipo aplicado na leitura | Produto/dados | 09/12/2026 |
+| D31 | Manifestação fase 2: fila única de todas as redes, "quem está lançando", regras por rede desligadas de início, câmera com ZXing/WebAssembly | Produto/UX | 10/12/2026 |
 | D30 | Manifestação de Notas: trazer o NotaOK por fases, evoluindo `nf_manifestacao*`; status só por RPC; sincronização no servidor; o ERP manda no "lançada" | Produto/dados/segurança | 10/12/2026 |
 
 ---
 
 ## 2. Decisões
+
+### D31 — Manifestação de Notas: fase 2 do porte do NotaOK (10/12/2026)
+
+- **Contexto:** a CCI tinha de escolher uma rede por vez na fila e não sabia quem já estava lançando cada nota; a câmera não lia no iPhone (`BarcodeDetector` nativo); o cliente redigitava a embalagem a cada nota; não havia como exigir conferência completa.
+- **Decisão:** (1) fila única de todas as redes (a rede vira filtro), notas em aberto de qualquer data, leitura paginada, exportação CSV/PDF; (2) "Começar/Assumir lançamento" gravado na nota (some quando ela sai de "aguardando"), e o lançamento pelo ERP vai em nome de quem começou; (3) regras por rede (`travar_itens_incompletos`, `exigir_produto_erp`) **começando desligadas** — no NotaOK `exigir_produto_erp` vem ligada, aqui não, para não mudar o fluxo dos clientes sem a CCI decidir —, com auditoria; (4) embalagem lembrada por **rede** (código de barras), não por empresa; (5) leitor de câmera do NotaOK (nativo ou ZXing em WebAssembly, `.wasm` servido pelo app, carregado só quando precisa). Não trazido: o campo `referencia` do NotaOK — aqui `codigo_interno` já guarda a "Ref." do Webposto.
+- **Motivo:** a CCI é um escritório só; a fila tem de mostrar todo o trabalho dela de uma vez e evitar duas pessoas lançando a mesma nota.
+- **Consequências:** +~950 kB (`zxing_reader.wasm`, fora do precache do PWA) baixados só por quem abre a câmera sem leitor nativo. Evidência: `supabase/migrations/262_nf_manifestacao_fase2.sql`, `src/pages/AdminNfManifestacao.jsx`, `src/components/nf/LeitorCamera.jsx`.
 
 ### D30 — Manifestação de Notas: porte do NotaOK, fase 1 (10/12/2026)
 

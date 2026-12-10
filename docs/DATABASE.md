@@ -1,6 +1,6 @@
 # Banco de dados — Portal CCI
 
-> Estado analisado: migrations `001` → `249` (247 arquivos; não existem `024` e `136`), commit `598f41c` + migrations 246–249 (pendências; 248–249 = endurecimento de segurança), 03/12/2026. Atualizações pontuais depois disso: 253 (05/12/2026 — fecha `ofx_correlacoes_listar`, ver Parte C); 254 (05/12/2026 — limite do gerente cliente e revogação de sessões na troca de senha); 261 (10/12/2026 — Manifestação de Notas fase 1: RPCs de status, histórico, sincronização no servidor, ver §8).
+> Estado analisado: migrations `001` → `249` (247 arquivos; não existem `024` e `136`), commit `598f41c` + migrations 246–249 (pendências; 248–249 = endurecimento de segurança), 03/12/2026. Atualizações pontuais depois disso: 253 (05/12/2026 — fecha `ofx_correlacoes_listar`, ver Parte C); 254 (05/12/2026 — limite do gerente cliente e revogação de sessões na troca de senha); 261 (10/12/2026 — Manifestação de Notas fase 1: RPCs de status, histórico, sincronização no servidor, ver §8); 262 (10/12/2026 — fase 2: quem está lançando, validade/observação, embalagem lembrada, regras por rede).
 > **Fonte:** o estado final foi **derivado das migrations** em `supabase/migrations/`, aplicadas em ordem (parser de statements + revisão manual dos blocos `DO $$`). Não há arquivo de schema base nem dump do banco no repositório.
 > Legenda: **(inferido)** = não explícito no SQL · ⚠ = inconsistência/risco · ❓ = depende do estado real do banco (objetos criados pelo painel, ACLs default do Supabase).
 > Regras de negócio que usam estas tabelas → [BUSINESS_RULES.md](BUSINESS_RULES.md). Problemas abertos → [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).
@@ -2052,7 +2052,7 @@ Credenciais da API Boa Vista e-extrato por rede (Diagnosticar › API Boa Vista)
 ### `nf_manifestacao`
 
 **Propósito:** Notas fiscais a manifestar (Webposto: Quality NOTA_MANIFESTACAO; Autosystem: `nfe_manifestacao` do ERP), com fluxo de status do portal (pendente → enviada → lançada/devolvida). Desde a 261 as notas chegam pela Edge `nf-manifestacao-sync` (servidor) e o status só muda por RPC.  
-**Migrations:** 061, 062, 119, 168, 219, 261
+**Migrations:** 061, 062, 119, 168, 219, 261, 262
 
 | Coluna | Tipo | NN | Default | PK/UQ/FK | Check / gerada | Mig | Obs |
 |---|---|---|---|---|---|---|---|
@@ -2096,6 +2096,10 @@ Credenciais da API Boa Vista e-extrato por rede (Diagnosticar › API Boa Vista)
 | `erp_verificada_em` | timestamptz |  |  |  |  | 261 | |
 | `sincronizada_em` | timestamptz |  |  |  |  | 261 | última vez que veio na sincronização |
 | `dados_origem` | jsonb | ✔ | `'{}'` |  |  | 261 | campos crus da origem sem coluna própria |
+| `lancamento_iniciado_por` | uuid |  |  |  |  | 262 | quem da CCI clicou "Começar lançamento"; vira `lancada_por` quando o ERP confirma |
+| `lancamento_iniciado_por_nome` | text |  |  |  |  | 262 | |
+| `lancamento_iniciado_em` | timestamptz |  |  |  |  | 262 | limpos quando a nota sai de `enviada` sem ser lançada (`trg_nf_manif_limpa_iniciado`) |
+| `itens_informados` | int |  |  |  | CHECK 1..999 | 262 | quantos itens a nota tem, segundo o cliente |
 
 **Constraints de tabela:**
 - `unique (cliente_id, chave_documento)` (061)
@@ -2106,6 +2110,8 @@ Credenciais da API Boa Vista e-extrato por rede (Diagnosticar › API Boa Vista)
 **Triggers:**
 - `trg_nf_manif_updated` — before update for each row → `update_updated_at()` (061) — seta `updated_at = now()`
 - `trg_nf_manifestacao_guarda` — before update → `nf_manifestacao_guarda()` (261): fora das RPCs (flag `cci.nf_rpc`) e do service_role, barra mudar empresa/chave, status (exceto `pendente → em_preenchimento`), carimbos/motivos/campos de ERP e qualquer alteração com a nota `enviada`/`lancada`
+- `trg_nf_manif_limpa_iniciado` — before update of status_portal → `nf_manifestacao_limpa_iniciado()` (262)
+- `trg_nf_itens_informados_log` — after update of itens_informados → `nf_itens_informados_log()` (262): com a regra `travar_itens_incompletos`, grava o evento `itens_informados_alterado`
 - `trg_nf_notificar_status` — after update of status_portal for each row → `nf_notificar_status()` (219; 261) — notifica mudanças de `status_portal`; desde a 261 **não** avisa reabertura (saindo de `lancada`) nem lançamento automático (`lancada_origem = 'erp'`); o aviso de devolução usa o motivo da NF/boleto
 
 **RLS:** habilitado (119; refeita na 261)
@@ -2113,7 +2119,7 @@ Credenciais da API Boa Vista e-extrato por rede (Diagnosticar › API Boa Vista)
 - `nf_manif_ins` / `nf_manif_del`: `cci_is_admin() and cci_nf_pode_ver_cliente(cliente_id)` (261) — a sincronização grava com service_role
 **Realtime:** publicada em `supabase_realtime` (218 (DO loop))
 
-**RPCs (261):** `nf_enviar(p_id)` (cliente; valida produtos/destinação/NF/boleto), `nf_trazer_de_volta(p_id, p_motivo)` (cliente; `enviada → em_preenchimento`), `nf_lancar(p_id, p_lancamento_ref)`, `nf_devolver(p_id, p_motivos jsonb [{produto_id, motivo}], p_motivo_nf, p_motivo_boleto)`, `nf_reabrir(p_id)` (CCI: `cci_nf_admin_pode` = admin com `notas_fiscais` no escopo); todas `SECURITY DEFINER`, `to authenticated`, gravam `nf_manifestacao_evento`. Servidor (só service_role): `nf_sync_upsert(p_rows jsonb)` (cria `pendente` / atualiza dados da origem; a manifestação não "volta" para 0), `nf_marcar_erp(p_lancadas jsonb, p_nao uuid[])` (grava `lancada_erp*` e lança as encontradas com `lancada_origem='erp'`).
+**RPCs (261):** `nf_enviar(p_id)` (cliente; valida produtos/destinação/NF/boleto), `nf_trazer_de_volta(p_id, p_motivo)` (cliente; `enviada → em_preenchimento`), `nf_lancar(p_id, p_lancamento_ref)`, `nf_devolver(p_id, p_motivos jsonb [{produto_id, motivo}], p_motivo_nf, p_motivo_boleto)`, `nf_reabrir(p_id)`, `nf_iniciar_lancamento(p_id, p_assumir)` (262; devolve `de_outro` quando outra pessoa já começou) (CCI: `cci_nf_admin_pode` = admin com `notas_fiscais` no escopo). Na 262 `nf_enviar` passou a respeitar `travar_itens_incompletos`, `nf_trazer_de_volta` recusa nota que a CCI começou a lançar e `nf_marcar_erp` grava `lancada_por` = quem começou; todas `SECURITY DEFINER`, `to authenticated`, gravam `nf_manifestacao_evento`. Servidor (só service_role): `nf_sync_upsert(p_rows jsonb)` (cria `pendente` / atualiza dados da origem; a manifestação não "volta" para 0), `nf_marcar_erp(p_lancadas jsonb, p_nao uuid[])` (grava `lancada_erp*` e lança as encontradas com `lancada_origem='erp'`).
 
 ### `nf_manifestacao_evento`
 
@@ -2179,11 +2185,15 @@ Credenciais da API Boa Vista e-extrato por rede (Diagnosticar › API Boa Vista)
 | `embalagem_qtd` | numeric |  |  |  |  | 217 |  |
 | `embalagem_tipo` | text |  |  |  |  | 217 |  |
 | `unidades_por_embalagem` | numeric |  |  |  |  | 217 |  |
+| `validade` | date |  |  |  |  | 262 | só mês/ano → último dia do mês |
+| `observacao` | text |  |  |  |  | 262 | |
 
 **Constraints de tabela:**
 - `constraint nf_produto_embalagem_valida check ( (embalagem_qtd is null and unidades_por_embalagem is null) or (embalagem_qtd > 0 and unidades_por_embalagem > 0) )` (217 via DO)
 
 **Índices:** `idx_nf_manif_produto_nf` (nf_manifestacao_id) (061); `idx_nf_manif_produto_destinacao` (nf_manifestacao_id, tipo_destinacao) (064)
+
+**Triggers:** `trg_nf_produto_guarda` (261: travado com a nota na CCI; motivo de devolução só da CCI); `trg_nf_produto_exige_erp` (262: com a regra `exigir_produto_erp`, item de estoque que não é produto novo precisa de `codigo_interno`; admin passa)
 
 **RLS:** habilitado (121)
 - `nf_produto_tenant`: for all using (cci_pode_ver_manifestacao(nf_manifestacao_id)) with check (cci_pode_ver_manifestacao(nf_manifestacao_id)) (121)
@@ -2215,6 +2225,37 @@ Credenciais da API Boa Vista e-extrato por rede (Diagnosticar › API Boa Vista)
 **RLS:** habilitado (121)
 - `nf_arquivo_tenant`: for all using (cci_pode_ver_manifestacao(nf_manifestacao_id)) with check (cci_pode_ver_manifestacao(nf_manifestacao_id)) (121)
 **Realtime:** publicada em `supabase_realtime` (218 (DO loop))
+
+### `nf_produto_embalagem`
+
+**Propósito:** Embalagem lembrada pela rede: código de barras → tipo + unidades (ex.: caixa com 12). A busca de produto do cliente já abre com "1 caixa × N".  
+**Migrations:** 262
+
+| Coluna | Tipo | NN | Default | Obs |
+|---|---|---|---|---|
+| `id` | uuid | ✔ | `gen_random_uuid()` | PK |
+| `chave_api_id` / `as_rede_id` | uuid |  |  | XOR (`nf_produto_embalagem_xor`), FK cascade |
+| `codigo_barras` | text | ✔ |  | só dígitos; únicos por rede (`uq_nf_produto_embalagem_wp/_as`, parciais) |
+| `embalagem_tipo` | text | ✔ | `'caixa'` | |
+| `unidades` | int | ✔ |  | CHECK 2..10000 |
+| `atualizado_em`, `atualizado_por` | | | | |
+
+**RLS:** `nf_produto_embalagem_sel` select `cci_is_admin() or cci_rede_bate(...)`; escrita só pela RPC `nf_embalagem_lembrar(p_cliente_id, p_codigo, p_tipo, p_unidades)` (`SECURITY DEFINER`, exige `cci_nf_pode_ver_cliente`). Anon revogado.
+
+### `nf_regras_rede`
+
+**Propósito:** Regras da conferência por rede. Sem linha = tudo desligado.  
+**Migrations:** 262
+
+| Coluna | Tipo | NN | Default | Obs |
+|---|---|---|---|---|
+| `id` | uuid | ✔ | `gen_random_uuid()` | PK |
+| `chave_api_id` / `as_rede_id` | uuid |  |  | UQ, XOR (`nf_regras_rede_xor`) |
+| `travar_itens_incompletos` | boolean | ✔ | `false` | `nf_enviar` exige `itens_informados` = itens conferidos |
+| `exigir_produto_erp` | boolean | ✔ | `false` | trigger `trg_nf_produto_exige_erp` |
+| `atualizado_em`, `atualizado_por_nome` | | | | |
+
+**RLS:** `nf_regras_rede_sel` select admin no escopo (`cci_admin_ve_rede`) ou `cci_rede_bate`. Escrita só por `nf_regras_salvar(p_chave_api_id, p_as_rede_id, p_travar_itens, p_exigir_produto_erp)` (admin com `notas_fiscais`), que grava cada mudança em `nf_regras_auditoria` (campo, de/para, quem, quando; select só admin). Leitura interna: `nf_regras_do_cliente(p_cliente_id)` (definer, sem grant). **Realtime:** publicada.
 
 ---
 ## 9. LMC (gerencial)
