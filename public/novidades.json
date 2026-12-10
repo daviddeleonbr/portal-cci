@@ -2,6 +2,43 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.45.0",
+      "data": "2026-12-10",
+      "resumo": "Sobras e faltas por funcionário no Fechamento de caixa, Pendências mais fáceis de acompanhar e filtros em pills no celular.",
+      "itens": [
+        {
+          "tipo": "novidade",
+          "publico": "cliente",
+          "titulo": "Sobras e faltas por funcionário",
+          "descricao": "No Fechamento de caixa, uma nova seção mostra a sobra e a falta de caixa de cada funcionário, com os turnos em que aconteceram."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "cliente",
+          "titulo": "Formas de recebimento por categoria",
+          "descricao": "No Fechamento de caixa, as formas de recebimento aparecem agrupadas (Dinheiro, Cartões e PIX, A prazo...). Toque numa categoria para ver o detalhamento; em A prazo, o valor de cada cliente."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "cliente",
+          "titulo": "Pendências com filtros e conversa em tela própria",
+          "descricao": "A página de Pendências abre nas não respondidas e tem filtros por situação (não respondidas, respondidas, finalizadas) e prioridade. Toque numa pendência para abrir a conversa e responder."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "cliente",
+          "titulo": "Filtros de Notas Fiscais no celular",
+          "descricao": "Os status das notas viraram pills que você arrasta para o lado. Ao rolar a lista, um botão de filtro no topo abre os filtros sem precisar voltar ao início."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "cliente",
+          "titulo": "Clientes a prazo no resumo do dia",
+          "descricao": "O resumo do dia mostra o total em aberto em destaque, quanto está vencido, vence hoje e a vencer."
+        }
+      ]
+    },
+    {
       "versao": "1.44.0",
       "data": "2026-12-09",
       "resumo": "Caixa Administrativo liberado no portal do cliente para conciliar sangrias com depósitos.",

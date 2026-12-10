@@ -409,6 +409,32 @@ export async function listarAbertasCliente({ usuarioId, temPagina = true, chaveA
     || String(b.criada_em).localeCompare(String(a.criada_em)));
 }
 
+// Pendências já FINALIZADAS (status='resolvida') do cliente — histórico da
+// página de Pendências. Mesmo escopo/destinatários de listarAbertasCliente,
+// sem a janela mostrar_apos/mostrar_ate; só as resolvidas nos últimos `dias`.
+export async function listarFinalizadasCliente({ usuarioId, chaveApiId, asRedeId, clientesIds = [] }, { dias = 90, limite = 50 } = {}) {
+  if (clientesIds.length === 0 && !chaveApiId && !asRedeId) return [];
+  const condEscopo = [];
+  if (chaveApiId)             condEscopo.push(`chave_api_id.eq.${chaveApiId}`);
+  if (asRedeId)               condEscopo.push(`as_rede_id.eq.${asRedeId}`);
+  if (clientesIds.length > 0) condEscopo.push(`cliente_id.in.(${clientesIds.join(',')})`);
+  const desde = new Date(Date.now() - dias * 86400000).toISOString();
+
+  let q = supabase
+    .from('cci_pendencias')
+    .select(`*, anexos:cci_pendencia_anexo ( ${COLS_ANEXO} )`)
+    .eq('status', 'resolvida')
+    .or(condEscopo.join(','))
+    .gte('resolvida_em', desde)
+    .order('resolvida_em', { ascending: false })
+    .limit(limite);
+  if (ehUuid(usuarioId)) q = q.or(`destinatarios.is.null,destinatarios.cs.{${usuarioId}}`);
+  else                   q = q.is('destinatarios', null);
+  const { data, error } = await q;
+  if (error) throw error;
+  return data || [];
+}
+
 export async function contarAbertasCliente(escopo) {
   return (await listarAbertasCliente(escopo)).length;
 }

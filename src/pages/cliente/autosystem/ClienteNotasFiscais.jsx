@@ -7,10 +7,10 @@
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
   FileSpreadsheet, RefreshCw, Loader2, AlertCircle, Search,
-  ChevronRight, Calendar, Paperclip, CalendarRange,
+  ChevronRight, Calendar, Paperclip, CalendarRange, SlidersHorizontal,
 } from 'lucide-react';
 import PageHeader from '../../../components/ui/PageHeader';
 import Toast from '../../../components/ui/Toast';
@@ -21,6 +21,7 @@ import * as nfService from '../../../services/notaManifestacaoService';
 import { formatCurrency } from '../../../utils/format';
 import { numeroNotaDaChave, serieDaChave, formatNumeroNota } from '../../../utils/nfe';
 import InputData from '../../../components/ui/InputData';
+import Modal from '../../../components/ui/Modal';
 import { useAtualizacaoAutomatica } from '../../../hooks/useAtualizacaoAutomatica';
 
 const STATUS_PILLS = {
@@ -77,6 +78,20 @@ export default function ClienteNotasFiscais() {
   const [dataDe, setDataDe] = useState(inicioPeriodoPadrao());
   const [dataAte, setDataAte] = useState(fimMesAtual());
   const [toast, setToast] = useState(null);
+  // Mobile: quando a busca (último filtro) sai da tela por cima, aparece um
+  // botão de filtro flutuante no topo/direita que abre os filtros num bottom sheet.
+  const [buscaEl, setBuscaEl] = useState(null);
+  const [filtrosForaDaTela, setFiltrosForaDaTela] = useState(false);
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
+  useEffect(() => {
+    if (!buscaEl) return undefined;
+    const ALTURA_HEADER = 64; // header sticky h-16 do ClienteLayout
+    const obs = new IntersectionObserver(([e]) => {
+      setFiltrosForaDaTela(!e.isIntersecting && e.boundingClientRect.top < ALTURA_HEADER);
+    }, { rootMargin: `-${ALTURA_HEADER}px 0px 0px 0px` });
+    obs.observe(buscaEl);
+    return () => obs.disconnect();
+  }, [buscaEl]);
 
   const carregar = useCallback(async ({ silencioso = false } = {}) => {
     if (!empresaAtual?.id) { setNotas([]); return; }
@@ -171,8 +186,81 @@ export default function ClienteNotasFiscais() {
 
   const totalValor = filtradas.reduce((s, n) => s + Number(n.valor || 0), 0);
 
+  // Filtros reaproveitados na página e no bottom sheet do mobile
+  const datasMobile = (
+      <div className="md:hidden grid grid-cols-2 gap-2 mb-3">
+        <label className="block">
+          <span className="text-[10px] text-gray-500 uppercase tracking-wider font-semibold flex items-center gap-1 mb-1">
+            <CalendarRange className="h-3 w-3" /> De
+          </span>
+          <InputData value={dataDe} onChange={e => setDataDe(e.target.value)}
+            className="w-full h-10 rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 text-gray-900 dark:text-gray-100 px-2 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/40" />
+        </label>
+        <label className="block">
+          <span className="text-[10px] text-gray-500 uppercase tracking-wider font-semibold mb-1 block">Até</span>
+          <InputData value={dataAte} onChange={e => setDataAte(e.target.value)}
+            className="w-full h-10 rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 text-gray-900 dark:text-gray-100 px-2 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/40" />
+        </label>
+      </div>
+  );
+  const pillsMobile = (
+      <div className="sm:hidden -mx-4 px-4 scroll-px-4 flex gap-2 overflow-x-auto snap-x pb-1 mb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {Object.entries(STATUS_PILLS).map(([k, cfg]) => {
+          const ativo = tabStatus === k;
+          const n = contagens[k] || 0;
+          return (
+            <button key={k}
+              onClick={e => { setTabStatus(k); e.currentTarget.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); }}
+              className={`snap-start flex-shrink-0 flex items-center gap-1.5 pl-3 pr-1.5 h-9 rounded-full border text-[12.5px] font-medium whitespace-nowrap transition-colors ${
+                ativo
+                  ? `${cfg.bg} ${cfg.text} border-current/30`
+                  : 'bg-white dark:bg-slate-900 border-gray-200 dark:border-white/10 text-gray-600 dark:text-gray-300 active:bg-gray-100 dark:active:bg-white/[0.08]'
+              }`}>
+              <span className={`h-2 w-2 rounded-full ${cfg.dot} flex-shrink-0`} />
+              <span>{cfg.label}</span>
+              <span className={`min-w-[22px] h-6 px-1.5 rounded-full grid place-items-center font-mono text-[11.5px] font-bold tabular-nums ${
+                ativo ? 'bg-white/70 dark:bg-black/20' : 'bg-gray-100 dark:bg-white/[0.06]'
+              }`}>{n}</span>
+            </button>
+          );
+        })}
+      </div>
+  );
+  const campoBusca = (
+      <div className="relative mb-4">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+        <input type="text" value={busca} onChange={e => setBusca(e.target.value)}
+          placeholder="Buscar por fornecedor, CNPJ ou chave..."
+          className="w-full rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 pl-10 pr-4 py-2.5 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/40 transition-colors" />
+      </div>
+  );
+
   return (
     <div>
+      {/* Botão de filtro flutuante (mobile) — só quando os filtros saíram da tela */}
+      <AnimatePresence>
+        {filtrosForaDaTela && !filtrosAbertos && (
+          <motion.button type="button" onClick={() => setFiltrosAbertos(true)}
+            initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.8 }}
+            aria-label="Abrir filtros"
+            className="sm:hidden fixed right-4 top-[4.75rem] z-30 flex h-11 w-11 items-center justify-center rounded-full bg-white dark:bg-slate-800 border border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-200 shadow-lg active:scale-95">
+            <SlidersHorizontal className="h-5 w-5" />
+            <span className={`absolute top-1.5 right-1.5 h-2.5 w-2.5 rounded-full ring-2 ring-white dark:ring-slate-800 ${STATUS_PILLS[tabStatus]?.dot || 'bg-gray-400'}`} />
+          </motion.button>
+        )}
+      </AnimatePresence>
+      <Modal open={filtrosAbertos} onClose={() => setFiltrosAbertos(false)} title="Filtros"
+        footer={
+          <button type="button" onClick={() => setFiltrosAbertos(false)}
+            className="w-full h-11 rounded-lg bg-gray-900 dark:bg-white text-white dark:text-gray-900 text-sm font-semibold">
+            Ver {filtradas.length} {filtradas.length === 1 ? 'nota' : 'notas'}
+          </button>
+        }>
+        {datasMobile}
+        {pillsMobile}
+        {campoBusca}
+      </Modal>
+
       <PageHeader title="Notas Fiscais" description={asRede?.nome || 'Manifestação de notas recebidas'} acoesNaLinha={empresasDisponiveis.length <= 1}>
         {empresasDisponiveis.length > 1 && (
           <EmpresaSeletorCompartilhado
@@ -203,42 +291,12 @@ export default function ClienteNotasFiscais() {
       </PageHeader>
 
       {/* Datas no mobile (abaixo do header) */}
-      <div className="md:hidden grid grid-cols-2 gap-2 mb-3">
-        <label className="block">
-          <span className="text-[10px] text-gray-500 uppercase tracking-wider font-semibold flex items-center gap-1 mb-1">
-            <CalendarRange className="h-3 w-3" /> De
-          </span>
-          <InputData value={dataDe} onChange={e => setDataDe(e.target.value)}
-            className="w-full h-10 rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 text-gray-900 dark:text-gray-100 px-2 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/40" />
-        </label>
-        <label className="block">
-          <span className="text-[10px] text-gray-500 uppercase tracking-wider font-semibold mb-1 block">Até</span>
-          <InputData value={dataAte} onChange={e => setDataAte(e.target.value)}
-            className="w-full h-10 rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 text-gray-900 dark:text-gray-100 px-2 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/40" />
-        </label>
-      </div>
+      {datasMobile}
 
-      {/* Abas por status — grid 3 col no mobile, linha no desktop */}
-      <div className="bg-white dark:bg-slate-900 rounded-xl border border-gray-100 dark:border-white/10 mb-4 overflow-hidden">
-        <div className="sm:hidden grid grid-cols-3 gap-1 p-1.5">
-          {Object.entries(STATUS_PILLS).map(([k, cfg]) => {
-            const ativo = tabStatus === k;
-            const n = contagens[k] || 0;
-            return (
-              <button key={k} onClick={() => setTabStatus(k)}
-                className={`flex flex-col items-start gap-0.5 px-2 py-2 rounded-lg text-left transition-all min-h-[52px] ${
-                  ativo ? `${cfg.bg} ${cfg.text} ring-1 ring-current/20` : 'bg-gray-50/60 dark:bg-white/[0.04] text-gray-600 dark:text-gray-300 active:bg-gray-100 dark:active:bg-white/[0.08]'
-                }`}>
-                <span className="flex items-center gap-1 w-full">
-                  <span className={`h-1.5 w-1.5 rounded-full ${cfg.dot} flex-shrink-0`} />
-                  <span className="text-[10.5px] font-medium truncate flex-1">{cfg.label}</span>
-                </span>
-                <span className="font-mono text-[13px] font-bold tabular-nums">{n}</span>
-              </button>
-            );
-          })}
-        </div>
-        <div className="hidden sm:flex items-center gap-1 px-2 border-b border-gray-100 dark:border-white/10 overflow-x-auto">
+      {/* Status — pills roláveis na horizontal no mobile (arrasta com o dedo), abas no desktop */}
+      {pillsMobile}
+      <div className="hidden sm:block bg-white dark:bg-slate-900 rounded-xl border border-gray-100 dark:border-white/10 mb-4 overflow-hidden">
+        <div className="flex items-center gap-1 px-2 border-b border-gray-100 dark:border-white/10 overflow-x-auto">
           {Object.entries(STATUS_PILLS).map(([k, cfg]) => {
             const ativo = tabStatus === k;
             const n = contagens[k] || 0;
@@ -257,12 +315,7 @@ export default function ClienteNotasFiscais() {
       </div>
 
       {/* Busca */}
-      <div className="relative mb-4">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-        <input type="text" value={busca} onChange={e => setBusca(e.target.value)}
-          placeholder="Buscar por fornecedor, CNPJ ou chave..."
-          className="w-full rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 pl-10 pr-4 py-2.5 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/40 transition-colors" />
-      </div>
+      <div ref={setBuscaEl}>{campoBusca}</div>
 
       {error && (
         <div className="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-xl p-4 mb-4 text-sm text-red-800 dark:text-red-300 flex items-start gap-3">

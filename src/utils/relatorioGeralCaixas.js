@@ -41,7 +41,7 @@ function formaDaVenda(nome) {
 const MEIO_TOLERANCIA = 0.02; // arredondamento entre as fontes
 const somaDif = (l) => (l || []).reduce((s, d) => s + d.dif, 0);
 // Caixas individuais do Webposto → Map(caixa → [{ func, dif }])
-function difPorFuncionario(individuais = []) {
+export function difPorFuncionario(individuais = []) {
   const m = new Map();
   individuais.forEach(c => {
     const k = Number(c.caixaCodigo);
@@ -52,7 +52,7 @@ function difPorFuncionario(individuais = []) {
 
 // Vales de sobra/falta de caixa (caixa CONSOLIDADO) → Map(caixa → [{ func, dif }]).
 // Sobra entra positiva, falta negativa; vales comuns (adiantamento etc.) ficam de fora.
-function difPorVale(vales = []) {
+export function difPorVale(vales = []) {
   const m = new Map();
   vales.forEach(v => {
     const origem = String(v.origem || v.descricao || '');

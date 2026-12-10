@@ -2,12 +2,15 @@
 // sessão). Fechamento geral do dia (ou de um turno): vendas de um lado, formas
 // de recebimento do outro, acréscimos/descontos, devoluções (Autosystem) ou
 // vendas canceladas (Webposto) e aferições. Direto do sistema, qualquer dia.
+// Formas de recebimento agrupadas por categoria (toque abre o detalhamento num
+// modal) e sobras/faltas de caixa por funcionário.
 // Cálculo em services/fechamentoCaixaService.js. Pensado primeiro p/ celular.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, Droplet, Fuel, Loader2,
-  Calculator, MinusCircle, PlusCircle, RefreshCw, RotateCcw, ShoppingBag, Wallet, XCircle,
+  Calculator, MinusCircle, PlusCircle, RefreshCw, RotateCcw, ShoppingBag, Users, Wallet, XCircle,
 } from 'lucide-react';
+import Modal from '../../components/ui/Modal';
 import PageHeader from '../../components/ui/PageHeader';
 import InputData from '../../components/ui/InputData';
 import CardEmpresaAtiva from '../../components/cliente/CardEmpresaAtiva';
@@ -55,6 +58,9 @@ export default function ClienteFechamentoCaixa() {
   useEffect(() => { setTurno(null); carregar(); }, [carregar]);
 
   const f = useMemo(() => fechService.montar(bruto, turno), [bruto, turno]);
+  const categoriasForma = useMemo(() => (f ? fechService.agruparFormas(f.recebimentos, f.totalRecebido) : []), [f]);
+  const [catAberta, setCatAberta] = useState(null); // chave da categoria no modal
+  const catDetalhe = categoriasForma.find(c => c.chave === catAberta) || null;
 
   const cabecalho = (
     <PageHeader title="Fechamento de caixa" description="Vendas, recebimentos, ajustes e aferições do dia" acoesNaLinha>
@@ -208,28 +214,36 @@ export default function ClienteFechamentoCaixa() {
             </div>
 
             <Secao titulo="Formas de recebimento" total={f.totalRecebido} Icone={Wallet}>
-              {f.recebimentos.length === 0 ? <Vazio texto="Nenhum recebimento neste período." /> : (
+              {categoriasForma.length === 0 ? <Vazio texto="Nenhum recebimento neste período." /> : (
                 <ul className="divide-y divide-gray-100">
-                  {f.recebimentos.map(r => {
-                    const pct = f.totalRecebido ? (r.valor / f.totalRecebido) * 100 : 0;
-                    return (
-                      <li key={r.chave} className="px-4 py-3">
-                        <div className="flex items-baseline justify-between gap-3">
-                          <span className="flex min-w-0 items-center gap-2 text-sm text-gray-800">
-                            <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${COR_FORMA[r.tipo] || COR_FORMA.outros}`} aria-hidden="true" />
-                            <span className="truncate">{r.rotulo}</span>
+                  {categoriasForma.map(c => (
+                    <li key={c.chave}>
+                      <button type="button" onClick={() => setCatAberta(c.chave)}
+                        className="w-full px-4 py-3 text-left hover:bg-gray-50 active:bg-gray-100">
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-gray-900">
+                            <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${COR_FORMA[c.chave] || COR_FORMA.outros}`} aria-hidden="true" />
+                            <span className="truncate">{c.rotulo}</span>
                           </span>
-                          <span className="shrink-0 text-sm font-semibold tabular-nums text-gray-900">{formatCurrency(r.valor)}</span>
+                          <span className="flex shrink-0 items-center gap-1 text-sm font-semibold tabular-nums text-gray-900">
+                            {formatCurrency(c.valor)}
+                            <ChevronRight className="h-4 w-4 text-gray-400" aria-hidden="true" />
+                          </span>
                         </div>
-                        <div className="mt-1.5 flex items-center gap-2">
+                        <div className="mt-1.5 flex items-center gap-2 pr-5">
                           <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-gray-100">
-                            <div className={`h-full rounded-full ${COR_FORMA[r.tipo] || COR_FORMA.outros}`} style={{ width: `${Math.max(1, Math.min(100, pct))}%` }} />
+                            <div className={`h-full rounded-full ${COR_FORMA[c.chave] || COR_FORMA.outros}`} style={{ width: `${Math.max(1, Math.min(100, c.pct))}%` }} />
                           </div>
-                          <span className="w-10 text-right text-[11px] tabular-nums text-gray-500">{fmtQtd(pct, 1)}%</span>
+                          <span className="w-10 text-right text-[11px] tabular-nums text-gray-500">{fmtQtd(c.pct, 1)}%</span>
                         </div>
-                      </li>
-                    );
-                  })}
+                        <p className="mt-0.5 text-[11px] text-gray-500">
+                          {c.chave === 'a_prazo' && f.prazoPorCliente?.clientes.length
+                            ? `${f.prazoPorCliente.clientes.length} cliente(s)`
+                            : c.formas.length === 1 ? c.formas[0].rotulo : `${c.formas.length} formas`} · toque para ver o detalhamento
+                        </p>
+                      </button>
+                    </li>
+                  ))}
                 </ul>
               )}
               {(f.sobra > 0 || f.falta > 0) && (
@@ -240,6 +254,9 @@ export default function ClienteFechamentoCaixa() {
               )}
             </Secao>
           </div>
+
+          {/* Sobras e faltas de caixa por funcionário */}
+          <SobrasFaltas sf={f.sobrasFaltas} />
 
           {/* Acréscimos e descontos */}
           <div className="grid grid-cols-2 gap-2">
@@ -296,7 +313,130 @@ export default function ClienteFechamentoCaixa() {
           </div>
         </div>
       )}
+
+      {/* Detalhamento de uma categoria de forma de recebimento */}
+      <Modal open={!!catDetalhe} onClose={() => setCatAberta(null)} title={catDetalhe?.rotulo || ''}>
+        {catDetalhe && (
+          <div>
+            <div className="mb-3 flex items-end justify-between gap-3 rounded-xl bg-gray-50 px-3 py-2.5">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Total da categoria</p>
+                <p className="text-xl font-bold tabular-nums text-gray-900">{formatCurrency(catDetalhe.valor)}</p>
+              </div>
+              <p className="text-right text-[11px] text-gray-500">
+                {fmtQtd(catDetalhe.pct, 1)}% do recebido<br />{catDetalhe.formas.length} forma(s)
+              </p>
+            </div>
+            {catDetalhe.chave === 'a_prazo' && f?.prazoPorCliente && (
+              <PrazoPorCliente pc={f.prazoPorCliente} totalCategoria={catDetalhe.valor} />
+            )}
+            {(catDetalhe.chave !== 'a_prazo' || catDetalhe.formas.length > 1) && (
+              <>
+                {catDetalhe.chave === 'a_prazo' && <p className="mt-4 mb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500">Por forma</p>}
+                <ul className="divide-y divide-gray-100">
+                  {catDetalhe.formas.map(r => {
+                    const pct = catDetalhe.valor ? (r.valor / catDetalhe.valor) * 100 : 0;
+                    return (
+                      <li key={r.chave} className="py-2.5">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="min-w-0 truncate text-[11.5px] tracking-tight text-gray-800" title={r.rotulo}>{r.rotulo}</span>
+                          <span className="shrink-0 text-[13px] font-semibold tabular-nums text-gray-900">{formatCurrency(r.valor)}</span>
+                        </div>
+                        <div className="mt-1 flex items-center gap-2">
+                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-gray-100">
+                            <div className={`h-full rounded-full ${COR_FORMA[catDetalhe.chave] || COR_FORMA.outros}`} style={{ width: `${Math.max(1, Math.min(100, pct))}%` }} />
+                          </div>
+                          <span className="w-12 text-right text-[11px] tabular-nums text-gray-500">{fmtQtd(pct, 1)}%</span>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="mt-2 text-[11px] text-gray-500">Percentual de cada forma dentro da categoria.</p>
+              </>
+            )}
+          </div>
+        )}
+      </Modal>
     </div>
+  );
+}
+
+// Vendas a prazo por cliente (detalhamento da categoria "A prazo")
+function PrazoPorCliente({ pc, totalCategoria }) {
+  const sem = totalCategoria - pc.total; // o que não casou com nenhuma nota/cliente
+  const base = Math.max(totalCategoria, pc.total) || 1;
+  const linhas = [...pc.clientes, ...(sem > 0.02 ? [{ chave: '__sem', nome: 'Sem cliente identificado', valor: sem, qtd: 0, sem: true }] : [])];
+  return (
+    <div>
+      <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-500">Por cliente</p>
+      {pc.aviso && (
+        <p className="mb-2 flex items-start gap-2 rounded-lg bg-amber-50 px-2.5 py-2 text-[12px] text-amber-900">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /> {pc.aviso}
+        </p>
+      )}
+      {linhas.length === 0 ? <p className="py-4 text-center text-sm text-gray-500">Nenhuma nota a prazo identificada.</p> : (
+        <ul className="divide-y divide-gray-100">
+          {linhas.map(c => {
+            const pct = (c.valor / base) * 100;
+            return (
+              <li key={c.chave} className="py-2.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className={`min-w-0 truncate text-[11.5px] tracking-tight ${c.sem ? 'italic text-gray-500' : 'text-gray-800'}`} title={c.nome}>{c.nome}</span>
+                  <span className="shrink-0 text-[13px] font-semibold tabular-nums text-gray-900">{formatCurrency(c.valor)}</span>
+                </div>
+                <div className="mt-1 flex items-center gap-2">
+                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-gray-100">
+                    <div className={`h-full rounded-full ${c.sem ? 'bg-gray-300' : COR_FORMA.a_prazo}`} style={{ width: `${Math.max(1, Math.min(100, pct))}%` }} />
+                  </div>
+                  <span className="w-20 text-right text-[11px] tabular-nums text-gray-500">
+                    {c.qtd > 0 ? `${c.qtd} nota${c.qtd > 1 ? 's' : ''} · ` : ''}{fmtQtd(pct, 1)}%
+                  </span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+// Sobras e faltas de caixa por funcionário (a sobra de um não compensa a falta de outro)
+function SobrasFaltas({ sf }) {
+  if (!sf) return null;
+  const saldo = sf.sobra - sf.falta;
+  return (
+    <Secao titulo="Sobras e faltas por funcionário" Icone={Users}
+      total={sf.funcionarios.length ? saldo : null}
+      nota={sf.funcionarios.length
+        ? `Sobras ${formatCurrency(sf.sobra)} · Faltas ${formatCurrency(sf.falta)}`
+        : 'Caixas fechados do período'}>
+      {sf.aviso && (
+        <p className="flex items-start gap-2 border-b border-amber-100 bg-amber-50 px-4 py-2 text-[12px] text-amber-900">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /> {sf.aviso}
+        </p>
+      )}
+      {sf.funcionarios.length === 0 ? <Vazio texto="Nenhuma sobra ou falta de caixa neste período." /> : (
+        <ul className="divide-y divide-gray-100">
+          {sf.funcionarios.map(p => (
+            <li key={p.chave} className="flex items-center justify-between gap-3 px-4 py-3">
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-medium text-gray-900">{p.nome}</span>
+                {p.turnos.length > 0 && <span className="block truncate text-[11px] text-gray-500">{p.turnos.join(' · ')}</span>}
+              </span>
+              <span className="shrink-0 text-right">
+                {p.sobra > 0.005 && <span className="block text-sm font-semibold tabular-nums text-emerald-700">+ {formatCurrency(p.sobra)}</span>}
+                {p.falta > 0.005 && <span className="block text-sm font-semibold tabular-nums text-red-700">− {formatCurrency(p.falta)}</span>}
+                <span className="block text-[10.5px] text-gray-500">
+                  {p.sobra > 0.005 && p.falta > 0.005 ? `saldo ${formatCurrency(p.saldo)}` : p.sobra > 0.005 ? 'sobra' : 'falta'}
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Secao>
   );
 }
 

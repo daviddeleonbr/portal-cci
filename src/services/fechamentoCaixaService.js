@@ -7,6 +7,9 @@
 //               VENDA_FORMA_PAGAMENTO, ABASTECIMENTO (afericao=true), PRODUTO/GRUPO/BICO
 //   Autosystem — autosystem-vendas (lancto V/DC), autosystem-recebimentos (movto),
 //               autosystem-bombas (aferições: lancto operacao 'A', só litros)
+// Sobras/faltas por funcionário: mesma regra do Relatório geral dos caixas
+// (utils/relatorioGeralCaixas) — Webposto por vales (caixa consolidado) ou caixas
+// individuais; Autosystem pelo responsável do PDV/turno.
 //
 // carregar(...) busca os dados brutos do dia; montar(bruto, turno) calcula —
 // trocar de turno não busca de novo.
@@ -14,6 +17,7 @@ import * as qualityApi from './qualityApiService';
 import * as mapService from './mapeamentoService';
 import * as autosystemService from './autosystemService';
 import { classificarItem } from './mapeamentoVendasService';
+import { difPorFuncionario, difPorVale } from '../utils/relatorioGeralCaixas';
 
 export const CATEGORIAS = [
   ['combustivel', 'Combustíveis'],
@@ -24,6 +28,65 @@ export const CATEGORIAS = [
 
 const num = (v) => Number(v || 0);
 const soma = (lista, f = x => x) => lista.reduce((s, x) => s + num(f(x)), 0);
+
+// Categorias das formas de recebimento (agrupam a lista da tela)
+export const CATEGORIAS_FORMA = [
+  ['dinheiro', 'Dinheiro'],
+  ['cartao', 'Cartões e PIX'],
+  ['a_prazo', 'A prazo'],
+  ['cheque', 'Cheques'],
+  ['outros', 'Outras formas'],
+];
+
+// Agrupa as formas (já ordenadas) por categoria, com a participação de cada uma
+export function agruparFormas(recebimentos = [], totalRecebido = 0) {
+  const grupos = new Map(CATEGORIAS_FORMA.map(([k, l]) => [k, { chave: k, rotulo: l, valor: 0, formas: [] }]));
+  recebimentos.forEach(r => {
+    const g = grupos.get(r.tipo) || grupos.get('outros');
+    g.valor += num(r.valor);
+    g.formas.push(r);
+  });
+  return [...grupos.values()].filter(g => g.formas.length > 0)
+    .map(g => ({ ...g, pct: totalRecebido ? (g.valor / totalRecebido) * 100 : 0,
+      formas: [...g.formas].sort((a, b) => b.valor - a.valor) }));
+}
+
+// Acumulador de sobra/falta por funcionário (chave estável + nome + turnos)
+function novoSobraFalta() {
+  const mapa = new Map();
+  const lancar = (chave, nome, valor, turnoRot) => {
+    if (Math.abs(valor) <= 0.005) return;
+    const g = mapa.get(chave) || { chave, nome, sobra: 0, falta: 0, turnos: new Set() };
+    if (valor > 0) g.sobra += valor; else g.falta += -valor;
+    if (turnoRot) g.turnos.add(turnoRot);
+    if (!mapa.has(chave)) mapa.set(chave, g);
+  };
+  const fechar = (aviso = null) => {
+    const funcionarios = [...mapa.values()]
+      .map(g => ({ ...g, saldo: g.sobra - g.falta, turnos: [...g.turnos] }))
+      .sort((a, b) => (b.sobra + b.falta) - (a.sobra + a.falta) || a.nome.localeCompare(b.nome));
+    return { funcionarios, sobra: soma(funcionarios, x => x.sobra), falta: soma(funcionarios, x => x.falta), aviso };
+  };
+  return { lancar, fechar };
+}
+
+// Vendas a prazo agrupadas por cliente (para o detalhamento da categoria "A prazo").
+// `total` = soma identificada; o que faltar para o valor da categoria aparece na tela
+// como "sem cliente identificado".
+function novoPrazoPorCliente() {
+  const mapa = new Map();
+  const lancar = (chave, nome, valor) => {
+    if (Math.abs(valor) <= 0.004) return;
+    const g = mapa.get(chave) || { chave, nome, valor: 0, qtd: 0 };
+    g.valor += valor; g.qtd += 1;
+    if (!mapa.has(chave)) mapa.set(chave, g);
+  };
+  const fechar = (aviso = null) => {
+    const clientes = [...mapa.values()].sort((a, b) => b.valor - a.valor);
+    return { clientes, total: soma(clientes, c => c.valor), aviso };
+  };
+  return { lancar, fechar };
+}
 
 // Formas do fechamento do Webposto (CAIXA_APRESENTADO). Cartão vem do CARTAO
 // (por administradora); dinheiro usa o APRESENTADO (o que foi entregue).
@@ -76,7 +139,7 @@ async function carregarWebposto(cliente, data) {
   const chave = chaves.find(c => c.id === cliente.chave_api_id)?.chave;
   if (!chave) throw new Error('Integração Webposto não configurada para esta empresa.');
   const f = { dataInicial: data, dataFinal: data, empresaCodigo: cliente.empresa_codigo };
-  const [vendas, canceladas, itens, cartoes, caixas, apresentados, formas, abastecimentos, produtos, grupos, bicos, adms] = await Promise.all([
+  const [vendas, canceladas, itens, cartoes, caixas, apresentados, formas, abastecimentos, produtos, grupos, bicos, adms, funcionarios, individuais, vales, titulos] = await Promise.all([
     qualityApi.buscarVendas(chave, { ...f, situacao: 'A' }),
     qualityApi.buscarVendas(chave, { ...f, situacao: 'C' }).catch(() => []),
     qualityApi.buscarVendaItens(chave, { ...f, situacao: 'A' }).catch(() => []),
@@ -89,6 +152,12 @@ async function carregarWebposto(cliente, data) {
     qualityApi.buscarGrupos(chave).catch(() => []),
     qualityApi.buscarBicos(chave).catch(() => []),
     qualityApi.buscarAdministradoras(chave).catch(() => []),
+    qualityApi.buscarFuncionarios(chave).catch(() => []),
+    // sobra/falta por funcionário: caixas individuais (não consolidado) e vales (consolidado)
+    qualityApi.buscarCaixasIndividuais(chave, f).catch(() => null),
+    qualityApi.buscarValesFuncionario(chave, f).catch(() => null),
+    // notas a prazo do dia (por cliente) — todas, já convertidas em fatura ou não
+    qualityApi.buscarTitulosReceber(chave, { ...f, convertido: null }).catch(() => null),
   ]);
   return {
     tipo: 'webposto', data, vendas: vendas || [], canceladas: canceladas || [], itens: itens || [],
@@ -97,6 +166,10 @@ async function carregarWebposto(cliente, data) {
     apresentados: (apresentados || []).filter(a => String(a.empresaCodigo) === String(cliente.empresa_codigo)),
     formas: formas || [], abastecimentos: abastecimentos || [], produtos: produtos || [], grupos: grupos || [],
     bicos: bicos || [], adms: adms || [],
+    funcionarios: funcionarios || [], individuais, vales,
+    titulos: titulos === null ? null
+      : (titulos || []).filter(x => String(x.dataMovimento || '').slice(0, 10) === data
+        && (x.empresaCodigo == null || String(x.empresaCodigo) === String(cliente.empresa_codigo))),
   };
 }
 
@@ -243,8 +316,57 @@ function montarWebposto(b, turno) {
     { chave: 'ajuste_dinheiro', rotulo: 'Ajuste no dinheiro do caixa', valor: outrosMov, nota: 'dinheiro apurado − dinheiro das vendas (troco, arredondamento ou lançamento manual)' },
   ].filter(i => Math.abs(i.valor) >= 0.005);
   const totalOutras = soma(outrasItens, i => i.valor);
+
+  // Sobras e faltas por funcionário (caixas fechados do escopo). Caixa consolidado:
+  // o Webposto zera a diferença e lança a de cada um como vale — os vales mandam.
+  // Senão, caixas individuais; o que não fechar com CAIXA.diferenca fica com quem
+  // abriu o caixa (o responsável).
+  const nomesFunc = new Map((b.funcionarios || []).map(x => [Number(x.funcionarioCodigo ?? x.codigo), x.nome]));
+  const valesPorCaixa = difPorVale(b.vales || []);
+  const indPorCaixa = difPorFuncionario(b.individuais || []);
+  const sf = novoSobraFalta();
+  const lancarFunc = (cod, v, rot) => {
+    const k = cod == null || cod === '' ? null : Number(cod);
+    sf.lancar(k == null ? 'sem' : `f:${k}`, k == null ? 'Sem funcionário' : (nomesFunc.get(k) || `Funcionário #${k}`), v, rot);
+  };
+  let semDetalhe = 0;
+  fechadosEscopo.forEach(c => {
+    const cx = Number(c.caixaCodigo);
+    const rot = c.turno || `Caixa ${cx}`;
+    const porVale = valesPorCaixa.get(cx);
+    if (porVale) { porVale.forEach(d => lancarFunc(d.func, d.dif, rot)); return; }
+    const det = indPorCaixa.get(cx) || [];
+    det.forEach(d => lancarFunc(d.func, d.dif, rot));
+    const resto = num(c.diferenca) - soma(det, d => d.dif);
+    if (Math.abs(resto) > 0.02) { lancarFunc(c.funcionarioCodigo, resto, rot); semDetalhe += 1; }
+  });
+  const sobrasFaltas = sf.fechar(
+    b.individuais === null && semDetalhe > 0
+      ? 'Não foi possível buscar os caixas individuais: a diferença ficou com quem abriu o caixa.'
+      : b.vales === null && fechadosEscopo.some(c => c.consolidado)
+        ? 'Não foi possível buscar os vales de funcionário: sobras e faltas de caixas consolidados podem não aparecer.'
+        : null,
+  );
+
+  // Notas a prazo por cliente (TITULO_RECEBER emitido no dia). Por turno: caixa do
+  // título ou, sem ele, o caixa da venda; título que não dá para situar fica de fora.
+  const pc = novoPrazoPorCliente();
+  let foraDoTurno = 0;
+  (b.titulos || []).forEach(x => {
+    const cx = caixaId(x.caixaCodigo ?? caixaDaVenda.get(x.vendaCodigo));
+    if (t && cx == null) { foraDoTurno += 1; return; }
+    if (!noTurno(cx)) return;
+    const cod = x.clienteCodigo ?? x.codigoCliente;
+    const nome = String(x.nomeCliente || x.clienteNome || '').trim();
+    pc.lancar(cod != null ? `c:${cod}` : nome ? `n:${nome.toLowerCase()}` : 'sem', nome || (cod != null ? `Cliente ${cod}` : 'Cliente não informado'), num(x.valor));
+  });
+  const prazoPorCliente = pc.fechar(
+    b.titulos === null ? 'Não foi possível buscar as notas a prazo no Webposto.'
+      : foraDoTurno > 0 ? `${foraDoTurno} nota(s) sem caixa identificado aparecem só no dia todo.` : null,
+  );
+
   return {
-    tipo: 'webposto', turnos, turno: t, porTurnoParcial: false,
+    tipo: 'webposto', sobrasFaltas, prazoPorCliente, turnos, turno: t, porTurnoParcial: false,
     diferencaCaixa: soma(caixasEscopo, c => c.diferenca),
     apuradoCaixa,
     outrasEntradas: { itens: outrasItens, total: totalOutras },
@@ -299,18 +421,37 @@ function montarAutosystem(b, turno) {
   const categorias = [...cats.values()].filter(c => Math.abs(c.valor) > 0.004)
     .map(c => ({ ...c, produtos: [...c.produtos.values()].sort((x, y) => y.valor - x.valor) }));
 
-  // Recebimentos por conta (por turno quando escolhido); sobra/falta à parte
+  // Recebimentos por conta (por turno quando escolhido); sobra/falta à parte,
+  // atribuída por funcionário como no Relatório geral: contas SEPARADAS de sobra e
+  // falta → a pessoa do lançamento; senão o RESPONSÁVEL do PDV/turno; sem ele, quem lançou.
   const formas = new Map();
   let sobra = 0, falta = 0;
+  const catsConta = new Set(b.categorias.map(c => c.categoria));
+  const contasSeparadas = catsConta.has('sobra_caixa') && catsConta.has('falta_caixa');
+  const sf = novoSobraFalta();
+  const pc = novoPrazoPorCliente(); // a prazo: a pessoa do lançamento (movto.pessoa) é o cliente
+  const lancarFunc = (r, v) => {
+    const [id, nome] = contasSeparadas && r.pessoa_id != null ? [r.pessoa_id, r.pessoa_nome]
+      : (r.responsavel_pessoa_id != null || r.responsavel_nome) ? [r.responsavel_pessoa_id, r.responsavel_nome]
+        : [r.usuario_pessoa_id, r.usuario_nome || r.usuario];
+    const n = String(nome || '').trim();
+    const chave = id != null && id !== '' ? `p:${id}` : n ? `n:${n.toLowerCase()}` : 'sem';
+    const rot = r.turno != null && r.turno !== '' ? (/^\d+$/.test(String(r.turno)) ? `${r.turno}º turno` : String(r.turno)) : null;
+    sf.lancar(chave, n || 'Sem identificação', v, rot);
+  };
   b.receb.forEach(r => {
     if (t && String(r.turno) !== t.codigo) return;
     const valor = num(r.valor);
-    if (catConta.get(String(r.conta_creditar))?.categoria === 'sobra_caixa') { sobra += valor; return; }
+    if (catConta.get(String(r.conta_creditar))?.categoria === 'sobra_caixa') { sobra += valor; lancarFunc(r, Math.abs(valor)); return; }
     const cod = String(r.modo_recebimento || 'sem-conta');
     const cat = catConta.get(cod);
-    if (cat?.categoria === 'sobra_caixa') { sobra += valor; return; }
-    if (cat?.categoria === 'falta_caixa') { falta += valor; return; }
+    if (cat?.categoria === 'sobra_caixa') { sobra += valor; lancarFunc(r, Math.abs(valor)); return; }
+    if (cat?.categoria === 'falta_caixa') { falta += valor; lancarFunc(r, -Math.abs(valor)); return; }
     const tipo = cat?.categoria === 'cartao_pix' ? 'cartao' : (cat?.categoria || 'outros');
+    if (tipo === 'a_prazo') {
+      const nome = String(r.pessoa_nome || '').trim();
+      pc.lancar(r.pessoa_id != null ? `p:${r.pessoa_id}` : nome ? `n:${nome.toLowerCase()}` : 'sem', nome || 'Cliente não informado', valor);
+    }
     const g = formas.get(cod) || { chave: `conta:${cod}`, rotulo: cat?.nome || nomeConta.get(cod) || `Conta ${cod}`, tipo, valor: 0 };
     g.valor += valor;
     formas.set(cod, g);
@@ -335,6 +476,8 @@ function montarAutosystem(b, turno) {
 
   return {
     tipo: 'autosystem', turnos, turno: t, porTurnoParcial: !!t,
+    sobrasFaltas: sf.fechar(),
+    prazoPorCliente: pc.fechar(),
     // equivalente no Autosystem: sobra − falta de caixa
     diferencaCaixa: sobra - falta,
     apuradoCaixa: null,

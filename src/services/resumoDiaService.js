@@ -134,6 +134,7 @@ export async function montarResumo({ session, data = hojeBR(-1) }) {
         vencidos: { qtd: venc.length, total: venc.reduce((s, t) => s + t.valor, 0) },
         hoje: { qtd: vHoje.length, total: vHoje.reduce((s, t) => s + t.valor, 0) },
         emAberto: titulos.reduce((s, t) => s + t.valor, 0),
+        qtdAberto: titulos.length,
       };
     } catch (e) { erros.push(`Contas a receber: ${e?.message || 'falha'}`); }
   }

@@ -8,7 +8,7 @@ import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   X, AlertTriangle, CheckCircle2, TrendingUp, ArrowUpRight, Fuel, Ban, Gauge,
-  Package, Wallet, Scale, Users, ChevronRight, Info, Sparkles,
+  Package, Wallet, Scale, Users, ChevronRight, Info, Sparkles, AlertCircle, CalendarClock,
 } from 'lucide-react';
 import LogoCCI from '../../ui/LogoCCI';
 import { useClienteSession } from '../../../hooks/useAuth';
@@ -279,11 +279,7 @@ export default function ModalResumoDia() {
                   {r.receber && (
                     <Bloco titulo="Clientes a prazo" Icone={Users}
                       acao={<Link to={`${prefixo}/bpo/contas-receber`} onClick={fechar} className="inline-flex items-center gap-0.5 text-[12px] font-semibold text-blue-700 hover:text-blue-800">Ver <ChevronRight className="h-3.5 w-3.5" /></Link>}>
-                      <div className="grid grid-cols-3 gap-2 text-center">
-                        <MiniValor rotulo="Vencidos" valor={r.receber.vencidos.total} qtd={r.receber.vencidos.qtd} destaque={r.receber.vencidos.qtd > 0} />
-                        <MiniValor rotulo="Vencem hoje" valor={r.receber.hoje.total} qtd={r.receber.hoje.qtd} />
-                        <MiniValor rotulo="Em aberto" valor={r.receber.emAberto} />
-                      </div>
+                      <ResumoReceber rc={r.receber} />
                     </Bloco>
                   )}
 
@@ -357,12 +353,61 @@ function Indicador({ rotulo, valor, sub, Icone, tom = 'text-gray-900' }) {
   );
 }
 
-function MiniValor({ rotulo, valor, qtd, destaque }) {
+// Clientes a prazo: total em aberto em destaque, barra da composição
+// (vencido · vence hoje · a vencer) e os dois pontos de atenção lado a lado.
+const titulosTxt = (n) => `${n} ${n === 1 ? 'título' : 'títulos'}`;
+function ResumoReceber({ rc }) {
+  const total = rc.emAberto || 0;
+  const aVencer = Math.max(0, total - rc.vencidos.total - rc.hoje.total);
+  const fatias = [
+    { k: 'venc', valor: rc.vencidos.total, cor: 'bg-rose-500' },
+    { k: 'hoje', valor: rc.hoje.total, cor: 'bg-amber-400' },
+    { k: 'aVencer', valor: aVencer, cor: 'bg-blue-600' },
+  ].filter(f => f.valor > 0.004);
   return (
-    <div className={`rounded-xl px-2 py-2.5 ${destaque ? 'bg-rose-50' : 'bg-gray-50'}`}>
-      <p className={`text-[11px] font-medium ${destaque ? 'text-rose-700' : 'text-gray-500'}`}>{rotulo}</p>
-      <p className={`mt-0.5 text-[13.5px] font-bold tabular-nums ${destaque ? 'text-rose-800' : 'text-gray-900'}`}>{formatCurrency(valor)}</p>
-      {qtd != null && <p className="text-[10.5px] text-gray-500">{qtd} {qtd === 1 ? 'título' : 'títulos'}</p>}
+    <div>
+      <div className="flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[11.5px] font-medium text-gray-500">Total em aberto</p>
+          <p className="text-[22px] font-bold leading-tight tabular-nums text-gray-900">{formatCurrency(total)}</p>
+        </div>
+        {rc.qtdAberto != null && <p className="shrink-0 pb-1 text-[11.5px] text-gray-500">{titulosTxt(rc.qtdAberto)}</p>}
+      </div>
+
+      {total > 0.004 && (
+        <>
+          <div className="mt-2.5 flex h-2 gap-0.5 overflow-hidden rounded-full bg-gray-100">
+            {fatias.map(f => (
+              <motion.div key={f.k} className={`h-full ${f.cor}`} initial={{ width: 0 }}
+                animate={{ width: `${Math.max(2, (f.valor / total) * 100)}%` }} transition={{ duration: 0.6, ease: 'easeOut' }} />
+            ))}
+          </div>
+          <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[10.5px] text-gray-500">
+            <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-rose-500" />Vencido {pct(rc.vencidos.total, total)}%</span>
+            <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-amber-400" />Vence hoje {pct(rc.hoje.total, total)}%</span>
+            <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-blue-600" />A vencer {pct(aVencer, total)}%</span>
+          </div>
+        </>
+      )}
+
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <CardReceber rotulo="Vencidos" Icone={AlertCircle} valor={rc.vencidos.total} qtd={rc.vencidos.qtd}
+          ativo={rc.vencidos.qtd > 0} tom={{ borda: 'border-rose-200', fundo: 'bg-rose-50', icone: 'text-rose-600', valor: 'text-rose-700' }} />
+        <CardReceber rotulo="Vencem hoje" Icone={CalendarClock} valor={rc.hoje.total} qtd={rc.hoje.qtd}
+          ativo={rc.hoje.qtd > 0} tom={{ borda: 'border-amber-200', fundo: 'bg-amber-50', icone: 'text-amber-600', valor: 'text-amber-700' }} />
+      </div>
+    </div>
+  );
+}
+
+function CardReceber({ rotulo, Icone, valor, qtd, ativo, tom }) {
+  return (
+    <div className={`min-w-0 rounded-xl border px-3 py-2.5 ${ativo ? `${tom.borda} ${tom.fundo}` : 'border-gray-200/70 bg-gray-50'}`}>
+      <p className={`flex items-center gap-1.5 text-[11.5px] font-medium ${ativo ? tom.valor : 'text-gray-500'}`}>
+        <Icone className={`h-3.5 w-3.5 shrink-0 ${ativo ? tom.icone : 'text-gray-400'}`} aria-hidden="true" /> {rotulo}
+      </p>
+      <p className={`mt-1 truncate text-[16px] font-bold leading-tight tabular-nums ${ativo ? tom.valor : 'text-gray-900'}`}>{formatCurrency(valor)}</p>
+      <p className="mt-0.5 text-[10.5px] text-gray-500">{qtd ? titulosTxt(qtd) : 'nenhum título'}</p>
     </div>
   );
 }
