@@ -39,3 +39,6 @@ vfp*.json
 # Vercel CLI (vercel link): pasta do projeto e token local
 .vercel
 .env*.local
+
+# Branding e material de divulgação (fica só na máquina, fora do repo)
+materiais_comerciais/
