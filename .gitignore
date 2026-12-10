@@ -32,3 +32,6 @@ vfp*.json
 *.njsproj
 *.sln
 *.sw?
+
+# Configurações pessoais do Claude Code (hooks/permissões locais)
+.claude/settings.local.json
