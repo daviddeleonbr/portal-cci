@@ -226,6 +226,10 @@ serve(async (req) => {
   const supabase = createClient(supaUrl, supaKey, { auth: { persistSession: false } });
 
   try {
+    // Sessão válida ANTES de procurar a nota (não revela se um id existe).
+    const sessao = await claimsVerificados(req);
+    if (!['admin', 'cliente'].includes(String(sessao?.cci_tipo || ''))) throw new ErroHttp(401, 'Sessão inválida. Entre de novo.');
+
     const { data: nota, error } = await supabase.from('nf_manifestacao')
       .select('id, cliente_id, chave_documento, cnpj_fornecedor, empresa_codigo, compra_codigo, lancada_erp_ref')
       .eq('id', nfId).maybeSingle();
