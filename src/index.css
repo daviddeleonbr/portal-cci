@@ -476,6 +476,11 @@ html.dark .from-violet-50\/40, html.dark .from-violet-50\/60, html.dark .from-vi
 html.dark .from-blue-50, html.dark .from-emerald-50, html.dark .from-amber-50, html.dark .from-violet-50, html.dark .from-rose-50, html.dark .from-red-50 { --tw-gradient-from: rgba(148, 163, 184, 0.08) !important; }
 html.dark .to-amber-50\/40, html.dark .to-amber-50\/60, html.dark .to-violet-50\/40, html.dark .to-violet-50\/60,
 html.dark .to-blue-50, html.dark .to-emerald-50, html.dark .to-amber-50, html.dark .to-violet-50, html.dark .to-gray-50\/50 { --tw-gradient-to: rgba(148, 163, 184, 0.04) !important; }
+/* Stops que faltavam (ex.: cabeçalho "Sincronia automática" do Webposto Sync ficava claro) */
+html.dark .from-violet-50\/50 { --tw-gradient-from: rgba(139, 92, 246, 0.12) !important; }
+html.dark .from-gray-50\/50   { --tw-gradient-from: rgba(15, 23, 42, 0.5) !important; }
+html.dark .from-slate-50\/80  { --tw-gradient-from: rgba(15, 23, 42, 0.8) !important; }
+html.dark .to-blue-50\/70, html.dark .to-teal-50\/40 { --tw-gradient-to: rgba(47, 135, 127, 0.06) !important; }
 
 /* Gráfico de sobras/faltas do LMC (GraficoTanquesLmc). Par divergente validado
    (skill dataviz): claro #2a78d6/#e34948 em #ffffff · escuro #3987e5/#e66767 em #1e293b. */
