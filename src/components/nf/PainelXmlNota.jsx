@@ -56,11 +56,10 @@ export default function PainelXmlNota({ nota, itens, ehAutosystem, podeEditar, o
 
   const botoesImportar = podeEditar && (
     <>
-      {ehAutosystem && (
-        <button className={btn} disabled={!!ocupado} onClick={() => executar('erp', () => nfService.importarXmlDoErp(nota), msgImport)}>
-          <Database className="h-3.5 w-3.5" /> Buscar no ERP
-        </button>
-      )}
+      <button className={btn} disabled={!!ocupado} title={ehAutosystem ? 'Procura no Autosystem e, se não houver, na SEFAZ (certificado A1)' : 'Procura na SEFAZ com o certificado A1 da empresa'}
+        onClick={() => executar('erp', () => nfService.importarXmlDoErp(nota), msgImport)}>
+        <Database className="h-3.5 w-3.5" /> {ehAutosystem ? 'Buscar no ERP / SEFAZ' : 'Buscar na SEFAZ'}
+      </button>
       {anexosXml.map(a => (
         <button key={a.id} className={btn} disabled={!!ocupado} title={a.nome_original}
           onClick={() => executar('anexo', () => nfService.importarXmlDoAnexo(nota, a), msgImport)}>
@@ -122,7 +121,7 @@ export default function PainelXmlNota({ nota, itens, ehAutosystem, podeEditar, o
         <div className="p-5 text-sm text-gray-600 dark:text-gray-300">
           <p>O XML ainda não foi importado. Com ele, a CCI confere item a item (quantidade e preço) e liga cada produto do fornecedor ao produto do ERP.</p>
           {!ehAutosystem && anexosXml.length === 0 && (
-            <p className="mt-1 text-[12px] text-gray-500 dark:text-gray-400">No Webposto o XML não fica no sistema: use o XML que o cliente anexou ou envie o arquivo.</p>
+            <p className="mt-1 text-[12px] text-gray-500 dark:text-gray-400">No Webposto o XML não fica no sistema: busque na SEFAZ (precisa do certificado A1 da empresa), use o XML que o cliente anexou ou envie o arquivo.</p>
           )}
           <div className="mt-3 flex gap-2 flex-wrap">{botoesImportar}</div>
         </div>

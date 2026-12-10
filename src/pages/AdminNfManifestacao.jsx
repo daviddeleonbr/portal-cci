@@ -13,8 +13,12 @@ import { useNavigate } from 'react-router-dom';
 import {
   Loader2, AlertCircle, Search, RefreshCw,
   ChevronRight, ChevronDown, Building2, Paperclip,
-  CalendarRange, CloudDownload, AlertTriangle, FileDown, ShieldCheck, UserCheck,
+  CalendarRange, CloudDownload, AlertTriangle, FileDown, ShieldCheck, UserCheck, KeyRound,
 } from 'lucide-react';
+import ModalCertificados from '../components/nf/ModalCertificados';
+import Toast from '../components/ui/Toast';
+import { useAdminSession } from '../hooks/useAuth';
+import { nivelAdmin } from '../services/usuariosSistemaService';
 import PageHeader from '../components/ui/PageHeader';
 import * as nfService from '../services/notaManifestacaoService';
 import * as mapService from '../services/mapeamentoService';
@@ -113,6 +117,9 @@ export default function AdminNfManifestacao() {
   const [verRedes, setVerRedes] = useState(false);
   const [regras, setRegras] = useState(null);
   const [salvandoRegras, setSalvandoRegras] = useState(false);
+  const [verCertificados, setVerCertificados] = useState(false);
+  const [toast, setToast] = useState(null);
+  const ehN3 = nivelAdmin(useAdminSession()?.usuario) === 3;
 
   const toggleEmpresa = (id) => setExpandidos(prev => {
     const s = new Set(prev);
@@ -227,6 +234,7 @@ export default function AdminNfManifestacao() {
         travarItensIncompletos: nova.travar_itens_incompletos,
         exigirProdutoErp: nova.exigir_produto_erp,
         conferenciaXml: nova.conferencia_xml,
+        cienciaAutomatica: nova.ciencia_automatica,
       });
       setRegras(await nfService.obterRegras(redeSel));
     } catch (err) {
@@ -371,6 +379,9 @@ export default function AdminNfManifestacao() {
           <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
           <span className="hidden sm:inline">Atualizar</span>
         </button>
+        <button onClick={() => setVerCertificados(true)} aria-label="Certificados digitais" className={btnCls} title="Certificados digitais A1 das empresas (SEFAZ)">
+          <KeyRound className="h-4 w-4" /><span className="hidden sm:inline">Certificados A1</span>
+        </button>
         <button onClick={exportarCsv} disabled={!filtradas.length} aria-label="Exportar CSV" className={btnCls} title="Exportar a aba em CSV (Excel)">
           <FileDown className="h-4 w-4" /><span className="hidden sm:inline">CSV</span>
         </button>
@@ -433,6 +444,13 @@ export default function AdminNfManifestacao() {
                     onChange={() => alternarRegra('conferencia_xml')}
                     className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500" />
                   Conferência pelo XML
+                </label>
+                <label className="inline-flex items-center gap-2 cursor-pointer select-none"
+                  title="Depois de cada sincronização, dá a Ciência da Operação na SEFAZ das notas novas (até 10 dias), se a CCI tiver o certificado A1 da empresa">
+                  <input type="checkbox" checked={!!regras.ciencia_automatica} disabled={salvandoRegras}
+                    onChange={() => alternarRegra('ciencia_automatica')}
+                    className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500" />
+                  Ciência automática na SEFAZ
                 </label>
                 {regras.atualizado_por_nome && (
                   <span className="text-[11px] text-gray-400">alterado por {regras.atualizado_por_nome} em {fmtDataHora(regras.atualizado_em)}</span>
@@ -565,6 +583,9 @@ export default function AdminNfManifestacao() {
           <p>{error}</p>
         </div>
       )}
+
+      <ModalCertificados open={verCertificados} onClose={() => setVerCertificados(false)} podeEditar={ehN3} onToast={setToast} />
+      {toast && <Toast tipo={toast.tipo} mensagem={toast.mensagem} onClose={() => setToast(null)} />}
 
       {loading ? (
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-gray-100 dark:border-white/10 p-12 flex items-center justify-center gap-3 text-gray-500">

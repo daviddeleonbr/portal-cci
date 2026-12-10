@@ -376,7 +376,7 @@ function sanitizarNomeArquivo(nome) {
 
 // ─── Regras da rede (migration 262) ──────────────────────────
 
-const REGRAS_PADRAO = { travar_itens_incompletos: false, exigir_produto_erp: false, conferencia_xml: false };
+const REGRAS_PADRAO = { travar_itens_incompletos: false, exigir_produto_erp: false, conferencia_xml: false, ciencia_automatica: false };
 
 // Regras de uma rede (sem linha = tudo desligado).
 export async function obterRegras({ chaveApiId = null, asRedeId = null } = {}) {
@@ -389,11 +389,12 @@ export async function obterRegras({ chaveApiId = null, asRedeId = null } = {}) {
 }
 
 // Só CCI (admin com notas_fiscais). Cada mudança vai para a auditoria.
-export async function salvarRegras({ chaveApiId = null, asRedeId = null, travarItensIncompletos, exigirProdutoErp, conferenciaXml }) {
+export async function salvarRegras({ chaveApiId = null, asRedeId = null, travarItensIncompletos, exigirProdutoErp, conferenciaXml, cienciaAutomatica }) {
   const { error } = await supabase.rpc('nf_regras_salvar', {
     p_chave_api_id: chaveApiId, p_as_rede_id: asRedeId,
     p_travar_itens: !!travarItensIncompletos, p_exigir_produto_erp: !!exigirProdutoErp,
     p_conferencia_xml: conferenciaXml == null ? null : !!conferenciaXml,
+    p_ciencia_automatica: cienciaAutomatica == null ? null : !!cienciaAutomatica,
   });
   if (error) throw new Error(error.message);
 }
@@ -511,11 +512,12 @@ export async function importarXml(nota, texto, origem) {
   return { itens: data?.itens || xml.itens.length, ligados: (data?.ligados || 0) + (sug?.ligados || 0) };
 }
 
-// XML direto do ERP (Autosystem: tabela nfe_xml). Erro com a explicação quando ainda não há.
+// XML do ERP (Autosystem: tabela nfe_xml) ou, se não houver, da SEFAZ com o certificado
+// A1 da empresa (fase 4). Erro com a explicação quando ainda não há.
 export async function importarXmlDoErp(nota) {
   const r = await chamarNfXml('xml_erp', nota.id);
-  if (!r?.xml) throw new Error(r?.motivo || 'O XML desta nota ainda não está disponível no ERP.');
-  return importarXml(nota, r.xml, 'erp');
+  if (!r?.xml) throw new Error(r?.motivo || 'O XML desta nota ainda não está disponível.');
+  return importarXml(nota, r.xml, r.origem === 'sefaz' ? 'sefaz' : 'erp');
 }
 
 // XML que o cliente anexou como "Nota Fiscal".
@@ -564,4 +566,58 @@ export function sugerirDoErp(nfId) {
 export async function ultimasCompras(nfId) {
   const r = await chamarNfXml('ultimas_compras', nfId);
   return r?.compras || {};
+}
+
+// ─── SEFAZ com certificado A1 (migration 264, Edge nf-sefaz) ─
+
+async function chamarNfSefaz(body) {
+  const { data, error } = await supabase.functions.invoke('nf-sefaz', { body });
+  if (error) throw await erroDaFuncao(error);
+  if (data?.error) throw new Error(data.error);
+  return data;
+}
+
+// A ligação com a SEFAZ (ponte na Vercel) está configurada? Só CCI.
+export async function statusSefaz() {
+  return chamarNfSefaz({ acao: 'status' });
+}
+
+// Certificados cadastrados (só metadados: raiz, CNPJ, titular, validade, UF). Só CCI.
+export async function listarCertificados() {
+  const { data, error } = await supabase
+    .from('nf_certificado')
+    .select('raiz, cnpj, titular, validade, uf, atualizado_em, atualizado_por_nome')
+    .order('raiz');
+  if (error) throw error;
+  return data || [];
+}
+
+// Envia o .pfx/.p12 e a senha (só admin N3). O arquivo vai para o Vault no servidor.
+export async function salvarCertificado({ file, senha, uf }) {
+  if (!file) throw new Error('Escolha o arquivo do certificado (.pfx ou .p12)');
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return chamarNfSefaz({ acao: 'certificado_salvar', arquivo_b64: btoa(bin), senha: senha || '', uf });
+}
+
+export function excluirCertificado(raiz) {
+  return chamarNfSefaz({ acao: 'certificado_excluir', raiz });
+}
+
+// O que o portal já fez na SEFAZ para a nota (Ciência, Confirmação, consulta).
+export async function obterSefazNota(nfId) {
+  const { data, error } = await supabase.from('nf_sefaz_nota').select('*').eq('nf_manifestacao_id', nfId).maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+// Ciência da Operação (210210). Devolve { feita, prazo_vencido?, protocolo }.
+export function darCiencia(nfId) {
+  return chamarNfSefaz({ acao: 'ciencia', nf_id: nfId });
+}
+
+// Confirmação da Operação (210200) — "a mercadoria chegou"; até 180 dias da emissão.
+export function darConfirmacao(nfId) {
+  return chamarNfSefaz({ acao: 'confirmacao', nf_id: nfId });
 }

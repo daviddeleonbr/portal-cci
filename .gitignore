@@ -35,3 +35,7 @@ vfp*.json
 
 # Configurações pessoais do Claude Code (hooks/permissões locais)
 .claude/settings.local.json
+
+# Vercel CLI (vercel link): pasta do projeto e token local
+.vercel
+.env*.local

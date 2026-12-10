@@ -1,6 +1,6 @@
 # Banco de dados — Portal CCI
 
-> Estado analisado: migrations `001` → `249` (247 arquivos; não existem `024` e `136`), commit `598f41c` + migrations 246–249 (pendências; 248–249 = endurecimento de segurança), 03/12/2026. Atualizações pontuais depois disso: 253 (05/12/2026 — fecha `ofx_correlacoes_listar`, ver Parte C); 254 (05/12/2026 — limite do gerente cliente e revogação de sessões na troca de senha); 261 (10/12/2026 — Manifestação de Notas fase 1: RPCs de status, histórico, sincronização no servidor, ver §8); 262 (10/12/2026 — fase 2: quem está lançando, validade/observação, embalagem lembrada, regras por rede); 263 (10/12/2026 — fase 3: XML da nota, vínculos, conferência pelo XML).
+> Estado analisado: migrations `001` → `249` (247 arquivos; não existem `024` e `136`), commit `598f41c` + migrations 246–249 (pendências; 248–249 = endurecimento de segurança), 03/12/2026. Atualizações pontuais depois disso: 253 (05/12/2026 — fecha `ofx_correlacoes_listar`, ver Parte C); 254 (05/12/2026 — limite do gerente cliente e revogação de sessões na troca de senha); 261 (10/12/2026 — Manifestação de Notas fase 1: RPCs de status, histórico, sincronização no servidor, ver §8); 262 (10/12/2026 — fase 2: quem está lançando, validade/observação, embalagem lembrada, regras por rede); 263 (10/12/2026 — fase 3: XML da nota, vínculos, conferência pelo XML); 264 (10/12/2026 — fase 4: certificados A1 no Vault e SEFAZ).
 > **Fonte:** o estado final foi **derivado das migrations** em `supabase/migrations/`, aplicadas em ordem (parser de statements + revisão manual dos blocos `DO $$`). Não há arquivo de schema base nem dump do banco no repositório.
 > Legenda: **(inferido)** = não explícito no SQL · ⚠ = inconsistência/risco · ❓ = depende do estado real do banco (objetos criados pelo painel, ACLs default do Supabase).
 > Regras de negócio que usam estas tabelas → [BUSINESS_RULES.md](BUSINESS_RULES.md). Problemas abertos → [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).
@@ -2255,6 +2255,23 @@ Credenciais da API Boa Vista e-extrato por rede (Diagnosticar › API Boa Vista)
 `chave_api_id` / `as_rede_id` (XOR) · `cnpj_fornecedor` · `codigo_fornecedor` · `codigo_erp` · `descricao_erp` · `fator` · `atualizado_em` · `atualizado_por_nome`. Únicos parciais por rede (`uq_nf_produto_vinculo_wp/_as`). **RLS:** select admin no escopo ou `cci_rede_bate`; escrita só pela RPC.
 
 **Funções (263):** `nf_xml_ligar(p_nf)` (interna: 1º vínculo da rede → 2º sugestão do ERP → 3º EAN/cEANTrib = código lido, sem zeros à esquerda via `nf_gtin`; fator da embalagem lembrada quando leu o código da unidade), trigger `trg_nf_produto_religar_xml` (after insert/update de código no produto). RPCs `nf_xml_importar(p_nf, p_chave, p_itens, p_origem)` (confere a chave; substitui os itens), `nf_xml_vincular(p_xml_item, p_produto, p_fator)` (CCI; grava o vínculo), `nf_xml_ligar_item(p_xml_item, p_produto)` e `nf_xml_nao_veio(p_xml_item, p_nao_veio)` (cliente na conferência ou CCI), `nf_xml_religar(p_nf)`; servidor: `nf_xml_sugestoes_erp(p_nf, p_itens)`. Quem mexe: `nf_xml_pode_mexer` — CCI até lançar, cliente enquanto a nota está com ele. A guarda de `nf_manifestacao` passou a proteger `xml_importado_em`/`xml_origem`; `nf_regras_rede` ganhou `conferencia_xml` (e `nf_regras_salvar` o 5º parâmetro); `nf_enviar` exige todo item do XML ligado ou "não veio" quando a regra está ligada e há XML.
+
+### `nf_certificado`
+
+**Propósito:** Certificado A1 por **raiz de CNPJ** (8 dígitos; vale para matriz e filiais) — só metadados. Arquivo (.pfx em base64) e senha no **Vault** (`nf_cert_pfx_<raiz>`, `nf_cert_senha_<raiz>`).  
+**Migrations:** 264
+
+`id` · `raiz` (UQ, CHECK 8 dígitos) · `cnpj` (CHECK 14 dígitos) · `titular` · `validade` · `uf` · `atualizado_em` · `atualizado_por_nome`. **RLS:** select só `cci_is_admin()`; escrita só pelas funções `nf_certificado_salvar(...)`, `nf_certificado_obter(p_raiz)` (devolve pfx e senha decifrados) e `nf_certificado_excluir(p_raiz)` — todas `SECURITY DEFINER` com `search_path = public, vault`, **só service_role** (Edge `nf-sefaz`/`nf-xml`/`nf-manifestacao-sync`).
+
+### `nf_sefaz_nota`
+
+**Propósito:** O que o portal fez na SEFAZ por nota. PK `nf_manifestacao_id` (FK cascade). `ciencia_em`, `ciencia_protocolo`, `ciencia_automatica`, `confirmacao_em`, `confirmacao_protocolo`, `recusa` (última recusa cStat + motivo), `consulta_em` (limite 1 consulta/min por nota), `consulta_resultado`, `xml_em`. Não altera `nf_manifestacao.situacao_manifestacao` (que é do ERP). **RLS:** select via `cci_pode_ver_manifestacao`; escrita service_role. **Realtime:** publicada. **Migrations:** 264
+
+### `nf_sefaz_bloqueio`
+
+`cnpj` (PK) · `bloqueado_ate` · `motivo` — CNPJ que a SEFAZ mandou esperar (cStat 656, consumo indevido; 1 h). RLS ligada **sem policies** (só service_role). **Migrations:** 264
+
+`nf_regras_rede.ciencia_automatica` (264, desligada) e `nf_regras_salvar` com o 6º parâmetro `p_ciencia_automatica`.
 
 ### `nf_produto_embalagem`
 

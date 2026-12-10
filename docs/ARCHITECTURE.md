@@ -75,6 +75,7 @@ flowchart LR
 | Animação | framer-motion | |
 | Drag & drop | `@dnd-kit/*` | máscaras DRE/Fluxo, ordenação |
 | PDF / planilha | jsPDF + jspdf-autotable, `xlsx` (SheetJS 0.18) | relatórios exportados no navegador |
+| Ponte SEFAZ | `api/sefaz.js` (Vercel Function, Node, `gru1`, 30 s) | só aceita `Authorization: Bearer SEFAZ_PONTE_SEGREDO` (comparação em tempo constante) e só os hosts da SEFAZ; recebe o .pfx e a senha da Edge a cada chamada (HTTPS) e não grava nada. Secrets: `SEFAZ_PONTE_URL` + `SEFAZ_PONTE_SEGREDO` no Supabase; `SEFAZ_PONTE_SEGREDO` na Vercel |
 | Código de barras | `barcode-detector` (ponyfill com ZXing em WebAssembly) | `components/nf/LeitorCamera.jsx`: nativo quando o navegador lê EAN, senão ZXing (iPhone); `.wasm` carregado sob demanda |
 | Ícones / fonte | lucide-react, Geist, Sora (Google Fonts) | |
 | Backend | Supabase (`@supabase/supabase-js` 2) | Postgres, PostgREST, Edge Functions, Realtime, Storage, Vault |
@@ -180,7 +181,8 @@ Tudo em [src/App.jsx](../src/App.jsx). Padrões:
 | Push | `push-enviar` | só service_role |
 | Jobs | `webposto-sync-vendas`, `webposto-sync-vendas-batch`, `agendamentos-nf-emitir` | ⚠ **nenhuma no código** (só `verify_jwt` do gateway) |
 | Manifestação de Notas | `nf-manifestacao-sync` (261): sincroniza UMA rede no servidor — Quality `NOTA_MANIFESTACAO`/`COMPRA` ou SELECT no Autosystem, `nf_sync_upsert` + `nf_marcar_erp`, situação em `nf_manifestacao_sync_rede`; chamada pelo pg_cron `nf_manifestacao_sync` (de hora em hora), pela fila da CCI e pelo botão do cliente | service_role/admin (`ehServidorOuAdmin`) ou cliente da rede com `notas_fiscais` |
-| Manifestação · XML | `nf-xml` (263): `xml_erp` (Autosystem `nfe_xml`), `vinculos_erp` (Autosystem `produto_fornec` → `nf_xml_sugestoes_erp`), `ultimas_compras` (Webposto `PRODUTO` + `COMPRA_ITEM`). Só SELECT no Autosystem | admin; cliente da empresa da nota com `notas_fiscais` (exceto `ultimas_compras`, só CCI) |
+| Manifestação · SEFAZ | `nf-sefaz` (264): certificado A1 (Vault), Ciência/Confirmação da Operação, XML pela chave (DistDFe). Módulo `_shared/sefaz.ts` (node-forge: PKCS#12, XMLDSig RSA-SHA1 montado já em C14N), usado também por `nf-xml` e `nf-manifestacao-sync`. A chamada SOAP passa pela **ponte Node na Vercel** `api/sefaz.js` (renegociação TLS + cifras CBC que o Deno não faz) | sessão conferida antes de tudo; certificados só admin N3; Ciência/Confirmação admin `notas_fiscais`; XML também cliente da empresa |
+| Manifestação · XML | `nf-xml` (263; 264 cai para a SEFAZ): `xml_erp` (Autosystem `nfe_xml`), `vinculos_erp` (Autosystem `produto_fornec` → `nf_xml_sugestoes_erp`), `ultimas_compras` (Webposto `PRODUTO` + `COMPRA_ITEM`). Só SELECT no Autosystem | admin; cliente da empresa da nota com `notas_fiscais` (exceto `ultimas_compras`, só CCI) |
 | Autosystem (26) | `autosystem-*` (vendas, lançamentos, fluxo, contas a pagar/receber, estoque, sangrias, NF-e, catálogos, …) | `autorizarRede` (posse da rede) em 23; `autorizarAcesso` (rede + permissão + empresa) em `vendas`, `nfe-manifestacao`, `produto-busca`. `autosystem-nfe-manifestacao` está **sem uso** desde a 261 (substituída por `nf-manifestacao-sync`; pode ser removida) |
 
 Módulos compartilhados em `supabase/functions/_shared/`:

@@ -2,6 +2,37 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.50.0",
+      "data": "2026-12-10",
+      "resumo": "Ciência e Confirmação da Operação na SEFAZ pelo portal, XML da nota direto da SEFAZ e avisos que voltaram a aparecer.",
+      "itens": [
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "SEFAZ com o certificado A1",
+          "descricao": "Cadastre o certificado digital da empresa (Certificados A1, na Manifestação). Na nota, dê a Ciência ou a Confirmação da Operação na SEFAZ, e busque o XML completo pela chave — inclusive no Webposto."
+        },
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Ciência automática",
+          "descricao": "Ligue por rede: a cada sincronização, o portal dá a Ciência das notas novas na SEFAZ (até 10 dias da emissão)."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "cliente",
+          "titulo": "Itens da nota também no Webposto",
+          "descricao": "Buscar itens da nota agora traz o XML da SEFAZ quando a CCI tem o certificado da empresa."
+        },
+        {
+          "tipo": "correcao",
+          "publico": "todos",
+          "titulo": "Avisos na tela",
+          "descricao": "As mensagens de sucesso e de erro em Notas Fiscais, Outras contas, Compras e outras telas não apareciam. Agora aparecem e somem sozinhas."
+        }
+      ]
+    },
+    {
       "versao": "1.49.0",
       "data": "2026-12-10",
       "resumo": "XML da nota: conferência item a item, produto do fornecedor ligado ao do sistema e comparação de preço.",

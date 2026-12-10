@@ -24,6 +24,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { claimsVerificados } from '../_shared/auth-jwt.ts';
 import { obterRede, executarQuery } from '../_shared/autosystem-query.ts';
 import { hojeBR } from '../_shared/dataBR.ts';
+import { baixarXml } from '../_shared/sefaz.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -242,14 +243,22 @@ serve(async (req) => {
     await autorizar(req, nota, cliente, acao === 'ultimas_compras');
 
     if (acao === 'xml_erp') {
-      if (!cliente.as_rede_id) {
-        return json({ xml: null, motivo: 'O Webposto não guarda o XML da nota. Use o XML anexado ou envie o arquivo.' });
+      // Autosystem: 1º o XML que o ERP já baixou (nfe_xml). Webposto não guarda.
+      // Depois (fase 4): a SEFAZ, com o certificado A1 da empresa, se a CCI tiver.
+      let motivoErp = 'O Webposto não guarda o XML da nota.';
+      if (cliente.as_rede_id) {
+        const rede = await obterRede(supabase, cliente.as_rede_id);
+        const xml = await xmlAutosystem(rede, String(nota.chave_documento).replace(/\D/g, ''));
+        if (xml) return json({ xml, origem: 'erp' });
+        motivoErp = 'O Autosystem ainda não tem o XML completo desta nota (ele chega depois da Ciência da Operação).';
       }
-      const rede = await obterRede(supabase, cliente.as_rede_id);
-      const xml = await xmlAutosystem(rede, String(nota.chave_documento).replace(/\D/g, ''));
-      return json(xml ? { xml } : {
+      const sefaz = await baixarXml(supabase, nota.id).catch((e) => ({ xml: null, motivo: (e as Error).message, sem_certificado: false }));
+      if (sefaz.xml) return json({ xml: sefaz.xml, origem: 'sefaz' });
+      return json({
         xml: null,
-        motivo: 'O Autosystem ainda não tem o XML completo desta nota. Ele chega depois da Ciência da Operação; tente de novo mais tarde.',
+        motivo: sefaz.sem_certificado
+          ? `${motivoErp} Use o XML anexado ou envie o arquivo (a CCI não tem o certificado digital desta empresa).`
+          : `${motivoErp} SEFAZ: ${sefaz.motivo}`,
       });
     }
 

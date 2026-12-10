@@ -1,11 +1,35 @@
 {
   "redirects": [
-    { "source": "/", "destination": "/index.html", "permanent": false }
+    {
+      "source": "/",
+      "destination": "/index.html",
+      "permanent": false
+    }
   ],
   "rewrites": [
-    { "source": "/api/quality/:path*",       "destination": "https://web.qualityautomacao.com.br/INTEGRACAO/:path*" },
-    { "source": "/api/asaas-sandbox/:path*", "destination": "https://api-sandbox.asaas.com/v3/:path*" },
-    { "source": "/api/asaas/:path*",         "destination": "https://api.asaas.com/v3/:path*" },
-    { "source": "/((?!api/|assets/).*)",     "destination": "/index.html" }
+    {
+      "source": "/api/quality/:path*",
+      "destination": "https://web.qualityautomacao.com.br/INTEGRACAO/:path*"
+    },
+    {
+      "source": "/api/asaas-sandbox/:path*",
+      "destination": "https://api-sandbox.asaas.com/v3/:path*"
+    },
+    {
+      "source": "/api/asaas/:path*",
+      "destination": "https://api.asaas.com/v3/:path*"
+    },
+    {
+      "source": "/((?!api/|assets/).*)",
+      "destination": "/index.html"
+    }
+  ],
+  "functions": {
+    "api/sefaz.js": {
+      "maxDuration": 30
+    }
+  },
+  "regions": [
+    "gru1"
   ]
 }

@@ -1051,7 +1051,7 @@ No relatório geral (`modeloSangrias`): por funcionário `aDepositar = apresenta
 | Manifestação (fila admin) | `/admin/fiscal/manifestacao` e `/:id` | admin `notas_fiscais` |
 | Manifestação (cliente) | `/cliente/webposto/financeiro/notas-fiscais[/:id]`, `/cliente/autosystem/financeiro/notas-fiscais[/:id]` | cliente `notas_fiscais` (o detalhe Autosystem reaproveita o componente Webposto, "tipo-aware") |
 
-### 5.1 Manifestação de NF de entrada (`notaManifestacaoService.js`; migrações 061–064, 167, 168, 217, 218, 261–263; Edges `nf-manifestacao-sync`, `nf-xml`)
+### 5.1 Manifestação de NF de entrada (`notaManifestacaoService.js`; migrações 061–064, 167, 168, 217, 218, 261–264; Edges `nf-manifestacao-sync`, `nf-xml`, `nf-sefaz`)
 
 **Objetivo:** para cada NF-e recebida pelo posto, o cliente informa os produtos (com destinação), anexa NF e boleto; a CCI valida e lança no ERP, ou devolve para correção.
 
@@ -1107,6 +1107,14 @@ No relatório geral (`modeloSangrias`): por funcionário `aDepositar = apresenta
 - **Fator:** quantas unidades vêm em 1 unidade do XML (1 CX = 12 un); esperado = qtd do XML × fator. Situação: confere / falta / sobra / sem ligação / não veio (`compararQuantidade`).
 - **Tela da CCI (`PainelXmlNota`):** importa, religa, "Vínculos do ERP" (Autosystem), liga à mão escolhendo o item conferido (grava o vínculo da rede) e ajusta o fator; lista conferidos sem item no XML. **Comparar preços** (Webposto, só CCI): última compra do produto em `COMPRA_ITEM` (180 dias, sem a própria compra), ligada pela "Ref." via cadastro `PRODUTO`; por unidade quando a compra informa o agrupado, senão por embalagem com a mesma unidade; ±0,5% conta como igual (`compararPreco`).
 - **Regra "Conferência pelo XML"** (`nf_regras_rede.conferencia_xml`, desligada): o cliente vê a lista de itens da nota **sem a quantidade** (conferência cega), toca em **Conferir** (a busca abre com o EAN do item e o produto adicionado é ligado a ele) ou marca **Não veio**; `nf_enviar` só aceita com todo item resolvido (quando há XML). Sem XML ainda, o cliente pode buscar no ERP (Autosystem), usar o XML anexado ou enviar o arquivo.
+
+**SEFAZ com certificado A1 (264, DECISIONS D33):**
+- **Certificados:** um por raiz de CNPJ da empresa (o CNPJ do cadastro do cliente é o destinatário). Só **admin N3** envia/remove (botão "Certificados A1" na fila); a Edge confere senha, chave RSA, CNPJ (CN ou subjectAltName) e validade; arquivo e senha vão para o Vault e não voltam ao navegador. Certificado vencido = erro claro.
+- **Ciência da Operação (210210)** e **Confirmação da Operação (210200)**: só a CCI (`notas_fiscais`), no quadro "SEFAZ" do detalhe da nota. A Ciência só vale até 10 dias da emissão (cStat 596 → a tela oferece a Confirmação, que vai até 180 dias e pede confirmação porque declara o recebimento). 135/136 = registrado; 573 = já existia (conta como feito). Recusa fica em `nf_sefaz_nota.recusa`.
+- **XML pela chave** (Distribuição DF-e): "Buscar XML" tenta o ERP (Autosystem) e depois a SEFAZ; no Webposto vai direto à SEFAZ. Só vem o XML completo depois da Ciência (antes, só o resumo). Máx. 1 consulta por minuto por nota. O cliente também pode buscar (mesma Edge), mas não dá Ciência.
+- **Ciência automática** (regra `ciencia_automatica`, desligada): depois de cada sincronização da rede, dá a Ciência de até 20 notas emitidas há ≤ 10 dias (ainda não lançadas) cuja raiz tenha certificado válido, pulando as já feitas ou recusadas.
+- **Bloqueio:** cStat 656 (consumo indevido) bloqueia o CNPJ por 1 h (`nf_sefaz_bloqueio`).
+- Produção apenas (`tpAmb=1`), Ambiente Nacional (`cOrgao 91`), `nSeqEvento` 1.
 
 **Fila admin (`AdminNfManifestacao.jsx`, `TABS`):**
 - **Todas as redes por padrão** (262); a rede escolhida só filtra. Agrupada por empresa, com a rede no rótulo; "Expandir/Recolher todas".

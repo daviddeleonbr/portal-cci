@@ -12,6 +12,7 @@ import {
 import { useAdminSession } from '../hooks/useAuth';
 import { dataParaValidade } from '../utils/nfManifestacao';
 import PainelXmlNota from '../components/nf/PainelXmlNota';
+import CaixaSefazNota from '../components/nf/CaixaSefazNota';
 import Toast from '../components/ui/Toast';
 import Modal from '../components/ui/Modal';
 import * as nfService from '../services/notaManifestacaoService';
@@ -60,6 +61,8 @@ const EVENTO_LABEL = {
   lancamento_assumido: 'CCI assumiu o lançamento',
   itens_informados_alterado: 'Cliente mudou a quantidade de itens informada',
   xml_importado: 'XML da nota importado',
+  ciencia_sefaz: 'Ciência da Operação registrada na SEFAZ',
+  confirmacao_sefaz: 'Confirmação da Operação registrada na SEFAZ',
 };
 
 const CONFERENCIA_LABEL = {
@@ -85,21 +88,28 @@ export default function AdminNfManifestacaoDetalhe() {
   const [motivoBoleto, setMotivoBoleto] = useState('');
   const [eventos, setEventos] = useState([]);
   const [xmlItens, setXmlItens] = useState([]);
+  const [sefaz, setSefaz] = useState(null);                 // nf_sefaz_nota
+  const [temCertificado, setTemCertificado] = useState(false);
   const [modalLancar, setModalLancar] = useState(false);
   const [refLancamento, setRefLancamento] = useState('');
 
   const carregar = useCallback(async ({ silencioso = false } = {}) => {
     if (!silencioso) { setLoading(true); setError(null); }
     try {
-      const [n, evs, xs] = await Promise.all([
+      const [n, evs, xs, sz, certs] = await Promise.all([
         nfService.obter(id),
         nfService.listarEventos(id).catch(() => []),
         nfService.listarItensXml(id).catch(() => []),
+        nfService.obterSefazNota(id).catch(() => null),
+        nfService.listarCertificados().catch(() => []),
       ]);
       if (!n) throw new Error('Esta nota não existe mais (foi removida ou sincronizada de novo). Volte para a lista.');
       setNota(n);
       setEventos(evs);
       setXmlItens(xs);
+      setSefaz(sz);
+      const raiz = String(n.cliente?.cnpj || '').replace(/\D/g, '').slice(0, 8);
+      setTemCertificado(certs.some(c => c.raiz === raiz && new Date(c.validade).getTime() > Date.now()));
     } catch (err) {
       if (!silencioso) setError(err.message);
     } finally { if (!silencioso) setLoading(false); }
@@ -117,6 +127,7 @@ export default function AdminNfManifestacaoDetalhe() {
       { table: 'nf_manifestacao_arquivo', filter: `nf_manifestacao_id=eq.${id}` },
       { table: 'nf_manifestacao_evento', filter: `nf_manifestacao_id=eq.${id}` },
       { table: 'nf_manifestacao_xml_item', filter: `nf_manifestacao_id=eq.${id}` },
+      { table: 'nf_sefaz_nota', filter: `nf_manifestacao_id=eq.${id}` },
     ],
     recarregar: recarregarSilencioso,
     ativo: !!id,
@@ -462,6 +473,10 @@ export default function AdminNfManifestacaoDetalhe() {
           </div>
         )}
       </div>
+
+      {/* SEFAZ: Ciência / Confirmação da Operação (fase 4) */}
+      <CaixaSefazNota nota={nota} sefaz={sefaz} temCertificado={temCertificado}
+        onAtualizar={() => carregar({ silencioso: true })} onToast={setToast} />
 
       {/* Itens do XML × conferidos (fase 3) */}
       <PainelXmlNota nota={nota} itens={xmlItens} ehAutosystem={!!nota.cliente?.as_rede_id}

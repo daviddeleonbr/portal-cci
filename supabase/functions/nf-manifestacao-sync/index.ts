@@ -30,6 +30,7 @@ import { ehServidorOuAdmin } from '../_shared/autorizar-servidor.ts';
 import { claimsVerificados } from '../_shared/auth-jwt.ts';
 import { obterRede, executarQuery, decodeRowText } from '../_shared/autosystem-query.ts';
 import { hojeBR } from '../_shared/dataBR.ts';
+import { cienciaAutomatica } from '../_shared/sefaz.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -395,9 +396,20 @@ serve(async (req) => {
       console.error('[nf-manifestacao-sync] conferência no ERP:', avisoErp);
     }
 
+    // Regra da rede (264): Ciência da Operação automática das notas novas (até 10 dias),
+    // se a CCI tiver o certificado da empresa. Falha não derruba a sincronização.
+    let ciencias = 0;
+    try {
+      const { data: rg } = await supabase.from('nf_regras_rede').select('ciencia_automatica').eq(chaveConf, redeId).maybeSingle();
+      if (rg?.ciencia_automatica) ciencias = await cienciaAutomatica(supabase, origem.empresas.map((e) => e.id));
+    } catch (e) {
+      console.error('[nf-manifestacao-sync] ciência automática:', (e as Error).message);
+    }
+
     const ms = Date.now() - inicio;
     const mensagem = `${novas} nova(s), ${atualizadas} atualizada(s)` +
       (lancadasErp ? `, ${lancadasErp} lançada(s) pelo ERP` : '') +
+      (ciencias ? `, ${ciencias} Ciência(s) na SEFAZ` : '') +
       (origem.ignoradas ? `, ${origem.ignoradas} sem empresa correspondente` : '') +
       (avisoErp ? ` — conferência no ERP falhou: ${avisoErp}` : '') +
       ` (${Math.round(ms / 1000)}s)`;

@@ -47,11 +47,10 @@ export default function ConferenciaXmlCliente({ nota, itens, produtos, ehAutosys
           <p>Nesta rede a conferência é pela lista de itens da nota. Carregue os itens para começar.</p>
           {!readonly && (
             <div className="mt-3 flex gap-2 flex-wrap">
-              {ehAutosystem && (
-                <button className={btn} disabled={ocupado} onClick={() => executar(() => nfService.importarXmlDoErp(nota), msgImport)}>
-                  <Database className="h-4 w-4" /> Buscar itens da nota
-                </button>
-              )}
+              <button className={btn} disabled={ocupado} onClick={() => executar(() => nfService.importarXmlDoErp(nota), msgImport)}
+                title={ehAutosystem ? 'Procura no Autosystem e na SEFAZ' : 'Procura na SEFAZ'}>
+                <Database className="h-4 w-4" /> Buscar itens da nota
+              </button>
               {anexosXml.map(a => (
                 <button key={a.id} className={btn} disabled={ocupado} title={a.nome_original}
                   onClick={() => executar(() => nfService.importarXmlDoAnexo(nota, a), msgImport)}>

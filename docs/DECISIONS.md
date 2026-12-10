@@ -39,6 +39,7 @@
 | D27 | Boa Vista e-extrato: credenciais só no servidor (função admin), vendas convertidas para o formato dos arquivos | Integração/segurança | 03/12/2026 |
 | D28 | Sync Webposto: o dia é a unidade de controle e a fila é do servidor (pg_cron), com no máx. 3 workers | Integração/infra | 09/12/2026 |
 | D29 | Painel de cartões: liquidados importados por dia no banco, em aberto ao vivo; taxa ÷ bruto; tipo aplicado na leitura | Produto/dados | 09/12/2026 |
+| D33 | Manifestação fase 4: certificado A1 no Vault por raiz de CNPJ, SEFAZ via ponte Node na Vercel, Ciência pela CCI | Integração/segurança | 10/12/2026 |
 | D32 | Manifestação fase 3: XML lido no navegador sem DOMParser, vínculos por rede, conferência cega pelo XML como regra | Produto/dados | 10/12/2026 |
 | D31 | Manifestação fase 2: fila única de todas as redes, "quem está lançando", regras por rede desligadas de início, câmera com ZXing/WebAssembly | Produto/UX | 10/12/2026 |
 | D30 | Manifestação de Notas: trazer o NotaOK por fases, evoluindo `nf_manifestacao*`; status só por RPC; sincronização no servidor; o ERP manda no "lançada" | Produto/dados/segurança | 10/12/2026 |
@@ -46,6 +47,13 @@
 ---
 
 ## 2. Decisões
+
+### D33 — Manifestação de Notas: fase 4, SEFAZ com certificado A1 (10/12/2026)
+
+- **Contexto:** a CCI terá o certificado A1 dos clientes (decisão do usuário). Sem ele, o XML do Webposto dependia do anexo do cliente e a manifestação na SEFAZ ficava fora do portal.
+- **Decisão:** (1) certificado por **raiz de CNPJ**, arquivo e senha no **Vault** (padrão do Banco Inter, D27/186), não na tabela cifrada com chave própria do NotaOK — sem segredo novo de cifra; (2) envio/remoção só **admin N3**; (3) mesma **ponte Node na Vercel** do NotaOK (`api/sefaz.js`), porque a SEFAZ exige renegociação TLS e cifras CBC que o Deno não faz; (4) **Ciência/Confirmação só pela CCI** (o cliente pode buscar o XML, não manifestar) e Ciência automática como regra da rede desligada; (5) o que o portal faz na SEFAZ fica em `nf_sefaz_nota`, sem mexer em `situacao_manifestacao` (do ERP).
+- **Motivo:** quem manifesta é o escritório; o segredo mais sensível do projeto fica no cofre que já existe.
+- **Consequências:** o .pfx e a senha trafegam (HTTPS) do Supabase para a Vercel a cada chamada — ponto de atenção herdado do NotaOK. Depende de duas configurações manuais: `SEFAZ_PONTE_SEGREDO` na Vercel e `SEFAZ_PONTE_URL`/`SEFAZ_PONTE_SEGREDO` no Supabase. Só produção (sem homologação). Evidência: `supabase/migrations/264_nf_manifestacao_fase4_sefaz.sql`, `supabase/functions/_shared/sefaz.ts`, `supabase/functions/nf-sefaz`, `api/sefaz.js`.
 
 ### D32 — Manifestação de Notas: fase 3, XML da nota (10/12/2026)
 
