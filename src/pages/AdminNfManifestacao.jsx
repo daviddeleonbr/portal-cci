@@ -226,6 +226,7 @@ export default function AdminNfManifestacao() {
         ...redeSel,
         travarItensIncompletos: nova.travar_itens_incompletos,
         exigirProdutoErp: nova.exigir_produto_erp,
+        conferenciaXml: nova.conferencia_xml,
       });
       setRegras(await nfService.obterRegras(redeSel));
     } catch (err) {
@@ -425,6 +426,13 @@ export default function AdminNfManifestacao() {
                     onChange={() => alternarRegra('exigir_produto_erp')}
                     className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500" />
                   Só produto do catálogo do ERP
+                </label>
+                <label className="inline-flex items-center gap-2 cursor-pointer select-none"
+                  title="O cliente confere pela lista de itens do XML (sem ver a quantidade) e só envia com tudo conferido ou marcado como Não veio">
+                  <input type="checkbox" checked={!!regras.conferencia_xml} disabled={salvandoRegras}
+                    onChange={() => alternarRegra('conferencia_xml')}
+                    className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500" />
+                  Conferência pelo XML
                 </label>
                 {regras.atualizado_por_nome && (
                   <span className="text-[11px] text-gray-400">alterado por {regras.atualizado_por_nome} em {fmtDataHora(regras.atualizado_em)}</span>

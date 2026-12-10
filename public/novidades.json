@@ -2,6 +2,37 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.49.0",
+      "data": "2026-12-10",
+      "resumo": "XML da nota: conferência item a item, produto do fornecedor ligado ao do sistema e comparação de preço.",
+      "itens": [
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Itens do XML na nota",
+          "descricao": "Na nota, importe o XML (do Autosystem, do anexo do cliente ou de um arquivo) e veja cada item da nota ao lado do que o cliente conferiu, com o que falta ou sobra."
+        },
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Produto do fornecedor ligado ao do sistema",
+          "descricao": "Ao ligar um item do XML a um produto, a rede aprende: nas próximas notas desse fornecedor a ligação é automática. No Autosystem, os vínculos que já existem lá também são usados."
+        },
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Comparar com a última compra",
+          "descricao": "No Webposto, compare o valor de cada item desta nota com a última compra do produto no posto."
+        },
+        {
+          "tipo": "novidade",
+          "publico": "cliente",
+          "titulo": "Conferência pela lista da nota",
+          "descricao": "Quando a CCI ligar na sua rede, a nota mostra a lista de itens: confira cada um ou marque \"Não veio\"."
+        }
+      ]
+    },
+    {
       "versao": "1.48.0",
       "data": "2026-12-10",
       "resumo": "Fila de notas de todas as redes, câmera no iPhone e leitura da nota pelo código de barras.",

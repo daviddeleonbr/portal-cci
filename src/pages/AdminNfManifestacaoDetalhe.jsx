@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useAdminSession } from '../hooks/useAuth';
 import { dataParaValidade } from '../utils/nfManifestacao';
+import PainelXmlNota from '../components/nf/PainelXmlNota';
 import Toast from '../components/ui/Toast';
 import Modal from '../components/ui/Modal';
 import * as nfService from '../services/notaManifestacaoService';
@@ -58,6 +59,7 @@ const EVENTO_LABEL = {
   lancamento_iniciado: 'CCI começou o lançamento',
   lancamento_assumido: 'CCI assumiu o lançamento',
   itens_informados_alterado: 'Cliente mudou a quantidade de itens informada',
+  xml_importado: 'XML da nota importado',
 };
 
 const CONFERENCIA_LABEL = {
@@ -82,19 +84,22 @@ export default function AdminNfManifestacaoDetalhe() {
   const [motivoNf, setMotivoNf] = useState('');
   const [motivoBoleto, setMotivoBoleto] = useState('');
   const [eventos, setEventos] = useState([]);
+  const [xmlItens, setXmlItens] = useState([]);
   const [modalLancar, setModalLancar] = useState(false);
   const [refLancamento, setRefLancamento] = useState('');
 
   const carregar = useCallback(async ({ silencioso = false } = {}) => {
     if (!silencioso) { setLoading(true); setError(null); }
     try {
-      const [n, evs] = await Promise.all([
+      const [n, evs, xs] = await Promise.all([
         nfService.obter(id),
         nfService.listarEventos(id).catch(() => []),
+        nfService.listarItensXml(id).catch(() => []),
       ]);
       if (!n) throw new Error('Esta nota não existe mais (foi removida ou sincronizada de novo). Volte para a lista.');
       setNota(n);
       setEventos(evs);
+      setXmlItens(xs);
     } catch (err) {
       if (!silencioso) setError(err.message);
     } finally { if (!silencioso) setLoading(false); }
@@ -111,6 +116,7 @@ export default function AdminNfManifestacaoDetalhe() {
       { table: 'nf_manifestacao_produto', filter: `nf_manifestacao_id=eq.${id}` },
       { table: 'nf_manifestacao_arquivo', filter: `nf_manifestacao_id=eq.${id}` },
       { table: 'nf_manifestacao_evento', filter: `nf_manifestacao_id=eq.${id}` },
+      { table: 'nf_manifestacao_xml_item', filter: `nf_manifestacao_id=eq.${id}` },
     ],
     recarregar: recarregarSilencioso,
     ativo: !!id,
@@ -456,6 +462,11 @@ export default function AdminNfManifestacaoDetalhe() {
           </div>
         )}
       </div>
+
+      {/* Itens do XML × conferidos (fase 3) */}
+      <PainelXmlNota nota={nota} itens={xmlItens} ehAutosystem={!!nota.cliente?.as_rede_id}
+        podeEditar={nota.status_portal !== 'lancada'}
+        onAtualizar={() => carregar({ silencioso: true })} onToast={setToast} />
 
       {/* Anexos */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

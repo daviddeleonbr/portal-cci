@@ -14,6 +14,7 @@
 // ============================================================
 
 import { supabase } from '../lib/supabase';
+import { lerNfeXml, textoDosBytes } from '../utils/nfeXml';
 
 const BUCKET = 'nfs-manifestacao';
 const TIPOS_ARQUIVO = ['nota_fiscal', 'boleto', 'foto_produto', 'foto_codigo_barras'];
@@ -109,7 +110,7 @@ export async function obter(id) {
   const { data, error } = await supabase
     .from('nf_manifestacao')
     .select(`*,
-      cliente:clientes(id, nome, cnpj),
+      cliente:clientes(id, nome, cnpj, chave_api_id, as_rede_id),
       produtos:nf_manifestacao_produto(*),
       arquivos:nf_manifestacao_arquivo(*)`)
     .eq('id', id)
@@ -375,7 +376,7 @@ function sanitizarNomeArquivo(nome) {
 
 // ─── Regras da rede (migration 262) ──────────────────────────
 
-const REGRAS_PADRAO = { travar_itens_incompletos: false, exigir_produto_erp: false };
+const REGRAS_PADRAO = { travar_itens_incompletos: false, exigir_produto_erp: false, conferencia_xml: false };
 
 // Regras de uma rede (sem linha = tudo desligado).
 export async function obterRegras({ chaveApiId = null, asRedeId = null } = {}) {
@@ -388,10 +389,11 @@ export async function obterRegras({ chaveApiId = null, asRedeId = null } = {}) {
 }
 
 // Só CCI (admin com notas_fiscais). Cada mudança vai para a auditoria.
-export async function salvarRegras({ chaveApiId = null, asRedeId = null, travarItensIncompletos, exigirProdutoErp }) {
+export async function salvarRegras({ chaveApiId = null, asRedeId = null, travarItensIncompletos, exigirProdutoErp, conferenciaXml }) {
   const { error } = await supabase.rpc('nf_regras_salvar', {
     p_chave_api_id: chaveApiId, p_as_rede_id: asRedeId,
     p_travar_itens: !!travarItensIncompletos, p_exigir_produto_erp: !!exigirProdutoErp,
+    p_conferencia_xml: conferenciaXml == null ? null : !!conferenciaXml,
   });
   if (error) throw new Error(error.message);
 }
@@ -470,4 +472,96 @@ export function devolverParaCliente(id, { motivos, motivoNf, motivoBoleto }) {
 // CCI desfaz um lançamento (lançada pelo ERP volta para o status de antes).
 export function reabrir(id) {
   return rpcNota('nf_reabrir', { p_id: id });
+}
+
+// ─── XML da nota (migration 263, Edge nf-xml) ────────────────
+
+// Itens do XML já importados (ordem da nota).
+export async function listarItensXml(nfId) {
+  if (!nfId) return [];
+  const { data, error } = await supabase
+    .from('nf_manifestacao_xml_item')
+    .select('*')
+    .eq('nf_manifestacao_id', nfId)
+    .order('n_item');
+  if (error) throw error;
+  return data || [];
+}
+
+async function chamarNfXml(acao, nfId) {
+  const { data, error } = await supabase.functions.invoke('nf-xml', { body: { acao, nf_id: nfId } });
+  if (error) throw await erroDaFuncao(error);
+  if (data?.error) throw new Error(data.error);
+  return data;
+}
+
+// Lê o texto do XML, confere a chave e grava os itens. `origem`: erp | anexo | arquivo.
+// No Autosystem também busca os vínculos do ERP (produto_fornec) — falha não atrapalha.
+export async function importarXml(nota, texto, origem) {
+  const xml = lerNfeXml(texto);
+  const chaveNota = String(nota.chave_documento || '').replace(/\D/g, '');
+  if (xml.chave && chaveNota && xml.chave !== chaveNota) {
+    throw new Error('Este XML é de outra nota: a chave de acesso não confere.');
+  }
+  const { data, error } = await supabase.rpc('nf_xml_importar', {
+    p_nf: nota.id, p_chave: xml.chave || chaveNota, p_itens: xml.itens, p_origem: origem,
+  });
+  if (error) throw new Error(error.message);
+  const sug = await chamarNfXml('vinculos_erp', nota.id).catch(() => null);
+  return { itens: data?.itens || xml.itens.length, ligados: (data?.ligados || 0) + (sug?.ligados || 0) };
+}
+
+// XML direto do ERP (Autosystem: tabela nfe_xml). Erro com a explicação quando ainda não há.
+export async function importarXmlDoErp(nota) {
+  const r = await chamarNfXml('xml_erp', nota.id);
+  if (!r?.xml) throw new Error(r?.motivo || 'O XML desta nota ainda não está disponível no ERP.');
+  return importarXml(nota, r.xml, 'erp');
+}
+
+// XML que o cliente anexou como "Nota Fiscal".
+export async function importarXmlDoAnexo(nota, arquivo) {
+  const { data, error } = await supabase.storage.from(BUCKET).download(arquivo.storage_path);
+  if (error) throw error;
+  return importarXml(nota, textoDosBytes(new Uint8Array(await data.arrayBuffer())), 'anexo');
+}
+
+// Arquivo .xml escolhido na hora (não fica guardado).
+export async function importarXmlArquivo(nota, file) {
+  return importarXml(nota, textoDosBytes(new Uint8Array(await file.arrayBuffer())), 'arquivo');
+}
+
+// CCI: liga (ou desliga, produtoId null) um item do XML a um conferido e grava o
+// vínculo da rede (fornecedor + cProd → código do ERP + fator).
+export async function vincularItemXml(xmlItemId, produtoId, fator = 1) {
+  const { error } = await supabase.rpc('nf_xml_vincular', { p_xml_item: xmlItemId, p_produto: produtoId, p_fator: fator });
+  if (error) throw new Error(error.message);
+}
+
+// Cliente: liga o produto conferido ao item da nota (sem gravar vínculo).
+export async function ligarItemXml(xmlItemId, produtoId) {
+  const { error } = await supabase.rpc('nf_xml_ligar_item', { p_xml_item: xmlItemId, p_produto: produtoId });
+  if (error) throw new Error(error.message);
+}
+
+export async function marcarNaoVeio(xmlItemId, naoVeio) {
+  const { error } = await supabase.rpc('nf_xml_nao_veio', { p_xml_item: xmlItemId, p_nao_veio: !!naoVeio });
+  if (error) throw new Error(error.message);
+}
+
+// Tenta ligar de novo, sozinho, o que está sem ligação.
+export async function religarXml(nfId) {
+  const { data, error } = await supabase.rpc('nf_xml_religar', { p_nf: nfId });
+  if (error) throw new Error(error.message);
+  return data || 0;
+}
+
+// Autosystem: sugestões de produto/fator do ERP para os itens do XML.
+export function sugerirDoErp(nfId) {
+  return chamarNfXml('vinculos_erp', nfId);
+}
+
+// Webposto (só CCI): última compra de cada produto conferido, por "Ref." (codigo_interno).
+export async function ultimasCompras(nfId) {
+  const r = await chamarNfXml('ultimas_compras', nfId);
+  return r?.compras || {};
 }

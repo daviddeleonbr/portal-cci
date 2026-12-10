@@ -1051,7 +1051,7 @@ No relatório geral (`modeloSangrias`): por funcionário `aDepositar = apresenta
 | Manifestação (fila admin) | `/admin/fiscal/manifestacao` e `/:id` | admin `notas_fiscais` |
 | Manifestação (cliente) | `/cliente/webposto/financeiro/notas-fiscais[/:id]`, `/cliente/autosystem/financeiro/notas-fiscais[/:id]` | cliente `notas_fiscais` (o detalhe Autosystem reaproveita o componente Webposto, "tipo-aware") |
 
-### 5.1 Manifestação de NF de entrada (`notaManifestacaoService.js`; migrações 061–064, 167, 168, 217, 218, 261, 262; Edge `nf-manifestacao-sync`)
+### 5.1 Manifestação de NF de entrada (`notaManifestacaoService.js`; migrações 061–064, 167, 168, 217, 218, 261–263; Edges `nf-manifestacao-sync`, `nf-xml`)
 
 **Objetivo:** para cada NF-e recebida pelo posto, o cliente informa os produtos (com destinação), anexa NF e boleto; a CCI valida e lança no ERP, ou devolve para correção.
 
@@ -1100,6 +1100,13 @@ No relatório geral (`modeloSangrias`): por funcionário `aDepositar = apresenta
 **Itens (262):** validade opcional (digitada DD/MM/AA ou MM/AA; só mês/ano = último dia do mês — `validadeParaData` em `utils/nfManifestacao.js`) e observação. **Embalagem lembrada:** ao adicionar item com código de barras em caixa/fardo (≥ 2 un), a rede guarda tipo + unidades (`nf_produto_embalagem`); na próxima leitura do mesmo código a busca já abre com "1 caixa × N" e avisa para conferir.
 
 **Câmera (262):** leitor `components/nf/LeitorCamera.jsx` — nativo quando o navegador lê EAN, senão ZXing em WebAssembly (pacote `barcode-detector`): passa a funcionar no **iPhone**. Confirmação "segure firme" (mesmo código lido 3× em 0,7 s; EAN com dígito verificador). **Ler nota** nas listas do cliente: lê o código de barras do DANFE (a chave), abre a nota; se ela ainda não está no portal, oferece **Buscar no ERP** (sincroniza a rede e procura de novo).
+
+**XML da nota (263, DECISIONS D32):**
+- **De onde vem:** Autosystem — tabela `nfe_xml` do ERP (só o XML completo, com `<det>`; o resumo chega antes da Ciência), pela Edge `nf-xml` (`xml_erp`); XML **anexado** pelo cliente como Nota Fiscal; ou **arquivo** enviado na hora (não é guardado). Webposto não guarda o XML (a SEFAZ entra na fase 4). Leitura no navegador por `utils/nfeXml.js` (`lerNfeXml`, sem DOMParser; UTF-8 ou Windows-1252). A chave do XML tem de ser a da nota.
+- **Ligação item do XML ↔ item conferido** (automática ao importar e a cada produto adicionado/corrigido): 1º **vínculo da rede** (CNPJ + cProd → código do ERP, gravado quando a CCI liga à mão, com o fator); 2º **sugestão do Autosystem** (`produto_fornec`, vale primeiro o depósito da loja; se as lojas discordam, não sugere); 3º **código de barras** do XML (cEAN ou cEANTrib, sem zeros à esquerda) = código lido. Um item conferido liga a um só item do XML.
+- **Fator:** quantas unidades vêm em 1 unidade do XML (1 CX = 12 un); esperado = qtd do XML × fator. Situação: confere / falta / sobra / sem ligação / não veio (`compararQuantidade`).
+- **Tela da CCI (`PainelXmlNota`):** importa, religa, "Vínculos do ERP" (Autosystem), liga à mão escolhendo o item conferido (grava o vínculo da rede) e ajusta o fator; lista conferidos sem item no XML. **Comparar preços** (Webposto, só CCI): última compra do produto em `COMPRA_ITEM` (180 dias, sem a própria compra), ligada pela "Ref." via cadastro `PRODUTO`; por unidade quando a compra informa o agrupado, senão por embalagem com a mesma unidade; ±0,5% conta como igual (`compararPreco`).
+- **Regra "Conferência pelo XML"** (`nf_regras_rede.conferencia_xml`, desligada): o cliente vê a lista de itens da nota **sem a quantidade** (conferência cega), toca em **Conferir** (a busca abre com o EAN do item e o produto adicionado é ligado a ele) ou marca **Não veio**; `nf_enviar` só aceita com todo item resolvido (quando há XML). Sem XML ainda, o cliente pode buscar no ERP (Autosystem), usar o XML anexado ou enviar o arquivo.
 
 **Fila admin (`AdminNfManifestacao.jsx`, `TABS`):**
 - **Todas as redes por padrão** (262); a rede escolhida só filtra. Agrupada por empresa, com a rede no rótulo; "Expandir/Recolher todas".

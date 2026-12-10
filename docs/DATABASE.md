@@ -1,6 +1,6 @@
 # Banco de dados — Portal CCI
 
-> Estado analisado: migrations `001` → `249` (247 arquivos; não existem `024` e `136`), commit `598f41c` + migrations 246–249 (pendências; 248–249 = endurecimento de segurança), 03/12/2026. Atualizações pontuais depois disso: 253 (05/12/2026 — fecha `ofx_correlacoes_listar`, ver Parte C); 254 (05/12/2026 — limite do gerente cliente e revogação de sessões na troca de senha); 261 (10/12/2026 — Manifestação de Notas fase 1: RPCs de status, histórico, sincronização no servidor, ver §8); 262 (10/12/2026 — fase 2: quem está lançando, validade/observação, embalagem lembrada, regras por rede).
+> Estado analisado: migrations `001` → `249` (247 arquivos; não existem `024` e `136`), commit `598f41c` + migrations 246–249 (pendências; 248–249 = endurecimento de segurança), 03/12/2026. Atualizações pontuais depois disso: 253 (05/12/2026 — fecha `ofx_correlacoes_listar`, ver Parte C); 254 (05/12/2026 — limite do gerente cliente e revogação de sessões na troca de senha); 261 (10/12/2026 — Manifestação de Notas fase 1: RPCs de status, histórico, sincronização no servidor, ver §8); 262 (10/12/2026 — fase 2: quem está lançando, validade/observação, embalagem lembrada, regras por rede); 263 (10/12/2026 — fase 3: XML da nota, vínculos, conferência pelo XML).
 > **Fonte:** o estado final foi **derivado das migrations** em `supabase/migrations/`, aplicadas em ordem (parser de statements + revisão manual dos blocos `DO $$`). Não há arquivo de schema base nem dump do banco no repositório.
 > Legenda: **(inferido)** = não explícito no SQL · ⚠ = inconsistência/risco · ❓ = depende do estado real do banco (objetos criados pelo painel, ACLs default do Supabase).
 > Regras de negócio que usam estas tabelas → [BUSINESS_RULES.md](BUSINESS_RULES.md). Problemas abertos → [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).
@@ -2052,7 +2052,7 @@ Credenciais da API Boa Vista e-extrato por rede (Diagnosticar › API Boa Vista)
 ### `nf_manifestacao`
 
 **Propósito:** Notas fiscais a manifestar (Webposto: Quality NOTA_MANIFESTACAO; Autosystem: `nfe_manifestacao` do ERP), com fluxo de status do portal (pendente → enviada → lançada/devolvida). Desde a 261 as notas chegam pela Edge `nf-manifestacao-sync` (servidor) e o status só muda por RPC.  
-**Migrations:** 061, 062, 119, 168, 219, 261, 262
+**Migrations:** 061, 062, 119, 168, 219, 261, 262, 263
 
 | Coluna | Tipo | NN | Default | PK/UQ/FK | Check / gerada | Mig | Obs |
 |---|---|---|---|---|---|---|---|
@@ -2100,6 +2100,8 @@ Credenciais da API Boa Vista e-extrato por rede (Diagnosticar › API Boa Vista)
 | `lancamento_iniciado_por_nome` | text |  |  |  |  | 262 | |
 | `lancamento_iniciado_em` | timestamptz |  |  |  |  | 262 | limpos quando a nota sai de `enviada` sem ser lançada (`trg_nf_manif_limpa_iniciado`) |
 | `itens_informados` | int |  |  |  | CHECK 1..999 | 262 | quantos itens a nota tem, segundo o cliente |
+| `xml_importado_em` | timestamptz |  |  |  |  | 263 | |
+| `xml_origem` | text |  |  |  | CHECK in ('erp','anexo','arquivo','sefaz') | 263 | de onde veio o XML |
 
 **Constraints de tabela:**
 - `unique (cliente_id, chave_documento)` (061)
@@ -2225,6 +2227,34 @@ Credenciais da API Boa Vista e-extrato por rede (Diagnosticar › API Boa Vista)
 **RLS:** habilitado (121)
 - `nf_arquivo_tenant`: for all using (cci_pode_ver_manifestacao(nf_manifestacao_id)) with check (cci_pode_ver_manifestacao(nf_manifestacao_id)) (121)
 **Realtime:** publicada em `supabase_realtime` (218 (DO loop))
+
+### `nf_manifestacao_xml_item`
+
+**Propósito:** Itens do XML da NF-e, ligados a um item conferido, com o fator e "Não veio".  
+**Migrations:** 263
+
+| Coluna | Tipo | NN | Default | Obs |
+|---|---|---|---|---|
+| `id` | uuid | ✔ | `gen_random_uuid()` | PK |
+| `nf_manifestacao_id` | uuid | ✔ |  | FK cascade; UQ com `n_item` |
+| `n_item`, `codigo_fornecedor`, `ean`, `ean_trib`, `descricao`, `ncm`, `cfop`, `unidade` | | | | do `<det>/<prod>` |
+| `quantidade` numeric(14,4), `valor_unitario` numeric(16,6), `valor_total` numeric(14,2) | | ✔ | 0 | |
+| `produto_id` | uuid |  |  | → nf_manifestacao_produto ON DELETE SET NULL |
+| `fator` | numeric(14,4) | ✔ | 1 | unidades por unidade do XML (CHECK > 0) |
+| `vinculo_origem` | text |  |  | `manual` (CCI) · `de_para` (vínculo da rede) · `erp` (sugestão Autosystem) · `ean` · `cliente` |
+| `nao_veio` | boolean | ✔ | false | |
+| `sugestao_codigo`, `sugestao_descricao`, `sugestao_fator` | | | | Autosystem `produto_fornec` (Edge nf-xml) |
+
+**RLS:** `nf_xml_item_sel` select via `cci_pode_ver_manifestacao`; sem policy de escrita (só RPCs). Anon revogado. **Realtime:** publicada.
+
+### `nf_produto_vinculo`
+
+**Propósito:** De-para por rede: produto do fornecedor (CNPJ + cProd) → produto do ERP (`codigo_erp`, que casa com `nf_manifestacao_produto.codigo_interno`) + fator. Gravado por `nf_xml_vincular` (CCI).  
+**Migrations:** 263
+
+`chave_api_id` / `as_rede_id` (XOR) · `cnpj_fornecedor` · `codigo_fornecedor` · `codigo_erp` · `descricao_erp` · `fator` · `atualizado_em` · `atualizado_por_nome`. Únicos parciais por rede (`uq_nf_produto_vinculo_wp/_as`). **RLS:** select admin no escopo ou `cci_rede_bate`; escrita só pela RPC.
+
+**Funções (263):** `nf_xml_ligar(p_nf)` (interna: 1º vínculo da rede → 2º sugestão do ERP → 3º EAN/cEANTrib = código lido, sem zeros à esquerda via `nf_gtin`; fator da embalagem lembrada quando leu o código da unidade), trigger `trg_nf_produto_religar_xml` (after insert/update de código no produto). RPCs `nf_xml_importar(p_nf, p_chave, p_itens, p_origem)` (confere a chave; substitui os itens), `nf_xml_vincular(p_xml_item, p_produto, p_fator)` (CCI; grava o vínculo), `nf_xml_ligar_item(p_xml_item, p_produto)` e `nf_xml_nao_veio(p_xml_item, p_nao_veio)` (cliente na conferência ou CCI), `nf_xml_religar(p_nf)`; servidor: `nf_xml_sugestoes_erp(p_nf, p_itens)`. Quem mexe: `nf_xml_pode_mexer` — CCI até lançar, cliente enquanto a nota está com ele. A guarda de `nf_manifestacao` passou a proteger `xml_importado_em`/`xml_origem`; `nf_regras_rede` ganhou `conferencia_xml` (e `nf_regras_salvar` o 5º parâmetro); `nf_enviar` exige todo item do XML ligado ou "não veio" quando a regra está ligada e há XML.
 
 ### `nf_produto_embalagem`
 

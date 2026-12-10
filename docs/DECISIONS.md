@@ -39,12 +39,20 @@
 | D27 | Boa Vista e-extrato: credenciais só no servidor (função admin), vendas convertidas para o formato dos arquivos | Integração/segurança | 03/12/2026 |
 | D28 | Sync Webposto: o dia é a unidade de controle e a fila é do servidor (pg_cron), com no máx. 3 workers | Integração/infra | 09/12/2026 |
 | D29 | Painel de cartões: liquidados importados por dia no banco, em aberto ao vivo; taxa ÷ bruto; tipo aplicado na leitura | Produto/dados | 09/12/2026 |
+| D32 | Manifestação fase 3: XML lido no navegador sem DOMParser, vínculos por rede, conferência cega pelo XML como regra | Produto/dados | 10/12/2026 |
 | D31 | Manifestação fase 2: fila única de todas as redes, "quem está lançando", regras por rede desligadas de início, câmera com ZXing/WebAssembly | Produto/UX | 10/12/2026 |
 | D30 | Manifestação de Notas: trazer o NotaOK por fases, evoluindo `nf_manifestacao*`; status só por RPC; sincronização no servidor; o ERP manda no "lançada" | Produto/dados/segurança | 10/12/2026 |
 
 ---
 
 ## 2. Decisões
+
+### D32 — Manifestação de Notas: fase 3, XML da nota (10/12/2026)
+
+- **Contexto:** a CCI conferia o lançamento só pelo que o cliente digitou; o XML anexado não era lido. O NotaOK já liga itens do XML aos conferidos, guarda o de-para fornecedor → ERP e compara preço com a última compra.
+- **Decisão:** (1) XML lido **no navegador** por expressão regular (`utils/nfeXml.js`), não por DOMParser como no NotaOK — roda nos testes (node) e serviria no Deno; o XML não é guardado, só os itens (`nf_manifestacao_xml_item`); (2) vínculo fornecedor → ERP **por rede** (`nf_produto_vinculo`), gravado só quando a CCI liga à mão; (3) sugestões do Autosystem lidas de `produto_fornec` (só SELECT; o "Preparar no Autosystem" do NotaOK, que grava no ERP, segue fora); (4) conferência cega pelo XML como **regra da rede desligada**; (5) comparação de preço só Webposto e só CCI, cruzando a "Ref." (`codigo_interno`) com o código da API pelo cadastro `PRODUTO`.
+- **Motivo:** dar à CCI a conferência item a item e aprender o de-para sem mexer no ERP do cliente.
+- **Consequências:** no Webposto o XML depende do anexo do cliente até a fase 4 (SEFAZ). Reimportar o XML apaga as ligações e os "não veio" da nota (são refeitos pela ligação automática). "Comparar preços" baixa o cadastro de produtos e 180 dias de itens de compra da empresa a cada clique. Evidência: `supabase/migrations/263_nf_manifestacao_fase3_xml.sql`, `supabase/functions/nf-xml`, `src/components/nf/PainelXmlNota.jsx`.
 
 ### D31 — Manifestação de Notas: fase 2 do porte do NotaOK (10/12/2026)
 

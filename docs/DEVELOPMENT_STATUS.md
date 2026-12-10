@@ -1,6 +1,6 @@
 # Estado do desenvolvimento — Portal CCI
 
-> **Última atualização:** 10/12/2026 · Manifestação de Notas fase 2 (1.48.0, migration 262 — ainda não aplicada) · versão do app **1.48.0** (topo de `public/novidades.json`).
+> **Última atualização:** 10/12/2026 · Manifestação de Notas fase 3 (1.49.0, migration 263 + Edge `nf-xml` — ainda não publicadas) · versão do app **1.49.0** (topo de `public/novidades.json`).
 > Método: leitura do código, das migrations e do histórico git; `npm test` e `npm run lint` executados (sem correções). Uma funcionalidade só é "completa" se a implementação foi lida, não apenas porque a página existe.
 > Legenda: ✅ completo · 🟡 parcial · 🧪 mock/placeholder · 🗄 legado/não roteado · ⚠ problema · ❓ não verificado.
 
