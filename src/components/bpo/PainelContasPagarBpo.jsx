@@ -12,7 +12,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle, CalendarClock, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Circle, ListPlus,
+  AlertTriangle, CalendarClock, CalendarDays, CalendarRange, CheckCircle2, ChevronLeft, ChevronRight, Circle, List, ListPlus,
   Clock, Landmark, Loader2, Search, Settings2, Tag, Undo2, X,
   Ban, Copy, FilePlus2, FileText, MessageCircle, Pencil, Printer, Repeat, UserRound,
 } from 'lucide-react';
@@ -438,70 +438,133 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
           sub="incluídas no banco pela CCI" onClick={() => irPara('todas', { prazo: 'todos', sit: 'incluida' })} />
       </div>
 
-      {/* Abas + filtros */}
-      <div className="rounded-2xl border border-gray-200/60 bg-white p-3 shadow-sm">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="inline-flex w-full rounded-xl bg-gray-100 p-1 lg:w-auto" role="tablist">
-            {[['dia', `Do dia`], ['agenda', 'Agenda'], ['todas', 'Todas'], ...(ehAdmin ? [['recorrentes', 'Recorrentes']] : [])].map(([k, r]) => (
-              <button key={k} type="button" role="tab" aria-selected={aba === k} onClick={() => setAba(k)}
-                className={`flex-1 rounded-lg px-4 py-2 text-sm font-semibold transition lg:flex-none ${aba === k ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}>
-                {r}
-                {k === 'recorrentes' && lembretesDoDia(recDaEmpresa, hoje).length > 0 && (
-                  <span className="ml-1.5 rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-bold text-white" title="Contas recorrentes a lançar">
-                    {lembretesDoDia(recDaEmpresa, hoje).length}
-                  </span>
+      {/* Abas no modelo "pasta" + busca/filtros na MESMA linha (sem faixa vazia). A aba
+          ativa encaixa no painel logo abaixo, que traz o cabeçalho dela: barra do dia,
+          calendário, prazos (Todas) ou a explicação (Recorrentes). Contador = o que a aba
+          lista com os filtros atuais; em Recorrentes, as contas a lançar hoje (roxo =
+          pede ação). Setas ←/→, Home e End trocam de aba (padrão de tablist). */}
+      {(() => {
+        const abas = [
+          ['dia', 'Do dia', CalendarDays, filtrada.filter(t => t.dia === diaAtual).length],
+          ['agenda', 'Agenda', CalendarRange, filtrada.filter(t => (diaSel ? t.dia === diaSel : t.dia?.startsWith(mes))).length],
+          ['todas', 'Todas', List, filtrada.length],
+          ...(ehAdmin ? [['recorrentes', 'Recorrentes', Repeat, lembretesDoDia(recDaEmpresa, hoje).length]] : []),
+        ];
+        const teclaAba = (e) => {
+          const ks = abas.map(a => a[0]);
+          const i = ks.indexOf(aba);
+          const prox = { ArrowRight: ks[(i + 1) % ks.length], ArrowLeft: ks[(i - 1 + ks.length) % ks.length], Home: ks[0], End: ks[ks.length - 1] }[e.key];
+          if (!prox) return;
+          e.preventDefault();
+          setAba(prox);
+          document.getElementById(`cp-aba-${prox}`)?.focus();
+        };
+        const nVencidas = filtrada.filter(t => t.vencida).length;
+        const prazos = [['todos', 'Todas', filtrada.length], ['vencidas', 'Vencidas', nVencidas], ['futuras', 'A vencer', filtrada.length - nVencidas]];
+        return (
+          <div>
+            <div className="flex flex-col-reverse gap-2 lg:flex-row lg:items-end lg:justify-between">
+              <div className="relative z-10 -mb-px flex items-end gap-1.5 overflow-x-auto" role="tablist" aria-label="Visões das contas a pagar" onKeyDown={teclaAba}>
+                {abas.map((item) => {
+                  const [k, r, Icone, n] = item; // no corpo: o lint não vê `Icone` usado como componente na assinatura
+                  const ativa = aba === k;
+                  const alerta = k === 'recorrentes';
+                  return (
+                    <button key={k} id={`cp-aba-${k}`} type="button" role="tab" aria-selected={ativa} tabIndex={ativa ? 0 : -1}
+                      onClick={() => setAba(k)} title={alerta && n ? `${n} conta(s) recorrente(s) a lançar hoje` : undefined}
+                      className={`relative inline-flex shrink-0 items-center gap-2 rounded-t-xl border px-4 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/60 ${ativa
+                        // Faixa de destaque = sombra interna de 3px no topo: segue o arredondamento
+                        // da própria aba (o elemento separado ficava com cantos e alinhamento tortos).
+                        // Sem borda no topo (a sombra é a borda); +1px no padding mantém a altura.
+                        // Fundo explícito (não `bg-white`): no escuro o index.css pinta todo
+                        // `button.bg-white` com a cor de campo (#0f172a) e a aba destoava do painel
+                        // (cartão = #1e293b).
+                        ? 'border-x border-t-0 border-b-0 border-gray-200/60 bg-[#ffffff] pt-[11px] text-gray-900 shadow-[inset_0_3px_0_0_var(--color-teal-600)] dark:bg-[#1e293b]'
+                        : 'border-transparent bg-gray-100/70 text-gray-500 hover:bg-gray-100 hover:text-gray-800'}`}>
+                      <Icone className={`h-4 w-4 ${ativa ? 'text-teal-600' : ''}`} aria-hidden="true" />
+                      {r}
+                      {n > 0 && (
+                        <span className={`min-w-[1.375rem] rounded-full px-1.5 py-0.5 text-center text-[11px] font-bold tabular-nums ${alerta
+                          ? 'bg-violet-600 text-white'
+                          : ativa ? 'bg-teal-600 text-white' : 'bg-gray-200 text-gray-600'}`}>
+                          {n}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto_auto] lg:flex lg:items-center lg:pb-1.5">
+                <label className="relative block min-w-0">
+                  <span className="sr-only">Buscar</span>
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" aria-hidden="true" />
+                  <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Fornecedor, documento…"
+                    className="h-9 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-8 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 lg:w-60" />
+                  {busca && (
+                    <button type="button" onClick={() => setBusca('')} aria-label="Limpar busca"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-gray-400 hover:text-gray-700">
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </label>
+                {aba !== 'recorrentes' && <select value={filtroSit} onChange={e => setFiltroSit(e.target.value)} aria-label="Situação"
+                  className="h-9 rounded-lg border border-gray-200 bg-white px-3 text-sm">
+                  <option value="todas">Todas as situações</option>
+                  <option value="a_incluir">A incluir no banco</option>
+                  <option value="incluida">Aguardando autorização</option>
+                  <option value="autorizada">Autorizadas</option>
+                </select>}
+                {multiEmpresa && (
+                  <select value={empresaFiltro} onChange={e => setEmpresaFiltro(e.target.value)} aria-label="Empresa"
+                    className="h-9 min-w-0 rounded-lg border border-gray-200 bg-white px-3 text-sm lg:max-w-56">
+                    <option value="">Todas as empresas</option>
+                    {empresas.map(e => <option key={e.id} value={e.id}>{e.nome}</option>)}
+                  </select>
                 )}
-              </button>
-            ))}
-          </div>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto_auto] lg:flex lg:items-center">
-            <label className="relative block min-w-0">
-              <span className="sr-only">Buscar</span>
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" aria-hidden="true" />
-              <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Fornecedor, documento…"
-                className="h-10 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 lg:w-60" />
-            </label>
-            {aba !== 'recorrentes' && <select value={filtroSit} onChange={e => setFiltroSit(e.target.value)} aria-label="Situação"
-              className="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm">
-              <option value="todas">Todas as situações</option>
-              <option value="a_incluir">A incluir no banco</option>
-              <option value="incluida">Aguardando autorização</option>
-              <option value="autorizada">Autorizadas</option>
-            </select>}
-            {multiEmpresa && (
-              <select value={empresaFiltro} onChange={e => setEmpresaFiltro(e.target.value)} aria-label="Empresa"
-                className="h-10 min-w-0 rounded-lg border border-gray-200 bg-white px-3 text-sm lg:max-w-56">
-                <option value="">Todas as empresas</option>
-                {empresas.map(e => <option key={e.id} value={e.id}>{e.nome}</option>)}
-              </select>
-            )}
-          </div>
-        </div>
-        {aba === 'todas' && (
-          <div className="mt-3 flex flex-wrap gap-2">
-            {[['todos', 'Todas'], ['vencidas', 'Vencidas'], ['futuras', 'A vencer']].map(([k, r]) => (
-              <button key={k} type="button" onClick={() => setPrazo(k)} aria-pressed={prazo === k}
-                className={`rounded-full px-3 py-1 text-xs font-semibold ring-1 transition ${prazo === k ? 'bg-blue-700 text-white ring-blue-700' : 'bg-white text-gray-700 ring-gray-200 hover:bg-gray-50'}`}>
-                {r}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+              </div>
+            </div>
 
-      {aba === 'dia' && (
-        <BarraDia dia={diaAtual} setDia={setDiaPag} hoje={hoje} diaDoDia={diaDoDia} titulos={visiveis}
-          dias={diasAtivos} diasDiferentes={diasDiferentes} pendentesCiclo={pendentesCiclo}
-          ehAdmin={ehAdmin} onMontar={() => { setErroAcao(null); setMontar(true); }}
-          onConfigurar={() => { setErroAcao(null); setConfigurar(true); }}
-          onForaDoSistema={() => { setErroAcao(null); setEditAvulso({}); }}
-          onRelatorio={() => setRelatorio(true)} />
-      )}
-
-      {aba === 'agenda' && (
-        <CalendarioMes mes={mes} setMes={(m) => { setMes(m); setDiaSel(null); }} hoje={hoje} titulos={filtrada} dias={diasAtivos}
-          diaSel={diaSel} setDiaSel={setDiaSel} celular={celular} recorrentes={ehAdmin ? recDaEmpresa : []} />
-      )}
+            <div role="tabpanel" aria-labelledby={`cp-aba-${aba}`}
+              // Canto superior esquerdo sempre reto: a 1ª aba fica colada nele (arredondado
+              // só com ela ativa abria um vão embaixo dela quando outra aba estava ativa).
+              className="rounded-2xl rounded-tl-none border border-gray-200/60 bg-white shadow-sm">
+              {aba === 'dia' && (
+                <BarraDia embutido dia={diaAtual} setDia={setDiaPag} hoje={hoje} diaDoDia={diaDoDia} titulos={visiveis}
+                  dias={diasAtivos} diasDiferentes={diasDiferentes} pendentesCiclo={pendentesCiclo}
+                  ehAdmin={ehAdmin} onMontar={() => { setErroAcao(null); setMontar(true); }}
+                  onConfigurar={() => { setErroAcao(null); setConfigurar(true); }}
+                  onForaDoSistema={() => { setErroAcao(null); setEditAvulso({}); }}
+                  onRelatorio={() => setRelatorio(true)} />
+              )}
+              {aba === 'agenda' && (
+                <CalendarioMes embutido mes={mes} setMes={(m) => { setMes(m); setDiaSel(null); }} hoje={hoje} titulos={filtrada} dias={diasAtivos}
+                  diaSel={diaSel} setDiaSel={setDiaSel} celular={celular} recorrentes={ehAdmin ? recDaEmpresa : []} />
+              )}
+              {aba === 'todas' && (
+                <div className="flex flex-wrap items-center gap-2 p-3 sm:p-4">
+                  <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Prazo</span>
+                  {prazos.map(([k, r, n]) => (
+                    <button key={k} type="button" onClick={() => setPrazo(k)} aria-pressed={prazo === k}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ring-1 transition ${prazo === k ? 'bg-teal-600 text-white ring-teal-600' : 'bg-white text-gray-700 ring-gray-200 hover:bg-gray-50'}`}>
+                      {r}
+                      <span className={`tabular-nums ${prazo === k ? 'text-teal-50' : 'text-gray-400'}`}>{n}</span>
+                    </button>
+                  ))}
+                  <span className="ml-auto text-sm font-semibold tabular-nums text-gray-700">
+                    {visiveis.length} conta(s) · {formatCurrency(visiveis.reduce((s, t) => s + (Number(t.valor) || 0), 0))}
+                  </span>
+                </div>
+              )}
+              {aba === 'recorrentes' && (
+                <p className="p-3 text-sm text-gray-600 sm:p-4">
+                  Contas que se repetem (aluguel, energia, impostos…) e precisam ser <strong className="font-semibold text-gray-800">lançadas no sistema</strong> do cliente.
+                  Cada ocorrência fica pendente até ser marcada como lançada — ou como &quot;não haverá&quot; no mês.
+                </p>
+              )}
+            </div>
+          </div>
+        );
+      })()}
       {aba === 'agenda' && ehAdmin && diaSel && (
         <SecaoRecorrentes titulo="Contas recorrentes deste dia" subtitulo="Pelo dia de pagamento (vencimento no fim de semana/feriado vai para o próximo dia útil)"
           itens={recDaEmpresa.filter(o => o.vencimentoEfetivo === diaSel)} empresas={empresas}
@@ -621,7 +684,7 @@ function CardResumo({ rotulo, lista, Icone, tom, sub, onClick, destaque }) {
 }
 
 // ─── Calendário do mês (agenda) ──────────────────────────────
-function CalendarioMes({ mes, setMes, hoje, titulos, dias, diaSel, setDiaSel, celular, recorrentes = [] }) {
+function CalendarioMes({ mes, setMes, hoje, titulos, dias, diaSel, setDiaSel, celular, recorrentes = [], embutido = false }) {
   const [ano, m] = mes.split('-').map(Number);
   const primeiro = new Date(ano, m - 1, 1);
   const diasNoMes = new Date(ano, m, 0).getDate();
@@ -651,7 +714,7 @@ function CalendarioMes({ mes, setMes, hoje, titulos, dias, diaSel, setDiaSel, ce
   for (let d = 1; d <= diasNoMes; d++) celulas.push(`${mes}-${String(d).padStart(2, '0')}`);
 
   return (
-    <div className="rounded-2xl border border-gray-200/60 bg-white p-3 shadow-sm sm:p-4">
+    <div className={embutido ? 'p-3 sm:p-4' : 'rounded-2xl border border-gray-200/60 bg-white p-3 shadow-sm sm:p-4'}>
       <div className="mb-3 flex items-center justify-between gap-2">
         <button type="button" onClick={() => mover(-1)} aria-label="Mês anterior" className="flex h-9 w-9 items-center justify-center rounded-lg border border-gray-200 hover:bg-gray-50">
           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
@@ -1033,7 +1096,7 @@ function ChipProgramacao({ t, curto = false }) {
 }
 
 // ─── Barra do "Do dia": escolher o dia + resumo + montar ─────
-function BarraDia({ dia, setDia, hoje, diaDoDia, titulos, dias, diasDiferentes, pendentesCiclo, ehAdmin, onMontar, onConfigurar, onForaDoSistema, onRelatorio }) {
+function BarraDia({ dia, setDia, hoje, diaDoDia, titulos, dias, diasDiferentes, pendentesCiclo, ehAdmin, onMontar, onConfigurar, onForaDoSistema, onRelatorio, embutido = false }) {
   const cont = { vencida: [], antecipada: [], no_dia: [] };
   titulos.forEach(t => {
     const r = relacaoComDia(t, dia);
@@ -1048,7 +1111,7 @@ function BarraDia({ dia, setDia, hoje, diaDoDia, titulos, dias, diasDiferentes, 
     </div>
   );
   return (
-    <div className="rounded-2xl border border-gray-200/60 bg-white p-3 shadow-sm sm:p-4">
+    <div className={embutido ? 'p-3 sm:p-4' : 'rounded-2xl border border-gray-200/60 bg-white p-3 shadow-sm sm:p-4'}>
       <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-gray-600">Dia de pagamento</label>
