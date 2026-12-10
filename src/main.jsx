@@ -3,9 +3,13 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
 import { hidratarRAM } from './services/webpostoCacheV3'
+import { aplicarTamanhoTextoSalvo } from './hooks/useTamanhoTexto'
 import { iniciarAtualizacaoPwa } from './pwaUpdate'
 // Escuta o 'beforeinstallprompt' desde o início (botão "Instalar app" do portal do cliente)
 import './lib/instalacaoPwa'
+
+// Acessibilidade: tamanho do texto escolhido pelo usuário (antes do 1º render)
+aplicarTamanhoTextoSalvo()
 
 // Autocorreção do PWA: se o CSS não veio (ex.: o service worker guardou o
 // index.html no lugar do .css durante um deploy — o rewrite SPA da Vercel

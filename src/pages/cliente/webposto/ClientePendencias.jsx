@@ -16,6 +16,7 @@ import PageHeader from '../../../components/ui/PageHeader';
 import Modal from '../../../components/ui/Modal';
 import Toast from '../../../components/ui/Toast';
 import ConversaPendencia from '../../../components/pendencias/ConversaPendencia';
+import ControleTamanhoTexto from '../../../components/ui/ControleTamanhoTexto';
 import { ListaAnexos } from '../../../components/pendencias/AnexosPendencia';
 import { useClienteSession } from '../../../hooks/useAuth';
 import { useAtualizacaoAutomatica } from '../../../hooks/useAtualizacaoAutomatica';
@@ -262,7 +263,7 @@ export default function ClientePendencias() {
               placeholder="Sua resposta..."
               rows={2}
               onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) enviarResposta(aberta); }}
-              className="flex-1 rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 text-gray-900 dark:text-gray-100 px-3 py-2 text-[13px] focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 resize-none" />
+              className="flex-1 rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 text-gray-900 dark:text-gray-100 px-3 py-2 texto-leitura focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 resize-none" />
             <button onClick={() => enviarResposta(aberta)}
               disabled={enviando === aberta.id || !(textosResposta[aberta.id] || '').trim()}
               aria-label="Enviar resposta"
@@ -297,9 +298,11 @@ export default function ClientePendencias() {
                 {aberta.mostrar_ate && aberta.status !== 'resolvida' && (
                   <span className="text-amber-700 dark:text-amber-400">⏳ resolver até {svc.fmtDataHora(aberta.mostrar_ate)}</span>
                 )}
+                {/* Acessibilidade: aumenta a descrição, as mensagens e o campo de resposta */}
+                <ControleTamanhoTexto className="ml-auto" />
               </div>
               {aberta.descricao && (
-                <p className="text-[13px] text-gray-700 dark:text-gray-300 whitespace-pre-wrap">{aberta.descricao}</p>
+                <p className="texto-leitura text-gray-700 dark:text-gray-300 whitespace-pre-wrap break-words">{aberta.descricao}</p>
               )}
               {anexos.length > 0 && (
                 <div>

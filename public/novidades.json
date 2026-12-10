@@ -2,6 +2,25 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.46.0",
+      "data": "2026-12-10",
+      "resumo": "Texto maior e ajustável nas pendências, e novas abas em Contas a pagar.",
+      "itens": [
+        {
+          "tipo": "novidade",
+          "publico": "cliente",
+          "titulo": "Tamanho do texto nas pendências",
+          "descricao": "As mensagens das pendências ficaram maiores. Para ler com mais conforto, use os botões A A A na pendência aberta e escolha entre texto normal, grande ou muito grande — a escolha fica salva no aparelho."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "todos",
+          "titulo": "Abas de Contas a pagar mais claras",
+          "descricao": "As abas Do dia, Agenda, Todas e Recorrentes ganharam ícones e contadores, e a busca e os filtros ficam na mesma linha. Em Todas, os filtros de prazo mostram quantas contas há em cada um."
+        }
+      ]
+    },
+    {
       "versao": "1.45.0",
       "data": "2026-12-10",
       "resumo": "Sobras e faltas por funcionário no Fechamento de caixa, Pendências mais fáceis de acompanhar e filtros em pills no celular.",

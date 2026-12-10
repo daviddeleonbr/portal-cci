@@ -602,3 +602,14 @@ html.dark .vidro-liquido {
   .vidro-liquido, .vidro-liquido.vidro-refrata { background: #ffffff; -webkit-backdrop-filter: none; backdrop-filter: none; }
   html.dark .vidro-liquido { background: #111a2c; }
 }
+
+/* ─── Acessibilidade: "Tamanho do texto" (hooks/useTamanhoTexto) ───────────────
+   Textos de leitura (mensagens, descrições, campo de resposta). O sistema usa px
+   fixos, então a fonte do navegador não muda nada: a preferência vira
+   html[data-tamanho-texto] e estas classes escalam por ela. */
+.texto-leitura { font-size: 15px; line-height: 1.6; }
+.texto-leitura-meta { font-size: 11px; }
+html[data-tamanho-texto="grande"] .texto-leitura { font-size: 17px; line-height: 1.6; }
+html[data-tamanho-texto="grande"] .texto-leitura-meta { font-size: 12.5px; }
+html[data-tamanho-texto="muito_grande"] .texto-leitura { font-size: 20px; line-height: 1.55; }
+html[data-tamanho-texto="muito_grande"] .texto-leitura-meta { font-size: 14px; }
