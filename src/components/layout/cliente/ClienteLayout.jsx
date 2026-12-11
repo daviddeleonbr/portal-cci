@@ -58,13 +58,14 @@ export default function ClienteLayout() {
           onClick={() => setMobileOpen(false)} aria-hidden="true" />
       )}
 
-      <MolduraConteudo portal="cliente" />
       <ClienteSidebar
         mobileOpen={mobileOpen}
         onMobileClose={() => setMobileOpen(false)}
         badges={badges}
       />
-      {/* Margem = largura recolhida; a sidebar expandida (hover) sobrepõe o conteúdo */}
+      {/* Depois da barra (peer): no "Expandir ao passar o mouse" acompanha a largura dela */}
+      <MolduraConteudo portal="cliente" />
+      {/* Margem = largura da barra; no "Expandir ao passar o mouse" acompanha a barra (peer-hover) e empurra o conteúdo */}
       <div className={`relative ${margemMenu} lg:mr-3 lg:transition-[margin] lg:duration-300`}>
         <ClienteHeader />
         {/* pb extra no mobile: espaço da barra inferior fixa (+ safe-area do iPhone).

@@ -127,13 +127,13 @@ export default function Sidebar({ mobileOpen = false, onMobileClose }) {
   const initials = nomeUsuario.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase();
 
   // Desktop (≥lg): igual ao Visor360 — recolhida (rail de ícones, 64px) por padrão
-  // e expande ao passar o mouse, SOBREPONDO o conteúdo (não empurra a página).
+  // e expande ao passar o mouse EMPURRANDO o conteúdo (a barra é `peer`; ver modoMenu.js).
   // Textos ficam montados e só esmaecem (FADE), então nada pula ao expandir.
   // Mobile (<lg): gaveta que desliza da lateral (largura cheia), aberta pelo
   // botão de menu do Header.
   return (
     <aside data-menu-lateral=""
-      className={`group fixed left-0 top-0 z-40 flex h-screen w-[260px] flex-col overflow-hidden bg-white border-r border-gray-200/70 lg:border-r-0 transition-[width,transform] duration-300 ease-in-out
+      className={`peer group fixed left-0 top-0 z-40 flex h-screen w-[260px] flex-col overflow-hidden bg-white border-r border-gray-200/70 lg:border-r-0 transition-[width,transform] duration-300 ease-in-out
         ${mobileOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'} lg:translate-x-0
         ${cm.aside}`}
     >

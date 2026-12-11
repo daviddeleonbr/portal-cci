@@ -40,9 +40,10 @@ export default function AppLayout() {
           onClick={() => setMobileOpen(false)} aria-hidden="true" />
       )}
 
-      <MolduraConteudo portal="admin" />
       <Sidebar mobileOpen={mobileOpen} onMobileClose={() => setMobileOpen(false)} />
-      {/* Margem = largura da barra no modo atual; no "Expandir ao passar o mouse" ela sobrepõe o conteúdo */}
+      {/* Depois da barra (peer): no "Expandir ao passar o mouse" acompanha a largura dela */}
+      <MolduraConteudo portal="admin" />
+      {/* Margem = largura da barra no modo atual; no "Expandir ao passar o mouse" ela acompanha a barra (peer-hover) e empurra o conteúdo */}
       <div className={`relative ${margemMenu} lg:mr-3 lg:transition-[margin] lg:duration-300`}>
         <Header onMenuClick={() => setMobileOpen(true)} />
         {/* lg: 24px entre o conteúdo e a moldura nos 4 lados — esquerda: 8 de respiro da

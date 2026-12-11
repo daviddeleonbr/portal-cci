@@ -92,14 +92,14 @@ export default function ClienteSidebar({ mobileOpen, onMobileClose, badges = {} 
   }, [navigation]);
 
   // Desktop (≥lg): igual ao Visor360 — recolhida (rail de ícones, 64px) por padrão
-  // e expande ao passar o mouse, SOBREPONDO o conteúdo (não empurra a página).
+  // e expande ao passar o mouse EMPURRANDO o conteúdo (a barra é `peer`; ver modoMenu.js).
   // Mobile (<lg): gaveta de BAIXO PRA CIMA (botão "Mais" da ClienteBottomNav),
   // largura cheia, encostada logo acima da barra inferior — tocar "Mais" de
   // novo fecha. Os atalhos da barra não se repetem aqui (secoesMobile).
   return (
     <aside data-menu-lateral=""
       aria-label="Menu"
-      className={`group fixed z-40 flex flex-col overflow-hidden bg-white ease-in-out
+      className={`peer group fixed z-40 flex flex-col overflow-hidden bg-white ease-in-out
         inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] max-h-[calc(100dvh-4rem-env(safe-area-inset-bottom)-3.5rem)] w-full
         rounded-t-2xl border-t border-gray-200 shadow-[0_-12px_32px_-12px_rgba(15,23,42,0.25)]
         transition-[transform,opacity,visibility] duration-300

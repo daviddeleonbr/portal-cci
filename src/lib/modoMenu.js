@@ -1,7 +1,7 @@
 // Modo do menu lateral no desktop (≥lg) — "Controle do menu".
 //   expandido    → aberto fixo (260px), empurra o conteúdo
 //   recolhido    → só ícones (64px); item com submenu abre a caixa ao clicar
-//   hover        → só ícones; expande sobre o conteúdo ao passar o mouse (padrão)
+//   hover        → só ícones; ao passar o mouse expande e EMPURRA o conteúdo (padrão)
 //   opcoes       → só ícones; ao passar o mouse num item, caixa ao lado com o
 //                  nome e o submenu
 // Salvo no navegador por portal (admin / cliente). Celular: não se aplica
@@ -78,13 +78,15 @@ export function classesModoMenu(modo) {
       };
     default: // hover
       return {
-        aside: 'lg:w-16 lg:hover:w-[260px] lg:hover:shadow-2xl lg:hover:shadow-gray-900/10',
+        // A barra é `peer`: conteúdo e moldura (irmãos DEPOIS dela no layout) abrem
+        // espaço junto com ela — nada fica por baixo do menu.
+        aside: 'lg:w-16 lg:hover:w-[260px]',
         fade: 'whitespace-nowrap lg:opacity-0 lg:group-hover:opacity-100 lg:transition-opacity lg:duration-200',
         marca: 'lg:block lg:group-hover:opacity-0 transition-opacity duration-200',
         submenu: 'lg:hidden lg:group-hover:block',
         chevron: 'lg:opacity-0 lg:group-hover:opacity-100',
-        margem: 'lg:ml-16',
-        moldura: 'lg:left-[4.5rem]',
+        margem: 'lg:ml-16 lg:peer-hover:ml-[260px]',
+        moldura: 'lg:left-[4.5rem] lg:peer-hover:left-[268px]',
       };
   }
 }
