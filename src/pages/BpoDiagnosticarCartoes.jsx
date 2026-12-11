@@ -10,6 +10,7 @@ import * as autosystemService from '../services/autosystemService';
 import * as qualityApi from '../services/qualityApiService';
 import * as administradorasService from '../services/clienteAdministradorasService';
 import SeletorRedeBPO from '../components/ui/SeletorRedeBPO';
+import FiltrosFlutuantes from '../components/ui/FiltrosFlutuantes';
 import { formatCurrency } from '../utils/format';
 import {
   LAYOUTS, layoutPorChave, lerArquivoVendas, detectarLayout, adivinharColunas, sugerirAdquirente,
@@ -470,6 +471,7 @@ export default function BpoDiagnosticarCartoes() {
       )}
 
       {/* Filtros */}
+      <FiltrosFlutuantes ativos={(redeSel ? 1 : 0) + (empresaId ? 1 : 0)}>
       <div className="bg-white rounded-2xl border border-gray-200/60 shadow-sm p-5 space-y-4">
         <div className="flex items-center gap-2">
           <Stethoscope className="h-4 w-4 text-blue-600" />
@@ -515,6 +517,7 @@ export default function BpoDiagnosticarCartoes() {
           </div>
         </div>
       </div>
+      </FiltrosFlutuantes>
 
       {/* Origem das vendas das adquirentes */}
       <div className="flex flex-wrap gap-1 rounded-xl bg-white border border-gray-200/60 shadow-sm p-1 w-fit">

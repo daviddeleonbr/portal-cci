@@ -12,6 +12,7 @@ import {
   Receipt, Search, Wallet, X,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
+import AbasPagina from '../ui/AbasPagina';
 import Modal from '../ui/Modal';
 import BarraProgressoFetch from '../ui/BarraProgressoFetch';
 import * as crService from '../../services/bpoContasReceberService';
@@ -271,53 +272,47 @@ export default function PainelContasReceberBpo({ tipo, empresas, redeId = null, 
         </details>
       )}
 
-      {/* Visão + filtros */}
-      <div className="space-y-3 rounded-2xl border border-gray-200/60 bg-white p-3 shadow-sm">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="inline-flex w-full rounded-xl bg-gray-100 p-1 sm:w-auto" role="tablist">
-            {[['vencimento', 'Por vencimento'], ['cliente', 'Por cliente'], ...(multi ? [['empresa', 'Por empresa']] : [])].map(([k, r]) => (
-              <button key={k} type="button" role="tab" aria-selected={visao === k} onClick={() => setVisao(k)}
-                className={`flex-1 whitespace-nowrap rounded-lg px-1.5 py-2 text-[13px] font-semibold transition sm:flex-none sm:px-4 sm:text-sm ${visao === k ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600'}`}>
-                {r}
-              </button>
-            ))}
-          </div>
+      {/* Visão em abas (Excel na mesma linha) + painel colado com os filtros */}
+      <AbasPagina rotulo="Visões das contas a receber" ativa={visao} onTrocar={setVisao} margem="" alturaTotal={false}
+        abas={[['vencimento', 'Por vencimento'], ['cliente', 'Por cliente'], ...(multi ? [['empresa', 'Por empresa']] : [])].map(([id, rotulo]) => ({ id, rotulo }))}
+        direita={(
           <button type="button" onClick={exportar} disabled={!visiveis.length || cartaoPendente}
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-4 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+            className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-4 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50">
             <FileDown className="h-4 w-4" aria-hidden="true" /> Excel
           </button>
-        </div>
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_14rem_16rem]">
-          <label className="relative block">
-            <span className="sr-only">Buscar</span>
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" aria-hidden="true" />
-            <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Cliente, CPF/CNPJ, documento, autorização…"
-              className="h-11 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-base sm:text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100" />
-          </label>
-          <select value={faixa} onChange={e => setFaixa(e.target.value)} aria-label="Prazo" className="h-11 rounded-lg border border-gray-200 bg-white px-3 text-base sm:text-sm">
-            <option value="todas">Todos os prazos</option>
-            <option value="vencidos">Vencidos</option>
-            <option value="avencer">A vencer</option>
-            {FAIXAS.map(f => <option key={f.k} value={f.k}>{f.rotulo}</option>)}
-          </select>
-          {multi && (
-            <select value={empresaFiltro} onChange={e => setEmpresaFiltro(e.target.value)} aria-label="Empresa" className="h-11 rounded-lg border border-gray-200 bg-white px-3 text-base sm:text-sm">
-              <option value="">Todas as empresas</option>
-              {empresas.map(e => <option key={e.id} value={e.id}>{e.nome}</option>)}
+        )}>
+        <div className="space-y-3">
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_14rem_16rem]">
+            <label className="relative block">
+              <span className="sr-only">Buscar</span>
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" aria-hidden="true" />
+              <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Cliente, CPF/CNPJ, documento, autorização…"
+                className="h-11 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-base sm:text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100" />
+            </label>
+            <select value={faixa} onChange={e => setFaixa(e.target.value)} aria-label="Prazo" className="h-11 rounded-lg border border-gray-200 bg-white px-3 text-base sm:text-sm">
+              <option value="todas">Todos os prazos</option>
+              <option value="vencidos">Vencidos</option>
+              <option value="avencer">A vencer</option>
+              {FAIXAS.map(f => <option key={f.k} value={f.k}>{f.rotulo}</option>)}
             </select>
-          )}
+            {multi && (
+              <select value={empresaFiltro} onChange={e => setEmpresaFiltro(e.target.value)} aria-label="Empresa" className="h-11 rounded-lg border border-gray-200 bg-white px-3 text-base sm:text-sm">
+                <option value="">Todas as empresas</option>
+                {empresas.map(e => <option key={e.id} value={e.id}>{e.nome}</option>)}
+              </select>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-600">
+            <span><strong className="tabular-nums text-gray-900">{formatCurrency(soma(visiveis))}</strong> em {plural(contar(visiveis), 'título', 'títulos')}</span>
+            {filtrado && (
+              <button type="button" onClick={limpar} className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:text-blue-800">
+                <X className="h-3.5 w-3.5" aria-hidden="true" /> Limpar filtros
+              </button>
+            )}
+          </div>
+          <ListaAgrupada key={chaveLista} visao={visao} linhas={visiveis} hoje={hoje} multi={multi} carregandoCartao={cartaoPendente} onLote={setLote} />
         </div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-600">
-          <span><strong className="tabular-nums text-gray-900">{formatCurrency(soma(visiveis))}</strong> em {plural(contar(visiveis), 'título', 'títulos')}</span>
-          {filtrado && (
-            <button type="button" onClick={limpar} className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:text-blue-800">
-              <X className="h-3.5 w-3.5" aria-hidden="true" /> Limpar filtros
-            </button>
-          )}
-        </div>
-      </div>
-
-      <ListaAgrupada key={chaveLista} visao={visao} linhas={visiveis} hoje={hoje} multi={multi} carregandoCartao={cartaoPendente} onLote={setLote} />
+      </AbasPagina>
 
       <p className="text-xs text-gray-500">
         Títulos em aberto no sistema ({tipo === 'autosystem' ? 'Autosystem' : 'Webposto'}). Vencimentos em fim de semana ou feriado contam no próximo dia útil.

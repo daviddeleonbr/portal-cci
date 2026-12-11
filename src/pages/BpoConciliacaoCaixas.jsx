@@ -82,18 +82,18 @@ export default function BpoConciliacaoCaixas() {
 
       {error && <p className="no-print mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
 
-      <AbasPagina abas={ABAS} ativa={abaAtiva} onTrocar={setAbaAtiva} rotulo="Conciliação de caixas" />
-
-      {abaAtiva === 'relatorio' && (
-        <RelatorioGeralCaixas empresas={clientes} admin={{ ...base, selecao: selRelatorio, onSelecao: setSelRelatorio }} usuarioNome={usuarioNome} />
-      )}
-      {abaAtiva === 'alteracoes' && <BpoAlteracoesCaixas hideHeader />}
-      {abaAtiva === 'cartoes' && <BpoAnaliseCartoes />}
-      {abaAtiva === 'diagnosticar' && <BpoDiagnosticarCartoes />}
-      {abaAtiva === 'sangrias' && (
-        <ConsultaSangrias empresas={clientes} admin={{ ...base, selecao: selConsulta, onSelecao: setSelConsulta }} />
-      )}
-      {abaAtiva === 'resumo' && <ResumoCaixa empresas={clientes} usuarioNome={usuarioNome} />}
+      <AbasPagina abas={ABAS} ativa={abaAtiva} onTrocar={setAbaAtiva} rotulo="Conciliação de caixas">
+        {abaAtiva === 'relatorio' && (
+          <RelatorioGeralCaixas empresas={clientes} admin={{ ...base, selecao: selRelatorio, onSelecao: setSelRelatorio }} usuarioNome={usuarioNome} />
+        )}
+        {abaAtiva === 'alteracoes' && <BpoAlteracoesCaixas hideHeader />}
+        {abaAtiva === 'cartoes' && <BpoAnaliseCartoes />}
+        {abaAtiva === 'diagnosticar' && <BpoDiagnosticarCartoes />}
+        {abaAtiva === 'sangrias' && (
+          <ConsultaSangrias empresas={clientes} admin={{ ...base, selecao: selConsulta, onSelecao: setSelConsulta }} />
+        )}
+        {abaAtiva === 'resumo' && <ResumoCaixa empresas={clientes} usuarioNome={usuarioNome} />}
+      </AbasPagina>
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowDownLeft, Loader2, RefreshCw } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
 import SeletorRedeBPO from '../components/ui/SeletorRedeBPO';
+import FiltrosFlutuantes from '../components/ui/FiltrosFlutuantes';
 import PainelContasReceberBpo from '../components/bpo/PainelContasReceberBpo';
 import * as clientesService from '../services/clientesService';
 import * as mapService from '../services/mapeamentoService';
@@ -66,7 +67,8 @@ export default function BpoContasReceber() {
         )}
       </PageHeader>
 
-      <div className="mb-4 rounded-xl border border-gray-200/60 bg-white p-4 shadow-sm">
+      <FiltrosFlutuantes className="mb-4" ativos={redeSel ? 1 : 0}>
+      <div className="rounded-xl border border-gray-200/60 bg-white p-4 shadow-sm">
         <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-gray-500">Rede</label>
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1 lg:max-w-xl">
@@ -77,6 +79,7 @@ export default function BpoContasReceber() {
         </div>
         {erro && <p className="mt-2 text-xs text-red-600">{erro}</p>}
       </div>
+      </FiltrosFlutuantes>
 
       {redeSel && empresas.length > 0 ? (
         <PainelContasReceberBpo key={`${redeSel.tipo}:${redeSel.id}`} tipo={redeSel.tipo} empresas={empresas}

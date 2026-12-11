@@ -96,6 +96,7 @@ const ABAS = [
 import PageHeader from '../../../components/ui/PageHeader';
 import SkeletonComercial from '../../../components/vendas/SkeletonComercial';
 import Modal from '../../../components/ui/Modal';
+import AbasPagina from '../../../components/ui/AbasPagina';
 import { useClienteSession } from '../../../hooks/useAuth';
 import { useEmpresaAtiva } from '../../../contexts/EmpresaAtivaContext';
 import EmpresaSeletorCompartilhado from '../../../components/vendas/EmpresaMultiSelect';
@@ -1815,840 +1816,756 @@ export default function ClienteComercialVendas() {
         </button>
       </PageHeader>
 
-      {/* Abas */}
-      <div className="bg-white rounded-xl border border-gray-100 mb-4 overflow-hidden">
-        {/* Mobile: grid 2x2 sem scroll */}
-        <div className="sm:hidden grid grid-cols-2 gap-1 p-1.5">
-          {ABAS.map(a => {
-            const Icon = a.icone;
-            const ativo = aba === a.key;
-            const qtd = a.categoria
-              ? (totaisGerais.porCat[a.categoria]?.itens || 0)
-              : totaisGerais.totalItens;
-            return (
-              <button key={a.key} onClick={() => setAba(a.key)}
-                className={`flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-left transition-all min-h-[44px] ${
-                  ativo
-                    ? 'bg-blue-100 text-blue-700 ring-1 ring-blue-200'
-                    : 'bg-gray-50/60 text-gray-600 active:bg-gray-100'
-                }`}>
-                <Icon className="h-4 w-4 flex-shrink-0" />
-                <span className="text-[12px] font-medium truncate flex-1">{a.labelCurto}</span>
-                <span className={`text-[10px] font-semibold tabular-nums px-1.5 py-0.5 rounded-full flex-shrink-0 ${
-                  ativo ? 'bg-white/70' : 'bg-white text-gray-500'
-                }`}>
-                  {formatNumero(qtd)}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Desktop (sm+): linha horizontal */}
-        <div className="hidden sm:flex items-center gap-1 px-2 border-b border-gray-100 overflow-x-auto">
-          {ABAS.map(a => {
-            const Icon = a.icone;
-            const ativo = aba === a.key;
-            const qtd = a.categoria
-              ? (totaisGerais.porCat[a.categoria]?.itens || 0)
-              : totaisGerais.totalItens;
-            return (
-              <button key={a.key} onClick={() => setAba(a.key)}
-                className={`flex items-center gap-2 px-4 py-3 text-[12.5px] font-medium border-b-2 transition-colors whitespace-nowrap ${
-                  ativo
-                    ? 'border-blue-600 text-blue-700'
-                    : 'border-transparent text-gray-500 hover:text-gray-800 hover:bg-gray-50/60'
-                }`}>
-                <Icon className="h-4 w-4 flex-shrink-0" />
-                <span>{a.label}</span>
-                <span className={`text-[10.5px] tabular-nums ${ativo ? 'text-blue-500' : 'text-gray-400'}`}>· {formatNumero(qtd)}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Cards de lucro bruto + Projeção (apenas na Visão geral) */}
-      {aba === 'geral' && (() => {
-        const projetar = (total) => {
-          if (!projParams?.dec || projParams.dec <= 0) return total;
-          return total * (projParams.diasAtual / projParams.dec);
-        };
-        const cats3 = CATEGORIAS.filter(c => ['combustivel', 'automotivos', 'conveniencia'].includes(c.key));
-        // Série Global de margem 12m: agrega fat e lucro das 3 categorias
-        // por ano_mes e recalcula margem (não dá pra somar margens).
-        const serieGlobalMargem = (() => {
-          const mapa = new Map();
-          ['combustivel', 'automotivos', 'conveniencia'].forEach(k => {
-            (seriesEvolucaoPorCategoria?.[k] || []).forEach(p => {
-              const cur = mapa.get(p.ano_mes) || { ano_mes: p.ano_mes, rotulo: p.rotulo, faturamento: 0, lucro: 0 };
-              cur.faturamento += Number(p.faturamento) || 0;
-              cur.lucro       += Number(p.lucro)       || 0;
-              mapa.set(p.ano_mes, cur);
+      {/* Abas (no celular o rótulo curto; a quantidade de itens vai junto do
+          rótulo, não no contador, p/ não virar "999+") */}
+      <AbasPagina rotulo="Vendas" ativa={aba} onTrocar={setAba}
+        abas={ABAS.map(a => {
+          const qtd = a.categoria
+            ? (totaisGerais.porCat[a.categoria]?.itens || 0)
+            : totaisGerais.totalItens;
+          return {
+            id: a.key, Icon: a.icone,
+            rotulo: (<>
+              <span className="sm:hidden">{a.labelCurto}</span>
+              <span className="hidden sm:inline">{a.label}</span>
+              <span className="text-[10.5px] font-normal tabular-nums text-gray-400">· {formatNumero(qtd)}</span>
+            </>),
+          };
+        })}>
+        {/* Cards de lucro bruto + Projeção (apenas na Visão geral) */}
+        {aba === 'geral' && (() => {
+          const projetar = (total) => {
+            if (!projParams?.dec || projParams.dec <= 0) return total;
+            return total * (projParams.diasAtual / projParams.dec);
+          };
+          const cats3 = CATEGORIAS.filter(c => ['combustivel', 'automotivos', 'conveniencia'].includes(c.key));
+          // Série Global de margem 12m: agrega fat e lucro das 3 categorias
+          // por ano_mes e recalcula margem (não dá pra somar margens).
+          const serieGlobalMargem = (() => {
+            const mapa = new Map();
+            ['combustivel', 'automotivos', 'conveniencia'].forEach(k => {
+              (seriesEvolucaoPorCategoria?.[k] || []).forEach(p => {
+                const cur = mapa.get(p.ano_mes) || { ano_mes: p.ano_mes, rotulo: p.rotulo, faturamento: 0, lucro: 0 };
+                cur.faturamento += Number(p.faturamento) || 0;
+                cur.lucro       += Number(p.lucro)       || 0;
+                mapa.set(p.ano_mes, cur);
+              });
             });
-          });
-          return Array.from(mapa.values())
-            .sort((a, b) => a.ano_mes.localeCompare(b.ano_mes))
-            .map(p => ({ ...p, margemPct: p.faturamento > 0 ? (p.lucro / p.faturamento) * 100 : 0 }));
-        })();
-        return (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
-            {cats3.map(c => {
-              const dados = totaisGerais.porCat[c.key] || { lucro: 0, valor: 0, custo: 0 };
-              const dadosAA = totaisAnoAnterior.porCat[c.key] || { lucro: 0, valor: 0, custo: 0 };
-              const margem = dados.valor > 0 ? dados.lucro / dados.valor : 0;
-              return (
-                <KpiLucro key={c.key} cat={c}
-                  lucro={dados.lucro}
-                  lucroProjecao={projetar(dados.lucro)}
-                  margem={margem}
-                  lucroAnoAnterior={dadosAA.lucro}
-                  faturamento={dados.valor}
-                  faturamentoProjecao={projetar(dados.valor)}
-                  qtd={c.key === 'combustivel' ? dados.qtd : (dados.itens || dados.qtd)}
-                  serieMargem={seriesEvolucaoPorCategoria?.[c.key]}
-                />
-              );
-            })}
-            <KpiLucroGlobal
-              lucro={totaisGerais.totalLucro}
-              lucroProjecao={projetar(totaisGerais.totalLucro)}
-              margem={totaisGerais.totalValor > 0 ? totaisGerais.totalLucro / totaisGerais.totalValor : 0}
-              lucroAnoAnterior={totaisAnoAnterior.totalLucro}
-              faturamento={totaisGerais.totalValor}
-              faturamentoProjecao={projetar(totaisGerais.totalValor)}
-              serieMargem={serieGlobalMargem}
-            />
-          </div>
-        );
-      })()}
+            return Array.from(mapa.values())
+              .sort((a, b) => a.ano_mes.localeCompare(b.ano_mes))
+              .map(p => ({ ...p, margemPct: p.faturamento > 0 ? (p.lucro / p.faturamento) * 100 : 0 }));
+          })();
+          return (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+              {cats3.map(c => {
+                const dados = totaisGerais.porCat[c.key] || { lucro: 0, valor: 0, custo: 0 };
+                const dadosAA = totaisAnoAnterior.porCat[c.key] || { lucro: 0, valor: 0, custo: 0 };
+                const margem = dados.valor > 0 ? dados.lucro / dados.valor : 0;
+                return (
+                  <KpiLucro key={c.key} cat={c}
+                    lucro={dados.lucro}
+                    lucroProjecao={projetar(dados.lucro)}
+                    margem={margem}
+                    lucroAnoAnterior={dadosAA.lucro}
+                    faturamento={dados.valor}
+                    faturamentoProjecao={projetar(dados.valor)}
+                    qtd={c.key === 'combustivel' ? dados.qtd : (dados.itens || dados.qtd)}
+                    serieMargem={seriesEvolucaoPorCategoria?.[c.key]}
+                  />
+                );
+              })}
+              <KpiLucroGlobal
+                lucro={totaisGerais.totalLucro}
+                lucroProjecao={projetar(totaisGerais.totalLucro)}
+                margem={totaisGerais.totalValor > 0 ? totaisGerais.totalLucro / totaisGerais.totalValor : 0}
+                lucroAnoAnterior={totaisAnoAnterior.totalLucro}
+                faturamento={totaisGerais.totalValor}
+                faturamentoProjecao={projetar(totaisGerais.totalValor)}
+                serieMargem={serieGlobalMargem}
+              />
+            </div>
+          );
+        })()}
 
-      {/* Resumo por posto (apenas Realizado) — só Visão geral */}
-      {aba === 'geral' && arvoreVisivel.length > 0 && (
-        <TabelaPostoCategoria
-          arvore={arvoreVisivel}
-          multiEmpresa={multiEmpresa}
-          onAbrirDetalhe={(empresa) => setDetalheCatModal({ empresa })}
-        />
-      )}
+        {/* Resumo por posto (apenas Realizado) — só Visão geral */}
+        {aba === 'geral' && arvoreVisivel.length > 0 && (
+          <TabelaPostoCategoria
+            arvore={arvoreVisivel}
+            multiEmpresa={multiEmpresa}
+            onAbrirDetalhe={(empresa) => setDetalheCatModal({ empresa })}
+          />
+        )}
 
-      {/* Detalhamento de informações por setor — só Visão geral.
-          Toggle entre Combustíveis / Automotivos / Conveniência,
-          tabela ranqueada por posto com KPIs lado a lado. */}
-      {aba === 'geral' && arvoreVisivel.length > 0 && (
-        <DetalhamentoSetor arvore={arvoreVisivel} />
-      )}
+        {/* Detalhamento de informações por setor — só Visão geral.
+            Toggle entre Combustíveis / Automotivos / Conveniência,
+            tabela ranqueada por posto com KPIs lado a lado. */}
+        {aba === 'geral' && arvoreVisivel.length > 0 && (
+          <DetalhamentoSetor arvore={arvoreVisivel} />
+        )}
 
-      {/* Cards específicos da aba Combustíveis — layout estilo dashboard:
-          4 KPIs + card lateral "Resumo geral do mês" com tabela de
-          combustíveis (Litros, Lucro bruto, L.B./litro). */}
-      {aba === 'combustivel' && (() => {
-        const d  = totaisGerais.porCat.combustivel       || { qtd: 0, valor: 0, lucro: 0 };
-        const aa = totaisAnoAnterior.porCat.combustivel  || { qtd: 0, valor: 0, lucro: 0 };
-        const margem      = d.valor  > 0 ? d.lucro  / d.valor  : 0;
-        const margemAA    = aa.valor > 0 ? aa.lucro / aa.valor : 0;
-        const luPorL      = d.qtd    > 0 ? d.lucro  / d.qtd    : 0;
-        const luPorLAA    = aa.qtd   > 0 ? aa.lucro / aa.qtd   : 0;
-        // Projeção do mês (mesmo fator usado na Visão geral) — escopo local
-        // pra esse IIFE.
-        const projetar = (total) => {
-          if (!projParams?.dec || projParams.dec <= 0) return total;
-          return total * (projParams.diasAtual / projParams.dec);
-        };
+        {/* Cards específicos da aba Combustíveis — layout estilo dashboard:
+            4 KPIs + card lateral "Resumo geral do mês" com tabela de
+            combustíveis (Litros, Lucro bruto, L.B./litro). */}
+        {aba === 'combustivel' && (() => {
+          const d  = totaisGerais.porCat.combustivel       || { qtd: 0, valor: 0, lucro: 0 };
+          const aa = totaisAnoAnterior.porCat.combustivel  || { qtd: 0, valor: 0, lucro: 0 };
+          const margem      = d.valor  > 0 ? d.lucro  / d.valor  : 0;
+          const margemAA    = aa.valor > 0 ? aa.lucro / aa.valor : 0;
+          const luPorL      = d.qtd    > 0 ? d.lucro  / d.qtd    : 0;
+          const luPorLAA    = aa.qtd   > 0 ? aa.lucro / aa.qtd   : 0;
+          // Projeção do mês (mesmo fator usado na Visão geral) — escopo local
+          // pra esse IIFE.
+          const projetar = (total) => {
+            if (!projParams?.dec || projParams.dec <= 0) return total;
+            return total * (projParams.diasAtual / projParams.dec);
+          };
 
-        // Resumo por produto de combustível — agrega todos os produtos da
-        // categoria 'combustivel' a partir da árvore (todas as empresas).
-        const produtosCombustivel = (() => {
-          const mapa = new Map();
-          arvoreVisivel.forEach(emp => {
-            (emp.categorias || []).forEach(cat => {
-              if (cat.categoria.key !== 'combustivel') return;
-              (cat.grupos || []).forEach(grupo => {
-                (grupo.produtos || []).forEach(p => {
-                  const cur = mapa.get(p.codigo) || { codigo: p.codigo, nome: p.nome, qtd: 0, valor: 0, lucro: 0 };
-                  cur.qtd   += Number(p.qtd?.atual)   || 0;
-                  cur.valor += Number(p.fat?.atual)   || 0;
-                  cur.lucro += Number(p.lucro?.atual) || 0;
-                  mapa.set(p.codigo, cur);
+          // Resumo por produto de combustível — agrega todos os produtos da
+          // categoria 'combustivel' a partir da árvore (todas as empresas).
+          const produtosCombustivel = (() => {
+            const mapa = new Map();
+            arvoreVisivel.forEach(emp => {
+              (emp.categorias || []).forEach(cat => {
+                if (cat.categoria.key !== 'combustivel') return;
+                (cat.grupos || []).forEach(grupo => {
+                  (grupo.produtos || []).forEach(p => {
+                    const cur = mapa.get(p.codigo) || { codigo: p.codigo, nome: p.nome, qtd: 0, valor: 0, lucro: 0 };
+                    cur.qtd   += Number(p.qtd?.atual)   || 0;
+                    cur.valor += Number(p.fat?.atual)   || 0;
+                    cur.lucro += Number(p.lucro?.atual) || 0;
+                    mapa.set(p.codigo, cur);
+                  });
                 });
               });
             });
-          });
-          return Array.from(mapa.values())
-            .filter(p => p.qtd > 0 || p.valor > 0)
-            .map(p => ({
-              ...p,
-              margem: p.valor > 0 ? p.lucro / p.valor : 0,
-              lbL:    p.qtd   > 0 ? p.lucro / p.qtd   : 0,
-              nomeCurto: abreviarCombustivel(p.nome),
-            }));
-        })();
+            return Array.from(mapa.values())
+              .filter(p => p.qtd > 0 || p.valor > 0)
+              .map(p => ({
+                ...p,
+                margem: p.valor > 0 ? p.lucro / p.valor : 0,
+                lbL:    p.qtd   > 0 ? p.lucro / p.qtd   : 0,
+                nomeCurto: abreviarCombustivel(p.nome),
+              }));
+          })();
 
-        // Top 3 produtos ordenados por cada métrica (cada KPI tem seu pódio).
-        const topPorLitros  = [...produtosCombustivel].sort((a, b) => b.qtd    - a.qtd   ).slice(0, 3);
-        const topPorLucro   = [...produtosCombustivel].sort((a, b) => b.lucro  - a.lucro ).slice(0, 3);
-        const topPorMargem  = [...produtosCombustivel].sort((a, b) => b.margem - a.margem).slice(0, 3);
-        const topPorLbL     = [...produtosCombustivel].sort((a, b) => b.lbL    - a.lbL   ).slice(0, 3);
+          // Top 3 produtos ordenados por cada métrica (cada KPI tem seu pódio).
+          const topPorLitros  = [...produtosCombustivel].sort((a, b) => b.qtd    - a.qtd   ).slice(0, 3);
+          const topPorLucro   = [...produtosCombustivel].sort((a, b) => b.lucro  - a.lucro ).slice(0, 3);
+          const topPorMargem  = [...produtosCombustivel].sort((a, b) => b.margem - a.margem).slice(0, 3);
+          const topPorLbL     = [...produtosCombustivel].sort((a, b) => b.lbL    - a.lbL   ).slice(0, 3);
 
-        // Séries 12m extraídas do serieEvolucao (já carregado pra Combustível).
-        const serieLitros   = (serieEvolucao || []).map(p => p.litros);
-        const serieLucroBr  = (serieEvolucao || []).map(p => p.lucro);
-        const serieMargemPct= (serieEvolucao || []).map(p => p.margemPct);
-        const serieLbL      = (serieEvolucao || []).map(p => p.lucroPorLitro);
+          // Séries 12m extraídas do serieEvolucao (já carregado pra Combustível).
+          const serieLitros   = (serieEvolucao || []).map(p => p.litros);
+          const serieLucroBr  = (serieEvolucao || []).map(p => p.lucro);
+          const serieMargemPct= (serieEvolucao || []).map(p => p.margemPct);
+          const serieLbL      = (serieEvolucao || []).map(p => p.lucroPorLitro);
 
-        return (
-          <>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
-              <KpiCombustivelDashboard
-                label="Litros vendidos" icone={Fuel} cor="amber"
-                valor={formatNumero(d.qtd, 0)}
-                valorAA={formatNumero(aa.qtd, 0)}
-                valorProj={formatNumero(projetar(d.qtd), 0)}
-                atual={d.qtd} anoAnterior={aa.qtd}
-                temProj={Math.abs(projetar(d.qtd) - d.qtd) > 1}
-                serie={serieLitros}
-              />
-              <KpiCombustivelDashboard
-                label="Lucro bruto" icone={DollarSign} cor="emerald"
-                valor={formatCurrency(d.lucro)}
-                valorAA={formatCurrency(aa.lucro)}
-                valorProj={formatCurrency(projetar(d.lucro))}
-                negativo={d.lucro < 0}
-                atual={d.lucro} anoAnterior={aa.lucro}
-                temProj={Math.abs(projetar(d.lucro) - d.lucro) > 0.01}
-                serie={serieLucroBr}
-              />
-              <KpiCombustivelDashboard
-                label="Margem" icone={PieChart} cor="violet"
-                valor={`${(margem * 100).toFixed(2)}%`}
-                valorAA={`${(margemAA * 100).toFixed(2)}%`}
-                atual={margem} anoAnterior={margemAA}
-                serie={serieMargemPct}
-              />
-              <KpiCombustivelDashboard
-                label="Lucro por litro" icone={Droplet} cor="rose"
-                valor={formatCurrency(luPorL)}
-                valorAA={formatCurrency(luPorLAA)}
-                negativo={luPorL < 0}
-                atual={luPorL} anoAnterior={luPorLAA}
-                serie={serieLbL}
-              />
-            </div>
-            <TabelaProjecaoCombustivel
-              produtos={produtosCombustivel}
-              totais={{ qtd: d.qtd, valor: d.valor, lucro: d.lucro, margem, luPorL }}
-              projetar={projetar}
-            />
-          </>
-        );
-      })()}
-
-      {/* Cards específicos da aba Automotivos — mesmo estilo dos Combustíveis */}
-      {aba === 'automotivos' && (() => {
-        const d   = totaisGerais.porCat.automotivos       || { valor: 0, lucro: 0, itens: 0 };
-        const aa  = totaisAnoAnterior.porCat.automotivos  || { valor: 0, lucro: 0, itens: 0 };
-        const margem    = d.valor   > 0 ? d.lucro  / d.valor   : 0;
-        const margemAA  = aa.valor  > 0 ? aa.lucro / aa.valor  : 0;
-        const ticket    = d.itens   > 0 ? d.valor  / d.itens   : 0;
-        const ticketAA  = aa.itens  > 0 ? aa.valor / aa.itens  : 0;
-        const projetar  = (total) => {
-          if (!projParams?.dec || projParams.dec <= 0) return total;
-          return total * (projParams.diasAtual / projParams.dec);
-        };
-        const serieCat = seriesEvolucaoPorCategoria?.automotivos || [];
-        const serieFat    = serieCat.map(p => p.faturamento);
-        const serieLucro  = serieCat.map(p => p.lucro);
-        const serieMargem = serieCat.map(p => p.margemPct);
-        // Agrega por GRUPO (Lubrificantes, Aditivos, etc) pra alimentar a tabela
-        const gruposAuto = agregarGruposDaCategoria(arvoreVisivel, 'automotivos');
-        return (
-          <>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
-              <KpiCombustivelDashboard
-                label="Faturamento" icone={ShoppingCart} cor="amber"
-                valor={formatCurrency(d.valor)}
-                valorAA={formatCurrency(aa.valor)}
-                valorProj={formatCurrency(projetar(d.valor))}
-                atual={d.valor} anoAnterior={aa.valor}
-                temProj={Math.abs(projetar(d.valor) - d.valor) > 0.01}
-                serie={serieFat}
-              />
-              <KpiCombustivelDashboard
-                label="Lucro bruto" icone={DollarSign} cor="emerald"
-                valor={formatCurrency(d.lucro)}
-                valorAA={formatCurrency(aa.lucro)}
-                valorProj={formatCurrency(projetar(d.lucro))}
-                negativo={d.lucro < 0}
-                atual={d.lucro} anoAnterior={aa.lucro}
-                temProj={Math.abs(projetar(d.lucro) - d.lucro) > 0.01}
-                serie={serieLucro}
-              />
-              <KpiCombustivelDashboard
-                label="Margem" icone={PieChart} cor="violet"
-                valor={`${(margem * 100).toFixed(2)}%`}
-                valorAA={`${(margemAA * 100).toFixed(2)}%`}
-                atual={margem} anoAnterior={margemAA}
-                serie={serieMargem}
-              />
-              <KpiCombustivelDashboard
-                label="Ticket médio" icone={Coins} cor="rose"
-                valor={formatCurrency(ticket)}
-                valorAA={formatCurrency(ticketAA)}
-                atual={ticket} anoAnterior={ticketAA}
-              />
-            </div>
-          </>
-        );
-      })()}
-
-      {/* Cards específicos da aba Conveniência — mesmo estilo dos Combustíveis */}
-      {aba === 'conveniencia' && (() => {
-        const d   = totaisGerais.porCat.conveniencia       || { valor: 0, lucro: 0, itens: 0 };
-        const aa  = totaisAnoAnterior.porCat.conveniencia  || { valor: 0, lucro: 0, itens: 0 };
-        const margem    = d.valor   > 0 ? d.lucro  / d.valor   : 0;
-        const margemAA  = aa.valor  > 0 ? aa.lucro / aa.valor  : 0;
-        const ticket    = d.itens   > 0 ? d.valor  / d.itens   : 0;
-        const ticketAA  = aa.itens  > 0 ? aa.valor / aa.itens  : 0;
-        const projetar  = (total) => {
-          if (!projParams?.dec || projParams.dec <= 0) return total;
-          return total * (projParams.diasAtual / projParams.dec);
-        };
-        const serieCat = seriesEvolucaoPorCategoria?.conveniencia || [];
-        const serieFat    = serieCat.map(p => p.faturamento);
-        const serieLucro  = serieCat.map(p => p.lucro);
-        const serieMargem = serieCat.map(p => p.margemPct);
-        const gruposConv = agregarGruposDaCategoria(arvoreVisivel, 'conveniencia');
-        return (
-          <>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
-              <KpiCombustivelDashboard
-                label="Faturamento" icone={ShoppingCart} cor="amber"
-                valor={formatCurrency(d.valor)}
-                valorAA={formatCurrency(aa.valor)}
-                valorProj={formatCurrency(projetar(d.valor))}
-                atual={d.valor} anoAnterior={aa.valor}
-                temProj={Math.abs(projetar(d.valor) - d.valor) > 0.01}
-                serie={serieFat}
-              />
-              <KpiCombustivelDashboard
-                label="Lucro bruto" icone={DollarSign} cor="emerald"
-                valor={formatCurrency(d.lucro)}
-                valorAA={formatCurrency(aa.lucro)}
-                valorProj={formatCurrency(projetar(d.lucro))}
-                negativo={d.lucro < 0}
-                atual={d.lucro} anoAnterior={aa.lucro}
-                temProj={Math.abs(projetar(d.lucro) - d.lucro) > 0.01}
-                serie={serieLucro}
-              />
-              <KpiCombustivelDashboard
-                label="Margem" icone={PieChart} cor="violet"
-                valor={`${(margem * 100).toFixed(2)}%`}
-                valorAA={`${(margemAA * 100).toFixed(2)}%`}
-                atual={margem} anoAnterior={margemAA}
-                serie={serieMargem}
-              />
-              <KpiCombustivelDashboard
-                label="Ticket médio" icone={Coins} cor="rose"
-                valor={formatCurrency(ticket)}
-                valorAA={formatCurrency(ticketAA)}
-                atual={ticket} anoAnterior={ticketAA}
-              />
-            </div>
-          </>
-        );
-      })()}
-
-      {/* Sub-abas da aba Conveniência (mesma estrutura de Automotivos, paleta emerald) */}
-      {aba === 'conveniencia' && (
-        <div className="bg-white rounded-2xl border border-gray-200/60 shadow-sm mb-4 overflow-visible">
-          <div className="flex items-center gap-1 px-2 border-b border-gray-100 overflow-x-auto rounded-t-2xl">
-            {SUB_ABAS_CONVENIENCIA.map(sa => {
-              const Icon = sa.icone;
-              const ativo = subAbaConveniencia === sa.key;
-              return (
-                <button key={sa.key} onClick={() => setSubAbaConveniencia(sa.key)}
-                  className={`flex items-center gap-2 px-4 py-2.5 text-[12.5px] font-medium border-b-2 transition-colors whitespace-nowrap ${
-                    ativo
-                      ? 'border-emerald-600 text-emerald-700'
-                      : 'border-transparent text-gray-500 hover:text-gray-800 hover:bg-gray-50/60'
-                  }`}>
-                  <Icon className="h-4 w-4 flex-shrink-0" />
-                  <span>{sa.label}</span>
-                </button>
-              );
-            })}
-          </div>
-          <div>
-            {(subAbaConveniencia === 'dia' || subAbaConveniencia === 'grupo') ? (
-              loadingDiarioConv ? (
-                <div className="p-12 flex items-center justify-center gap-3 text-gray-500">
-                  <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
-                  <span className="text-sm">Carregando realizado...</span>
-                </div>
-              ) : erroDiarioConv ? (
-                <div className="m-4 bg-red-50 border border-red-200 rounded-xl p-6 text-sm text-red-800 flex items-start gap-3">
-                  <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-medium">Não foi possível carregar o realizado</p>
-                    <p className="text-red-700 mt-1">{erroDiarioConv}</p>
-                  </div>
-                </div>
-              ) : (subAbaConveniencia === 'dia' ? arvoreConvDia : arvoreConvGrupo).length === 0 ? (
-                <div className="p-12 text-center">
-                  <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 mb-3">
-                    <Store className="h-6 w-6 text-emerald-600" />
-                  </div>
-                  <p className="text-sm font-medium text-gray-900">Nenhuma venda de conveniência no período</p>
-                  <p className="text-xs text-gray-500 mt-1">Verifique se os grupos de conveniência estão classificados.</p>
-                </div>
-              ) : subAbaConveniencia === 'dia' ? (
-                <TreeRealizadoAutoDia
-                  arvore={arvoreConvDia}
-                  expandidos={expandidosConv}
-                  onToggle={toggleConv}
-                  cor="emerald"
+          return (
+            <>
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
+                <KpiCombustivelDashboard
+                  label="Litros vendidos" icone={Fuel} cor="amber"
+                  valor={formatNumero(d.qtd, 0)}
+                  valorAA={formatNumero(aa.qtd, 0)}
+                  valorProj={formatNumero(projetar(d.qtd), 0)}
+                  atual={d.qtd} anoAnterior={aa.qtd}
+                  temProj={Math.abs(projetar(d.qtd) - d.qtd) > 1}
+                  serie={serieLitros}
                 />
-              ) : (
-                <TreeRealizadoAutoGrupo
-                  arvore={arvoreConvGrupo}
-                  expandidos={expandidosConv}
-                  onToggle={toggleConv}
-                  cor="emerald"
+                <KpiCombustivelDashboard
+                  label="Lucro bruto" icone={DollarSign} cor="emerald"
+                  valor={formatCurrency(d.lucro)}
+                  valorAA={formatCurrency(aa.lucro)}
+                  valorProj={formatCurrency(projetar(d.lucro))}
+                  negativo={d.lucro < 0}
+                  atual={d.lucro} anoAnterior={aa.lucro}
+                  temProj={Math.abs(projetar(d.lucro) - d.lucro) > 0.01}
+                  serie={serieLucroBr}
                 />
-              )
-            ) : subAbaConveniencia === 'pareto' ? (
-              loadingDiarioConv ? (
-                <div className="p-12 flex items-center justify-center gap-3 text-gray-500">
-                  <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
-                  <span className="text-sm">Carregando análise de pareto...</span>
-                </div>
-              ) : erroDiarioConv ? (
-                <div className="m-4 bg-red-50 border border-red-200 rounded-xl p-6 text-sm text-red-800 flex items-start gap-3">
-                  <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-medium">Não foi possível carregar os dados</p>
-                    <p className="text-red-700 mt-1">{erroDiarioConv}</p>
+                <KpiCombustivelDashboard
+                  label="Margem" icone={PieChart} cor="violet"
+                  valor={`${(margem * 100).toFixed(2)}%`}
+                  valorAA={`${(margemAA * 100).toFixed(2)}%`}
+                  atual={margem} anoAnterior={margemAA}
+                  serie={serieMargemPct}
+                />
+                <KpiCombustivelDashboard
+                  label="Lucro por litro" icone={Droplet} cor="rose"
+                  valor={formatCurrency(luPorL)}
+                  valorAA={formatCurrency(luPorLAA)}
+                  negativo={luPorL < 0}
+                  atual={luPorL} anoAnterior={luPorLAA}
+                  serie={serieLbL}
+                />
+              </div>
+              <TabelaProjecaoCombustivel
+                produtos={produtosCombustivel}
+                totais={{ qtd: d.qtd, valor: d.valor, lucro: d.lucro, margem, luPorL }}
+                projetar={projetar}
+              />
+            </>
+          );
+        })()}
+
+        {/* Cards específicos da aba Automotivos — mesmo estilo dos Combustíveis */}
+        {aba === 'automotivos' && (() => {
+          const d   = totaisGerais.porCat.automotivos       || { valor: 0, lucro: 0, itens: 0 };
+          const aa  = totaisAnoAnterior.porCat.automotivos  || { valor: 0, lucro: 0, itens: 0 };
+          const margem    = d.valor   > 0 ? d.lucro  / d.valor   : 0;
+          const margemAA  = aa.valor  > 0 ? aa.lucro / aa.valor  : 0;
+          const ticket    = d.itens   > 0 ? d.valor  / d.itens   : 0;
+          const ticketAA  = aa.itens  > 0 ? aa.valor / aa.itens  : 0;
+          const projetar  = (total) => {
+            if (!projParams?.dec || projParams.dec <= 0) return total;
+            return total * (projParams.diasAtual / projParams.dec);
+          };
+          const serieCat = seriesEvolucaoPorCategoria?.automotivos || [];
+          const serieFat    = serieCat.map(p => p.faturamento);
+          const serieLucro  = serieCat.map(p => p.lucro);
+          const serieMargem = serieCat.map(p => p.margemPct);
+          // Agrega por GRUPO (Lubrificantes, Aditivos, etc) pra alimentar a tabela
+          const gruposAuto = agregarGruposDaCategoria(arvoreVisivel, 'automotivos');
+          return (
+            <>
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
+                <KpiCombustivelDashboard
+                  label="Faturamento" icone={ShoppingCart} cor="amber"
+                  valor={formatCurrency(d.valor)}
+                  valorAA={formatCurrency(aa.valor)}
+                  valorProj={formatCurrency(projetar(d.valor))}
+                  atual={d.valor} anoAnterior={aa.valor}
+                  temProj={Math.abs(projetar(d.valor) - d.valor) > 0.01}
+                  serie={serieFat}
+                />
+                <KpiCombustivelDashboard
+                  label="Lucro bruto" icone={DollarSign} cor="emerald"
+                  valor={formatCurrency(d.lucro)}
+                  valorAA={formatCurrency(aa.lucro)}
+                  valorProj={formatCurrency(projetar(d.lucro))}
+                  negativo={d.lucro < 0}
+                  atual={d.lucro} anoAnterior={aa.lucro}
+                  temProj={Math.abs(projetar(d.lucro) - d.lucro) > 0.01}
+                  serie={serieLucro}
+                />
+                <KpiCombustivelDashboard
+                  label="Margem" icone={PieChart} cor="violet"
+                  valor={`${(margem * 100).toFixed(2)}%`}
+                  valorAA={`${(margemAA * 100).toFixed(2)}%`}
+                  atual={margem} anoAnterior={margemAA}
+                  serie={serieMargem}
+                />
+                <KpiCombustivelDashboard
+                  label="Ticket médio" icone={Coins} cor="rose"
+                  valor={formatCurrency(ticket)}
+                  valorAA={formatCurrency(ticketAA)}
+                  atual={ticket} anoAnterior={ticketAA}
+                />
+              </div>
+            </>
+          );
+        })()}
+
+        {/* Cards específicos da aba Conveniência — mesmo estilo dos Combustíveis */}
+        {aba === 'conveniencia' && (() => {
+          const d   = totaisGerais.porCat.conveniencia       || { valor: 0, lucro: 0, itens: 0 };
+          const aa  = totaisAnoAnterior.porCat.conveniencia  || { valor: 0, lucro: 0, itens: 0 };
+          const margem    = d.valor   > 0 ? d.lucro  / d.valor   : 0;
+          const margemAA  = aa.valor  > 0 ? aa.lucro / aa.valor  : 0;
+          const ticket    = d.itens   > 0 ? d.valor  / d.itens   : 0;
+          const ticketAA  = aa.itens  > 0 ? aa.valor / aa.itens  : 0;
+          const projetar  = (total) => {
+            if (!projParams?.dec || projParams.dec <= 0) return total;
+            return total * (projParams.diasAtual / projParams.dec);
+          };
+          const serieCat = seriesEvolucaoPorCategoria?.conveniencia || [];
+          const serieFat    = serieCat.map(p => p.faturamento);
+          const serieLucro  = serieCat.map(p => p.lucro);
+          const serieMargem = serieCat.map(p => p.margemPct);
+          const gruposConv = agregarGruposDaCategoria(arvoreVisivel, 'conveniencia');
+          return (
+            <>
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
+                <KpiCombustivelDashboard
+                  label="Faturamento" icone={ShoppingCart} cor="amber"
+                  valor={formatCurrency(d.valor)}
+                  valorAA={formatCurrency(aa.valor)}
+                  valorProj={formatCurrency(projetar(d.valor))}
+                  atual={d.valor} anoAnterior={aa.valor}
+                  temProj={Math.abs(projetar(d.valor) - d.valor) > 0.01}
+                  serie={serieFat}
+                />
+                <KpiCombustivelDashboard
+                  label="Lucro bruto" icone={DollarSign} cor="emerald"
+                  valor={formatCurrency(d.lucro)}
+                  valorAA={formatCurrency(aa.lucro)}
+                  valorProj={formatCurrency(projetar(d.lucro))}
+                  negativo={d.lucro < 0}
+                  atual={d.lucro} anoAnterior={aa.lucro}
+                  temProj={Math.abs(projetar(d.lucro) - d.lucro) > 0.01}
+                  serie={serieLucro}
+                />
+                <KpiCombustivelDashboard
+                  label="Margem" icone={PieChart} cor="violet"
+                  valor={`${(margem * 100).toFixed(2)}%`}
+                  valorAA={`${(margemAA * 100).toFixed(2)}%`}
+                  atual={margem} anoAnterior={margemAA}
+                  serie={serieMargem}
+                />
+                <KpiCombustivelDashboard
+                  label="Ticket médio" icone={Coins} cor="rose"
+                  valor={formatCurrency(ticket)}
+                  valorAA={formatCurrency(ticketAA)}
+                  atual={ticket} anoAnterior={ticketAA}
+                />
+              </div>
+            </>
+          );
+        })()}
+
+        {/* Sub-abas da aba Conveniência (mesma estrutura de Automotivos, paleta emerald) */}
+        {aba === 'conveniencia' && (
+          <AbasPagina rotulo="Visões de conveniência" alturaTotal={false} classePainel="" ativa={subAbaConveniencia} onTrocar={setSubAbaConveniencia}
+            abas={SUB_ABAS_CONVENIENCIA.map(sa => ({ id: sa.key, rotulo: sa.label, Icon: sa.icone }))}>
+            <div>
+              {(subAbaConveniencia === 'dia' || subAbaConveniencia === 'grupo') ? (
+                loadingDiarioConv ? (
+                  <div className="p-12 flex items-center justify-center gap-3 text-gray-500">
+                    <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
+                    <span className="text-sm">Carregando realizado...</span>
                   </div>
-                </div>
-              ) : (
-                <AnalisePareto
-                  dados={dadosParetoConv}
-                  grupos={gruposConvDisponiveis}
-                  meta={paretoMetaConv}
-                  onChangeMeta={setParetoMetaConv}
-                  gruposSel={paretoGruposConv}
-                  onToggleGrupo={(codigo) => setParetoGruposConv(prev => {
+                ) : erroDiarioConv ? (
+                  <div className="m-4 bg-red-50 border border-red-200 rounded-xl p-6 text-sm text-red-800 flex items-start gap-3">
+                    <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-medium">Não foi possível carregar o realizado</p>
+                      <p className="text-red-700 mt-1">{erroDiarioConv}</p>
+                    </div>
+                  </div>
+                ) : (subAbaConveniencia === 'dia' ? arvoreConvDia : arvoreConvGrupo).length === 0 ? (
+                  <div className="p-12 text-center">
+                    <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 mb-3">
+                      <Store className="h-6 w-6 text-emerald-600" />
+                    </div>
+                    <p className="text-sm font-medium text-gray-900">Nenhuma venda de conveniência no período</p>
+                    <p className="text-xs text-gray-500 mt-1">Verifique se os grupos de conveniência estão classificados.</p>
+                  </div>
+                ) : subAbaConveniencia === 'dia' ? (
+                  <TreeRealizadoAutoDia
+                    arvore={arvoreConvDia}
+                    expandidos={expandidosConv}
+                    onToggle={toggleConv}
+                    cor="emerald"
+                  />
+                ) : (
+                  <TreeRealizadoAutoGrupo
+                    arvore={arvoreConvGrupo}
+                    expandidos={expandidosConv}
+                    onToggle={toggleConv}
+                    cor="emerald"
+                  />
+                )
+              ) : subAbaConveniencia === 'pareto' ? (
+                loadingDiarioConv ? (
+                  <div className="p-12 flex items-center justify-center gap-3 text-gray-500">
+                    <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
+                    <span className="text-sm">Carregando análise de pareto...</span>
+                  </div>
+                ) : erroDiarioConv ? (
+                  <div className="m-4 bg-red-50 border border-red-200 rounded-xl p-6 text-sm text-red-800 flex items-start gap-3">
+                    <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-medium">Não foi possível carregar os dados</p>
+                      <p className="text-red-700 mt-1">{erroDiarioConv}</p>
+                    </div>
+                  </div>
+                ) : (
+                  <AnalisePareto
+                    dados={dadosParetoConv}
+                    grupos={gruposConvDisponiveis}
+                    meta={paretoMetaConv}
+                    onChangeMeta={setParetoMetaConv}
+                    gruposSel={paretoGruposConv}
+                    onToggleGrupo={(codigo) => setParetoGruposConv(prev => {
+                      const next = new Set(prev);
+                      if (next.has(codigo)) next.delete(codigo); else next.add(codigo);
+                      return next;
+                    })}
+                    onToggleTodos={() => setParetoGruposConv(prev =>
+                      prev.size === gruposConvDisponiveis.length
+                        ? new Set()
+                        : new Set(gruposConvDisponiveis.map(g => g.codigo))
+                    )}
+                    onLimpar={() => setParetoGruposConv(new Set())}
+                    cor="emerald"
+                  />
+                )
+              ) : subAbaConveniencia === 'analise_margem' ? (
+                erroDiarioConv ? (
+                  <div className="m-4 bg-red-50 border border-red-200 rounded-xl p-6 text-sm text-red-800 flex items-start gap-3">
+                    <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-medium">Não foi possível carregar a análise de margem</p>
+                      <p className="text-red-700 mt-1">{erroDiarioConv}</p>
+                    </div>
+                  </div>
+                ) : (
+                  <AnaliseMargemConv
+                    loading={loadingDiarioConv}
+                    produtos={analiseMargemConvProdutos}
+                    grupos={analiseMargemConvGrupos}
+                  />
+                )
+              ) : subAbaConveniencia === 'carrinho' ? (
+                <CarrinhoCompras
+                  cor="emerald"
+                  loading={loadingCarrinhoConv}
+                  erro={erroCarrinhoConv}
+                  pares={paresCarrinhoConvFiltrados}
+                  totalPares={paresCarrinhoConv.length}
+                  totalTransacoes={totalTransacoesCarrinhoConv}
+                  grupos={gruposCarrinhoConvDisponiveis}
+                  gruposSel={carrinhoGruposSelConv}
+                  onToggleGrupo={(c) => setCarrinhoGruposSelConv(prev => {
                     const next = new Set(prev);
-                    if (next.has(codigo)) next.delete(codigo); else next.add(codigo);
+                    if (next.has(c)) next.delete(c); else next.add(c);
                     return next;
                   })}
-                  onToggleTodos={() => setParetoGruposConv(prev =>
-                    prev.size === gruposConvDisponiveis.length
+                  onToggleTodos={() => setCarrinhoGruposSelConv(prev =>
+                    prev.size === gruposCarrinhoConvDisponiveis.length
                       ? new Set()
-                      : new Set(gruposConvDisponiveis.map(g => g.codigo))
+                      : new Set(gruposCarrinhoConvDisponiveis.map(g => g.codigo))
                   )}
-                  onLimpar={() => setParetoGruposConv(new Set())}
+                  onLimparGrupos={() => setCarrinhoGruposSelConv(new Set())}
+                  minTransacoes={carrinhoMinTransacoesConv}
+                  onChangeMin={setCarrinhoMinTransacoesConv}
+                  busca={carrinhoBuscaConv}
+                  onChangeBusca={setCarrinhoBuscaConv}
+                  periodoDias={carrinhoPeriodoDiasConv}
+                  onChangePeriodoDias={setCarrinhoPeriodoDiasConv}
+                />
+              ) : subAbaConveniencia === 'tempo' ? (
+                <LinhaDoTempoAuto
                   cor="emerald"
-                />
-              )
-            ) : subAbaConveniencia === 'analise_margem' ? (
-              erroDiarioConv ? (
-                <div className="m-4 bg-red-50 border border-red-200 rounded-xl p-6 text-sm text-red-800 flex items-start gap-3">
-                  <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-medium">Não foi possível carregar a análise de margem</p>
-                    <p className="text-red-700 mt-1">{erroDiarioConv}</p>
-                  </div>
-                </div>
-              ) : (
-                <AnaliseMargemConv
-                  loading={loadingDiarioConv}
-                  produtos={analiseMargemConvProdutos}
-                  grupos={analiseMargemConvGrupos}
-                />
-              )
-            ) : subAbaConveniencia === 'carrinho' ? (
-              <CarrinhoCompras
-                cor="emerald"
-                loading={loadingCarrinhoConv}
-                erro={erroCarrinhoConv}
-                pares={paresCarrinhoConvFiltrados}
-                totalPares={paresCarrinhoConv.length}
-                totalTransacoes={totalTransacoesCarrinhoConv}
-                grupos={gruposCarrinhoConvDisponiveis}
-                gruposSel={carrinhoGruposSelConv}
-                onToggleGrupo={(c) => setCarrinhoGruposSelConv(prev => {
-                  const next = new Set(prev);
-                  if (next.has(c)) next.delete(c); else next.add(c);
-                  return next;
-                })}
-                onToggleTodos={() => setCarrinhoGruposSelConv(prev =>
-                  prev.size === gruposCarrinhoConvDisponiveis.length
-                    ? new Set()
-                    : new Set(gruposCarrinhoConvDisponiveis.map(g => g.codigo))
-                )}
-                onLimparGrupos={() => setCarrinhoGruposSelConv(new Set())}
-                minTransacoes={carrinhoMinTransacoesConv}
-                onChangeMin={setCarrinhoMinTransacoesConv}
-                busca={carrinhoBuscaConv}
-                onChangeBusca={setCarrinhoBuscaConv}
-                periodoDias={carrinhoPeriodoDiasConv}
-                onChangePeriodoDias={setCarrinhoPeriodoDiasConv}
-              />
-            ) : subAbaConveniencia === 'tempo' ? (
-              <LinhaDoTempoAuto
-                cor="emerald"
-                loading={loadingEvol12mConv}
-                serie={serieTempoConv}
-                grupos={gruposEvol12mConv}
-                produtos={produtosEvol12mConv}
-                gruposSel={tempoGruposSelConv}
-                onToggleGrupo={(c) => setTempoGruposSelConv(prev => {
-                  const next = new Set(prev);
-                  if (next.has(c)) next.delete(c); else next.add(c);
-                  return next;
-                })}
-                onToggleTodosGrupos={() => setTempoGruposSelConv(prev =>
-                  prev.size === gruposEvol12mConv.length ? new Set() : new Set(gruposEvol12mConv.map(g => g.codigo))
-                )}
-                onLimparGrupos={() => { setTempoGruposSelConv(new Set()); setTempoProdutosSelConv(new Set()); }}
-                produtosSel={tempoProdutosSelConv}
-                onToggleProduto={(c) => setTempoProdutosSelConv(prev => {
-                  const next = new Set(prev);
-                  if (next.has(c)) next.delete(c); else next.add(c);
-                  return next;
-                })}
-                onToggleTodosProdutos={() => setTempoProdutosSelConv(prev =>
-                  prev.size === produtosEvol12mConv.length ? new Set() : new Set(produtosEvol12mConv.map(p => p.codigo))
-                )}
-                onLimparProdutos={() => setTempoProdutosSelConv(new Set())}
-              />
-            ) : (
-              <div className="p-6">
-                <PlaceholderEmConstrucao
-                  titulo={SUB_ABAS_CONVENIENCIA.find(s => s.key === subAbaConveniencia)?.label || ''}
-                />
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Sub-abas da aba Automotivos
-          (overflow-visible para permitir que dropdowns absolutos escapem do
-          contêiner — multi-selects de grupo/produto seriam clipados sem isso) */}
-      {aba === 'automotivos' && (
-        <div className="bg-white rounded-2xl border border-gray-200/60 shadow-sm mb-4 overflow-visible">
-          <div className="flex items-center gap-1 px-2 border-b border-gray-100 overflow-x-auto rounded-t-2xl">
-            {SUB_ABAS_AUTOMOTIVOS.map(sa => {
-              const Icon = sa.icone;
-              const ativo = subAbaAutomotivos === sa.key;
-              return (
-                <button key={sa.key} onClick={() => setSubAbaAutomotivos(sa.key)}
-                  className={`flex items-center gap-2 px-4 py-2.5 text-[12.5px] font-medium border-b-2 transition-colors whitespace-nowrap ${
-                    ativo
-                      ? 'border-blue-600 text-blue-700'
-                      : 'border-transparent text-gray-500 hover:text-gray-800 hover:bg-gray-50/60'
-                  }`}>
-                  <Icon className="h-4 w-4 flex-shrink-0" />
-                  <span>{sa.label}</span>
-                </button>
-              );
-            })}
-          </div>
-          <div>
-            {(subAbaAutomotivos === 'dia' || subAbaAutomotivos === 'grupo') ? (
-              loadingDiarioAuto ? (
-                <div className="p-12 flex items-center justify-center gap-3 text-gray-500">
-                  <Loader2 className="h-5 w-5 animate-spin text-blue-600" />
-                  <span className="text-sm">Carregando realizado...</span>
-                </div>
-              ) : erroDiarioAuto ? (
-                <div className="m-4 bg-red-50 border border-red-200 rounded-xl p-6 text-sm text-red-800 flex items-start gap-3">
-                  <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-medium">Não foi possível carregar o realizado</p>
-                    <p className="text-red-700 mt-1">{erroDiarioAuto}</p>
-                  </div>
-                </div>
-              ) : (subAbaAutomotivos === 'dia' ? arvoreAutoDia : arvoreAutoGrupo).length === 0 ? (
-                <div className="p-12 text-center">
-                  <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 mb-3">
-                    <Package className="h-6 w-6 text-blue-600" />
-                  </div>
-                  <p className="text-sm font-medium text-gray-900">Nenhuma venda de automotivos no período</p>
-                  <p className="text-xs text-gray-500 mt-1">Verifique se os grupos de automotivos estão classificados.</p>
-                </div>
-              ) : subAbaAutomotivos === 'dia' ? (
-                <TreeRealizadoAutoDia
-                  arvore={arvoreAutoDia}
-                  expandidos={expandidosAuto}
-                  onToggle={toggleAuto}
-                />
-              ) : (
-                <TreeRealizadoAutoGrupo
-                  arvore={arvoreAutoGrupo}
-                  expandidos={expandidosAuto}
-                  onToggle={toggleAuto}
-                />
-              )
-            ) : subAbaAutomotivos === 'pareto' ? (
-              loadingDiarioAuto ? (
-                <div className="p-12 flex items-center justify-center gap-3 text-gray-500">
-                  <Loader2 className="h-5 w-5 animate-spin text-blue-600" />
-                  <span className="text-sm">Carregando análise de pareto...</span>
-                </div>
-              ) : erroDiarioAuto ? (
-                <div className="m-4 bg-red-50 border border-red-200 rounded-xl p-6 text-sm text-red-800 flex items-start gap-3">
-                  <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-medium">Não foi possível carregar os dados</p>
-                    <p className="text-red-700 mt-1">{erroDiarioAuto}</p>
-                  </div>
-                </div>
-              ) : (
-                <AnalisePareto
-                  dados={dadosPareto}
-                  grupos={gruposAutoDisponiveis}
-                  meta={paretoMeta}
-                  onChangeMeta={setParetoMeta}
-                  gruposSel={paretoGrupos}
-                  onToggleGrupo={(codigo) => setParetoGrupos(prev => {
+                  loading={loadingEvol12mConv}
+                  serie={serieTempoConv}
+                  grupos={gruposEvol12mConv}
+                  produtos={produtosEvol12mConv}
+                  gruposSel={tempoGruposSelConv}
+                  onToggleGrupo={(c) => setTempoGruposSelConv(prev => {
                     const next = new Set(prev);
-                    if (next.has(codigo)) next.delete(codigo); else next.add(codigo);
+                    if (next.has(c)) next.delete(c); else next.add(c);
                     return next;
                   })}
-                  onToggleTodos={() => setParetoGrupos(prev =>
-                    prev.size === gruposAutoDisponiveis.length
-                      ? new Set()
-                      : new Set(gruposAutoDisponiveis.map(g => g.codigo))
+                  onToggleTodosGrupos={() => setTempoGruposSelConv(prev =>
+                    prev.size === gruposEvol12mConv.length ? new Set() : new Set(gruposEvol12mConv.map(g => g.codigo))
                   )}
-                  onLimpar={() => setParetoGrupos(new Set())}
-                />
-              )
-            ) : subAbaAutomotivos === 'analise_margem' ? (
-              erroDiarioAuto ? (
-                <div className="m-4 bg-red-50 border border-red-200 rounded-xl p-6 text-sm text-red-800 flex items-start gap-3">
-                  <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-medium">Não foi possível carregar a análise de margem</p>
-                    <p className="text-red-700 mt-1">{erroDiarioAuto}</p>
-                  </div>
-                </div>
-              ) : (
-                <AnaliseMargemConv
-                  loading={loadingDiarioAuto}
-                  produtos={analiseMargemAutoProdutos}
-                  grupos={analiseMargemAutoGrupos}
-                />
-              )
-            ) : subAbaAutomotivos === 'carrinho' ? (
-              <CarrinhoCompras
-                loading={loadingCarrinho}
-                erro={erroCarrinho}
-                pares={paresCarrinhoFiltrados}
-                totalPares={paresCarrinho.length}
-                totalTransacoes={totalTransacoesCarrinho}
-                grupos={gruposCarrinhoDisponiveis}
-                gruposSel={carrinhoGruposSel}
-                onToggleGrupo={(c) => setCarrinhoGruposSel(prev => {
-                  const next = new Set(prev);
-                  if (next.has(c)) next.delete(c); else next.add(c);
-                  return next;
-                })}
-                onToggleTodos={() => setCarrinhoGruposSel(prev =>
-                  prev.size === gruposCarrinhoDisponiveis.length
-                    ? new Set()
-                    : new Set(gruposCarrinhoDisponiveis.map(g => g.codigo))
-                )}
-                onLimparGrupos={() => setCarrinhoGruposSel(new Set())}
-                minTransacoes={carrinhoMinTransacoes}
-                onChangeMin={setCarrinhoMinTransacoes}
-                busca={carrinhoBusca}
-                onChangeBusca={setCarrinhoBusca}
-                periodoDias={carrinhoPeriodoDias}
-                onChangePeriodoDias={setCarrinhoPeriodoDias}
-              />
-            ) : subAbaAutomotivos === 'tempo' ? (
-              <LinhaDoTempoAuto
-                loading={loadingEvol12mAuto}
-                serie={serieTempoAuto}
-                grupos={gruposEvol12mAuto}
-                produtos={produtosEvol12mAuto}
-                gruposSel={tempoGruposSel}
-                onToggleGrupo={(c) => setTempoGruposSel(prev => {
-                  const next = new Set(prev);
-                  if (next.has(c)) next.delete(c); else next.add(c);
-                  return next;
-                })}
-                onToggleTodosGrupos={() => setTempoGruposSel(prev =>
-                  prev.size === gruposEvol12mAuto.length ? new Set() : new Set(gruposEvol12mAuto.map(g => g.codigo))
-                )}
-                onLimparGrupos={() => { setTempoGruposSel(new Set()); setTempoProdutosSel(new Set()); }}
-                produtosSel={tempoProdutosSel}
-                onToggleProduto={(c) => setTempoProdutosSel(prev => {
-                  const next = new Set(prev);
-                  if (next.has(c)) next.delete(c); else next.add(c);
-                  return next;
-                })}
-                onToggleTodosProdutos={() => setTempoProdutosSel(prev =>
-                  prev.size === produtosEvol12mAuto.length ? new Set() : new Set(produtosEvol12mAuto.map(p => p.codigo))
-                )}
-                onLimparProdutos={() => setTempoProdutosSel(new Set())}
-              />
-            ) : (
-              <div className="p-6">
-                <PlaceholderEmConstrucao
-                  titulo={SUB_ABAS_AUTOMOTIVOS.find(s => s.key === subAbaAutomotivos)?.label || ''}
-                />
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Sub-abas da aba Combustíveis */}
-      {aba === 'combustivel' && (
-        <div className="bg-white rounded-2xl border border-gray-200/60 shadow-sm overflow-hidden mb-4">
-          <div className="flex items-center gap-1 px-2 border-b border-gray-100 overflow-x-auto">
-            {SUB_ABAS_COMBUSTIVEL.map(sa => {
-              const Icon = sa.icone;
-              const ativo = subAbaCombustivel === sa.key;
-              return (
-                <button key={sa.key} onClick={() => setSubAbaCombustivel(sa.key)}
-                  className={`flex items-center gap-2 px-4 py-2.5 text-[12.5px] font-medium border-b-2 transition-colors whitespace-nowrap ${
-                    ativo
-                      ? 'border-amber-600 text-amber-700'
-                      : 'border-transparent text-gray-500 hover:text-gray-800 hover:bg-gray-50/60'
-                  }`}>
-                  <Icon className="h-4 w-4 flex-shrink-0" />
-                  <span>{sa.label}</span>
-                </button>
-              );
-            })}
-          </div>
-          <div>
-            {(subAbaCombustivel === 'dia' || subAbaCombustivel === 'tipo') ? (
-              loadingDiario ? (
-                <div className="p-12 flex items-center justify-center gap-3 text-gray-500">
-                  <Loader2 className="h-5 w-5 animate-spin text-amber-600" />
-                  <span className="text-sm">Carregando realizado...</span>
-                </div>
-              ) : erroDiario ? (
-                <div className="m-4 bg-red-50 border border-red-200 rounded-xl p-6 text-sm text-red-800 flex items-start gap-3">
-                  <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-medium">Não foi possível carregar o realizado</p>
-                    <p className="text-red-700 mt-1">{erroDiario}</p>
-                  </div>
-                </div>
-              ) : (subAbaCombustivel === 'dia' ? arvoreDia : arvorePorProduto).length === 0 ? (
-                <div className="p-12 text-center">
-                  <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-amber-50 mb-3">
-                    <Fuel className="h-6 w-6 text-amber-600" />
-                  </div>
-                  <p className="text-sm font-medium text-gray-900">Nenhuma venda de combustível no período</p>
-                  <p className="text-xs text-gray-500 mt-1">Verifique se os grupos de combustível estão classificados.</p>
-                </div>
-              ) : subAbaCombustivel === 'dia' ? (
-                <TreeRealizadoDia
-                  arvore={arvoreDia}
-                  expandidos={expandidosDia}
-                  onToggle={toggleDia}
+                  onLimparGrupos={() => { setTempoGruposSelConv(new Set()); setTempoProdutosSelConv(new Set()); }}
+                  produtosSel={tempoProdutosSelConv}
+                  onToggleProduto={(c) => setTempoProdutosSelConv(prev => {
+                    const next = new Set(prev);
+                    if (next.has(c)) next.delete(c); else next.add(c);
+                    return next;
+                  })}
+                  onToggleTodosProdutos={() => setTempoProdutosSelConv(prev =>
+                    prev.size === produtosEvol12mConv.length ? new Set() : new Set(produtosEvol12mConv.map(p => p.codigo))
+                  )}
+                  onLimparProdutos={() => setTempoProdutosSelConv(new Set())}
                 />
               ) : (
-                <TreeRealizadoPorCombustivel
-                  arvore={arvorePorProduto}
-                  expandidos={expandidosProd}
-                  onToggle={toggleProd}
+                <div className="p-6">
+                  <PlaceholderEmConstrucao
+                    titulo={SUB_ABAS_CONVENIENCIA.find(s => s.key === subAbaConveniencia)?.label || ''}
+                  />
+                </div>
+              )}
+            </div>
+          </AbasPagina>
+        )}
+
+        {/* Sub-abas da aba Automotivos
+            (overflow-visible para permitir que dropdowns absolutos escapem do
+            contêiner — multi-selects de grupo/produto seriam clipados sem isso) */}
+        {aba === 'automotivos' && (
+          <AbasPagina rotulo="Visões de automotivos" alturaTotal={false} classePainel="" ativa={subAbaAutomotivos} onTrocar={setSubAbaAutomotivos}
+            abas={SUB_ABAS_AUTOMOTIVOS.map(sa => ({ id: sa.key, rotulo: sa.label, Icon: sa.icone }))}>
+            <div>
+              {(subAbaAutomotivos === 'dia' || subAbaAutomotivos === 'grupo') ? (
+                loadingDiarioAuto ? (
+                  <div className="p-12 flex items-center justify-center gap-3 text-gray-500">
+                    <Loader2 className="h-5 w-5 animate-spin text-blue-600" />
+                    <span className="text-sm">Carregando realizado...</span>
+                  </div>
+                ) : erroDiarioAuto ? (
+                  <div className="m-4 bg-red-50 border border-red-200 rounded-xl p-6 text-sm text-red-800 flex items-start gap-3">
+                    <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-medium">Não foi possível carregar o realizado</p>
+                      <p className="text-red-700 mt-1">{erroDiarioAuto}</p>
+                    </div>
+                  </div>
+                ) : (subAbaAutomotivos === 'dia' ? arvoreAutoDia : arvoreAutoGrupo).length === 0 ? (
+                  <div className="p-12 text-center">
+                    <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 mb-3">
+                      <Package className="h-6 w-6 text-blue-600" />
+                    </div>
+                    <p className="text-sm font-medium text-gray-900">Nenhuma venda de automotivos no período</p>
+                    <p className="text-xs text-gray-500 mt-1">Verifique se os grupos de automotivos estão classificados.</p>
+                  </div>
+                ) : subAbaAutomotivos === 'dia' ? (
+                  <TreeRealizadoAutoDia
+                    arvore={arvoreAutoDia}
+                    expandidos={expandidosAuto}
+                    onToggle={toggleAuto}
+                  />
+                ) : (
+                  <TreeRealizadoAutoGrupo
+                    arvore={arvoreAutoGrupo}
+                    expandidos={expandidosAuto}
+                    onToggle={toggleAuto}
+                  />
+                )
+              ) : subAbaAutomotivos === 'pareto' ? (
+                loadingDiarioAuto ? (
+                  <div className="p-12 flex items-center justify-center gap-3 text-gray-500">
+                    <Loader2 className="h-5 w-5 animate-spin text-blue-600" />
+                    <span className="text-sm">Carregando análise de pareto...</span>
+                  </div>
+                ) : erroDiarioAuto ? (
+                  <div className="m-4 bg-red-50 border border-red-200 rounded-xl p-6 text-sm text-red-800 flex items-start gap-3">
+                    <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-medium">Não foi possível carregar os dados</p>
+                      <p className="text-red-700 mt-1">{erroDiarioAuto}</p>
+                    </div>
+                  </div>
+                ) : (
+                  <AnalisePareto
+                    dados={dadosPareto}
+                    grupos={gruposAutoDisponiveis}
+                    meta={paretoMeta}
+                    onChangeMeta={setParetoMeta}
+                    gruposSel={paretoGrupos}
+                    onToggleGrupo={(codigo) => setParetoGrupos(prev => {
+                      const next = new Set(prev);
+                      if (next.has(codigo)) next.delete(codigo); else next.add(codigo);
+                      return next;
+                    })}
+                    onToggleTodos={() => setParetoGrupos(prev =>
+                      prev.size === gruposAutoDisponiveis.length
+                        ? new Set()
+                        : new Set(gruposAutoDisponiveis.map(g => g.codigo))
+                    )}
+                    onLimpar={() => setParetoGrupos(new Set())}
+                  />
+                )
+              ) : subAbaAutomotivos === 'analise_margem' ? (
+                erroDiarioAuto ? (
+                  <div className="m-4 bg-red-50 border border-red-200 rounded-xl p-6 text-sm text-red-800 flex items-start gap-3">
+                    <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-medium">Não foi possível carregar a análise de margem</p>
+                      <p className="text-red-700 mt-1">{erroDiarioAuto}</p>
+                    </div>
+                  </div>
+                ) : (
+                  <AnaliseMargemConv
+                    loading={loadingDiarioAuto}
+                    produtos={analiseMargemAutoProdutos}
+                    grupos={analiseMargemAutoGrupos}
+                  />
+                )
+              ) : subAbaAutomotivos === 'carrinho' ? (
+                <CarrinhoCompras
+                  loading={loadingCarrinho}
+                  erro={erroCarrinho}
+                  pares={paresCarrinhoFiltrados}
+                  totalPares={paresCarrinho.length}
+                  totalTransacoes={totalTransacoesCarrinho}
+                  grupos={gruposCarrinhoDisponiveis}
+                  gruposSel={carrinhoGruposSel}
+                  onToggleGrupo={(c) => setCarrinhoGruposSel(prev => {
+                    const next = new Set(prev);
+                    if (next.has(c)) next.delete(c); else next.add(c);
+                    return next;
+                  })}
+                  onToggleTodos={() => setCarrinhoGruposSel(prev =>
+                    prev.size === gruposCarrinhoDisponiveis.length
+                      ? new Set()
+                      : new Set(gruposCarrinhoDisponiveis.map(g => g.codigo))
+                  )}
+                  onLimparGrupos={() => setCarrinhoGruposSel(new Set())}
+                  minTransacoes={carrinhoMinTransacoes}
+                  onChangeMin={setCarrinhoMinTransacoes}
+                  busca={carrinhoBusca}
+                  onChangeBusca={setCarrinhoBusca}
+                  periodoDias={carrinhoPeriodoDias}
+                  onChangePeriodoDias={setCarrinhoPeriodoDias}
                 />
-              )
-            ) : subAbaCombustivel === 'doze' ? (
-              <Evolucao12mCombustivel
-                loading={loadingEvolProd}
-                serie={serieEvolucaoProduto}
-                produtos={produtosEvolucao}
-                produtoSelecionado={produtoSelecionado}
-                onChangeProduto={setProdutoSelecionado}
-              />
-            ) : subAbaCombustivel === 'semana' ? (
-              loadingDiario ? (
-                <div className="p-12 flex items-center justify-center gap-3 text-gray-500">
-                  <Loader2 className="h-5 w-5 animate-spin text-amber-600" />
-                  <span className="text-sm">Carregando análise semanal...</span>
-                </div>
-              ) : erroDiario ? (
-                <div className="m-4 bg-red-50 border border-red-200 rounded-xl p-6 text-sm text-red-800 flex items-start gap-3">
-                  <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-medium">Não foi possível carregar a análise semanal</p>
-                    <p className="text-red-700 mt-1">{erroDiario}</p>
-                  </div>
-                </div>
-              ) : dadosHeatmap.length === 0 ? (
-                <div className="p-12 text-center">
-                  <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-amber-50 mb-3">
-                    <Fuel className="h-6 w-6 text-amber-600" />
-                  </div>
-                  <p className="text-sm font-medium text-gray-900">Nenhuma venda de combustível no período</p>
-                </div>
+              ) : subAbaAutomotivos === 'tempo' ? (
+                <LinhaDoTempoAuto
+                  loading={loadingEvol12mAuto}
+                  serie={serieTempoAuto}
+                  grupos={gruposEvol12mAuto}
+                  produtos={produtosEvol12mAuto}
+                  gruposSel={tempoGruposSel}
+                  onToggleGrupo={(c) => setTempoGruposSel(prev => {
+                    const next = new Set(prev);
+                    if (next.has(c)) next.delete(c); else next.add(c);
+                    return next;
+                  })}
+                  onToggleTodosGrupos={() => setTempoGruposSel(prev =>
+                    prev.size === gruposEvol12mAuto.length ? new Set() : new Set(gruposEvol12mAuto.map(g => g.codigo))
+                  )}
+                  onLimparGrupos={() => { setTempoGruposSel(new Set()); setTempoProdutosSel(new Set()); }}
+                  produtosSel={tempoProdutosSel}
+                  onToggleProduto={(c) => setTempoProdutosSel(prev => {
+                    const next = new Set(prev);
+                    if (next.has(c)) next.delete(c); else next.add(c);
+                    return next;
+                  })}
+                  onToggleTodosProdutos={() => setTempoProdutosSel(prev =>
+                    prev.size === produtosEvol12mAuto.length ? new Set() : new Set(produtosEvol12mAuto.map(p => p.codigo))
+                  )}
+                  onLimparProdutos={() => setTempoProdutosSel(new Set())}
+                />
               ) : (
-                <HeatmapSemanal dados={dadosHeatmap} contagemDias={contagemDiasSemana} />
-              )
-            ) : (
-              <div className="p-6">
-                <PlaceholderEmConstrucao
-                  titulo={SUB_ABAS_COMBUSTIVEL.find(s => s.key === subAbaCombustivel)?.label || ''}
+                <div className="p-6">
+                  <PlaceholderEmConstrucao
+                    titulo={SUB_ABAS_AUTOMOTIVOS.find(s => s.key === subAbaAutomotivos)?.label || ''}
+                  />
+                </div>
+              )}
+            </div>
+          </AbasPagina>
+        )}
+
+        {/* Sub-abas da aba Combustíveis */}
+        {aba === 'combustivel' && (
+          <AbasPagina rotulo="Visões de combustíveis" alturaTotal={false} ativa={subAbaCombustivel} onTrocar={setSubAbaCombustivel} classePainel="overflow-hidden"
+            abas={SUB_ABAS_COMBUSTIVEL.map(sa => ({ id: sa.key, rotulo: sa.label, Icon: sa.icone }))}>
+            <div>
+              {(subAbaCombustivel === 'dia' || subAbaCombustivel === 'tipo') ? (
+                loadingDiario ? (
+                  <div className="p-12 flex items-center justify-center gap-3 text-gray-500">
+                    <Loader2 className="h-5 w-5 animate-spin text-amber-600" />
+                    <span className="text-sm">Carregando realizado...</span>
+                  </div>
+                ) : erroDiario ? (
+                  <div className="m-4 bg-red-50 border border-red-200 rounded-xl p-6 text-sm text-red-800 flex items-start gap-3">
+                    <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-medium">Não foi possível carregar o realizado</p>
+                      <p className="text-red-700 mt-1">{erroDiario}</p>
+                    </div>
+                  </div>
+                ) : (subAbaCombustivel === 'dia' ? arvoreDia : arvorePorProduto).length === 0 ? (
+                  <div className="p-12 text-center">
+                    <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-amber-50 mb-3">
+                      <Fuel className="h-6 w-6 text-amber-600" />
+                    </div>
+                    <p className="text-sm font-medium text-gray-900">Nenhuma venda de combustível no período</p>
+                    <p className="text-xs text-gray-500 mt-1">Verifique se os grupos de combustível estão classificados.</p>
+                  </div>
+                ) : subAbaCombustivel === 'dia' ? (
+                  <TreeRealizadoDia
+                    arvore={arvoreDia}
+                    expandidos={expandidosDia}
+                    onToggle={toggleDia}
+                  />
+                ) : (
+                  <TreeRealizadoPorCombustivel
+                    arvore={arvorePorProduto}
+                    expandidos={expandidosProd}
+                    onToggle={toggleProd}
+                  />
+                )
+              ) : subAbaCombustivel === 'doze' ? (
+                <Evolucao12mCombustivel
+                  loading={loadingEvolProd}
+                  serie={serieEvolucaoProduto}
+                  produtos={produtosEvolucao}
+                  produtoSelecionado={produtoSelecionado}
+                  onChangeProduto={setProdutoSelecionado}
                 />
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+              ) : subAbaCombustivel === 'semana' ? (
+                loadingDiario ? (
+                  <div className="p-12 flex items-center justify-center gap-3 text-gray-500">
+                    <Loader2 className="h-5 w-5 animate-spin text-amber-600" />
+                    <span className="text-sm">Carregando análise semanal...</span>
+                  </div>
+                ) : erroDiario ? (
+                  <div className="m-4 bg-red-50 border border-red-200 rounded-xl p-6 text-sm text-red-800 flex items-start gap-3">
+                    <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-medium">Não foi possível carregar a análise semanal</p>
+                      <p className="text-red-700 mt-1">{erroDiario}</p>
+                    </div>
+                  </div>
+                ) : dadosHeatmap.length === 0 ? (
+                  <div className="p-12 text-center">
+                    <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-amber-50 mb-3">
+                      <Fuel className="h-6 w-6 text-amber-600" />
+                    </div>
+                    <p className="text-sm font-medium text-gray-900">Nenhuma venda de combustível no período</p>
+                  </div>
+                ) : (
+                  <HeatmapSemanal dados={dadosHeatmap} contagemDias={contagemDiasSemana} />
+                )
+              ) : (
+                <div className="p-6">
+                  <PlaceholderEmConstrucao
+                    titulo={SUB_ABAS_COMBUSTIVEL.find(s => s.key === subAbaCombustivel)?.label || ''}
+                  />
+                </div>
+              )}
+            </div>
+          </AbasPagina>
+        )}
 
-      {/* Aviso sobre categorização */}
-      {(totaisGerais.porCat.sem_categoria?.itens || 0) > 0 && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 mb-4 flex items-start gap-2.5 text-[12px]">
-          <AlertCircle className="h-4 w-4 text-red-500 flex-shrink-0 mt-0.5" />
-          <p className="text-red-800">
-            <strong>{totaisGerais.porCat.sem_categoria.itens}</strong> ite{totaisGerais.porCat.sem_categoria.itens === 1 ? 'm' : 'ns'} sem categoria
-            (totalizando <strong>{formatCurrency(totaisGerais.porCat.sem_categoria.valor)}</strong>).
-            Classifique os grupos de produto correspondentes em <em>Configurações → Classificação de grupos</em>.
-          </p>
-        </div>
-      )}
-
-      {/* Evolução 12 meses (acima da tree) */}
-      {aba === 'geral' && (
-        <>
-          <GraficoEvolucao12m serie={serieEvolucao} loading={loadingEvolucao} />
-          <GraficoLucroMargem12m serie={serieEvolucao} loading={loadingEvolucao} />
-        </>
-      )}
-
-      {/* Estados de carregamento / erro / vazio das vendas — alimentam KPIs,
-          resumo por posto e gráficos da Visão geral. */}
-      {loading ? (
-        <SkeletonComercial cards={4} linhas={6} comAbas={false} />
-      ) : erro ? (
-        <div className="bg-red-50 border border-red-200 rounded-xl p-6 text-sm text-red-800 flex items-start gap-3">
-          <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
-          <div>
-            <p className="font-medium">Não foi possível carregar as vendas</p>
-            <p className="text-red-700 mt-1">{erro}</p>
+        {/* Aviso sobre categorização */}
+        {(totaisGerais.porCat.sem_categoria?.itens || 0) > 0 && (
+          <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 mb-4 flex items-start gap-2.5 text-[12px]">
+            <AlertCircle className="h-4 w-4 text-red-500 flex-shrink-0 mt-0.5" />
+            <p className="text-red-800">
+              <strong>{totaisGerais.porCat.sem_categoria.itens}</strong> ite{totaisGerais.porCat.sem_categoria.itens === 1 ? 'm' : 'ns'} sem categoria
+              (totalizando <strong>{formatCurrency(totaisGerais.porCat.sem_categoria.valor)}</strong>).
+              Classifique os grupos de produto correspondentes em <em>Configurações → Classificação de grupos</em>.
+            </p>
           </div>
-        </div>
-      ) : aba === 'geral' && arvoreVisivel.length === 0 ? (
-        <div className="bg-white rounded-xl border border-gray-100 p-12 text-center">
-          <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 mb-3">
-            <ShoppingCart className="h-6 w-6 text-blue-600" />
+        )}
+
+        {/* Evolução 12 meses (acima da tree) */}
+        {aba === 'geral' && (
+          <>
+            <GraficoEvolucao12m serie={serieEvolucao} loading={loadingEvolucao} />
+            <GraficoLucroMargem12m serie={serieEvolucao} loading={loadingEvolucao} />
+          </>
+        )}
+
+        {/* Estados de carregamento / erro / vazio das vendas — alimentam KPIs,
+            resumo por posto e gráficos da Visão geral. */}
+        {loading ? (
+          <SkeletonComercial cards={4} linhas={6} comAbas={false} />
+        ) : erro ? (
+          <div className="bg-red-50 border border-red-200 rounded-xl p-6 text-sm text-red-800 flex items-start gap-3">
+            <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
+            <div>
+              <p className="font-medium">Não foi possível carregar as vendas</p>
+              <p className="text-red-700 mt-1">{erro}</p>
+            </div>
           </div>
-          <p className="text-sm font-medium text-gray-900">Nenhuma venda no período selecionado</p>
-          <p className="text-xs text-gray-500 mt-1">
-            Tente ajustar o intervalo de datas ou as empresas selecionadas.
-          </p>
-        </div>
-      ) : null}
+        ) : aba === 'geral' && arvoreVisivel.length === 0 ? (
+          <div className="bg-white rounded-xl border border-gray-100 p-12 text-center">
+            <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 mb-3">
+              <ShoppingCart className="h-6 w-6 text-blue-600" />
+            </div>
+            <p className="text-sm font-medium text-gray-900">Nenhuma venda no período selecionado</p>
+            <p className="text-xs text-gray-500 mt-1">
+              Tente ajustar o intervalo de datas ou as empresas selecionadas.
+            </p>
+          </div>
+        ) : null}
+      </AbasPagina>
 
       {/* Modal de detalhe do posto (acionado pelo resumo Posto) */}
       <ModalDetalhePosto
@@ -3117,34 +3034,17 @@ function ModalDetalhePosto({ aberto, onClose, empresa, projParams, seriesEvoluca
         </div>
 
         {/* Abas das categorias */}
-        <div className="flex items-center gap-1 border-b border-gray-100 -mb-px overflow-x-auto">
-          {abasCategorias.map(cat => {
-            const Pal = CAT_PALETA[cat.cor];
-            const Icone = cat.icone;
-            const ativo = abaKey === cat.key;
-            return (
-              <button key={cat.key}
-                onClick={() => setAbaKey(cat.key)}
-                className={`flex items-center gap-2 px-3 py-2 text-[12.5px] font-medium border-b-2 transition-colors whitespace-nowrap ${
-                  ativo
-                    ? `${Pal.text} border-current`
-                    : 'border-transparent text-gray-500 hover:text-gray-800 hover:bg-gray-50/60'
-                }`}>
-                <Icone className={`h-4 w-4 ${ativo ? Pal.icon : 'text-gray-400'}`} />
-                <span>{cat.label}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Conteúdo da aba ativa */}
-        {catNode ? (
-          <ConteudoCategoriaModal catNode={catNode} projetar={projetar} projParams={projParams} serie={serie} />
-        ) : (
-          <div className="py-8 text-center text-sm text-gray-400">
-            Sem dados nesta categoria para o posto selecionado.
-          </div>
-        )}
+        <AbasPagina rotulo="Categorias" ativa={abaKey} onTrocar={setAbaKey} margem=""
+          abas={abasCategorias.map(cat => ({ id: cat.key, rotulo: cat.label, Icon: cat.icone }))}>
+          {/* Conteúdo da aba ativa */}
+          {catNode ? (
+            <ConteudoCategoriaModal catNode={catNode} projetar={projetar} projParams={projParams} serie={serie} />
+          ) : (
+            <div className="py-8 text-center text-sm text-gray-400">
+              Sem dados nesta categoria para o posto selecionado.
+            </div>
+          )}
+        </AbasPagina>
 
         {projParams?.dec > 0 && (
           <p className="text-[11px] text-gray-500 leading-relaxed">

@@ -39,7 +39,7 @@ export default function ClienteHeader() {
   const saudacao = useSaudacao();
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-gray-100 bg-white px-3 sm:px-6">
+    <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-gray-100 lg:border-b-0 bg-white px-3 sm:px-6">
       {/* Celular: logo + saudação + rede (o menu abre pelo "Mais" da barra inferior) */}
       <div className="flex md:hidden items-center gap-2.5 min-w-0 flex-1">
         <LogoCCI className="h-9 w-9 flex-shrink-0" />

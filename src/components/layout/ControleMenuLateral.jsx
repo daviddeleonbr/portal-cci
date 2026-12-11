@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { NavLink } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, PanelLeft } from 'lucide-react';
+import { Check, LogOut, PanelLeft, UserRound } from 'lucide-react';
 import { MODOS_MENU } from '../../lib/modoMenu';
 
 export function ControleMenu({ modo, onMudar, fade }) {
@@ -141,4 +141,66 @@ export function CaixaOpcoesMenu({ alvo, hrefAtivo, onEntrar, onSair, onFechar })
   }
 
   return createPortal(<AnimatePresence>{conteudo}</AnimatePresence>, document.body);
+}
+
+// Menu do usuário (avatar no rodapé da barra): caixa ao lado do avatar com nome,
+// detalhe (e-mail/CNPJ), "Meu perfil" (se houver) e "Sair". Funciona em todos os
+// modos — com a barra recolhida o nome e o botão de sair ficam escondidos, então o
+// avatar é a porta de entrada. Esc ou clique fora fecham.
+export function MenuUsuario({ nome, detalhe, onPerfil, onSair, children, className = '' }) {
+  const [aberto, setAberto] = useState(false);
+  const [pos, setPos] = useState(null);
+  const botaoRef = useRef(null);
+  const caixaRef = useRef(null);
+
+  useEffect(() => {
+    if (!aberto) return undefined;
+    const fora = (e) => {
+      if (botaoRef.current?.contains(e.target) || caixaRef.current?.contains(e.target)) return;
+      setAberto(false);
+    };
+    const esc = (e) => { if (e.key === 'Escape') { setAberto(false); botaoRef.current?.focus(); } };
+    document.addEventListener('mousedown', fora);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', fora); document.removeEventListener('keydown', esc); };
+  }, [aberto]);
+
+  const alternar = () => {
+    const r = botaoRef.current?.getBoundingClientRect();
+    if (r) setPos({ left: r.right + 8, bottom: window.innerHeight - r.bottom });
+    setAberto(v => !v);
+  };
+  const item = 'flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px]';
+
+  return (
+    <>
+      <button ref={botaoRef} type="button" onClick={alternar} aria-haspopup="menu" aria-expanded={aberto}
+        title="Minha conta" className={className}>
+        {children}
+      </button>
+      {aberto && pos && createPortal(
+        <div ref={caixaRef} role="menu" aria-label="Minha conta"
+          className="fixed z-[70] w-64 rounded-xl border border-gray-200 bg-white p-1.5 shadow-2xl"
+          style={{ left: pos.left, bottom: pos.bottom }}>
+          <div className="px-2.5 pb-2 pt-1.5">
+            <p className="truncate text-[13px] font-semibold text-gray-900">{nome}</p>
+            {detalhe && <p className="truncate text-[11px] text-gray-500">{detalhe}</p>}
+          </div>
+          <div className="border-t border-gray-100 pt-1">
+            {onPerfil && (
+              <button type="button" role="menuitem" onClick={() => { setAberto(false); onPerfil(); }}
+                className={`${item} text-gray-700 hover:bg-gray-50`}>
+                <UserRound className="h-4 w-4 text-gray-400" aria-hidden="true" /> Meu perfil
+              </button>
+            )}
+            <button type="button" role="menuitem" onClick={(e) => { setAberto(false); onSair(e); }}
+              className={`${item} text-rose-600 hover:bg-rose-50`}>
+              <LogOut className="h-4 w-4" aria-hidden="true" /> Sair
+            </button>
+          </div>
+        </div>,
+        document.body,
+      )}
+    </>
+  );
 }

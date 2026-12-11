@@ -18,6 +18,7 @@ import { SelectBusca } from '../tarefas/CamposTarefas';
 import * as conferenciaService from '../../services/conferenciaRecebimentosService';
 import { formatCurrency } from '../../utils/format';
 import InputData from '../ui/InputData';
+import FiltrosFlutuantes from '../ui/FiltrosFlutuantes';
 
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const ontem = () => { const d = new Date(); d.setDate(d.getDate() - 1); return ymd(d); };
@@ -210,6 +211,7 @@ export default function ResumoCaixa({ empresas, usuarioNome }) {
     <div>
       <Toast {...toast} onClose={() => setToast(t => ({ ...t, show: false }))} />
       <div className="space-y-4">
+        <FiltrosFlutuantes ativos={empresaId ? 1 : 0}>
         <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-gray-200/60 bg-white p-4 shadow-sm">
           <div className="min-w-[260px] flex-1">
             <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-gray-500">Empresa</label>
@@ -227,6 +229,7 @@ export default function ResumoCaixa({ empresas, usuarioNome }) {
             <RefreshCw className={`h-4 w-4 ${carregando ? 'animate-spin' : ''}`} /> Recarregar
           </button>
         </div>
+        </FiltrosFlutuantes>
 
         {salva && (
           <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import Modal from '../../components/ui/Modal';
 import PageHeader from '../../components/ui/PageHeader';
+import FiltrosFlutuantes from '../../components/ui/FiltrosFlutuantes';
 import InputData from '../../components/ui/InputData';
 import CardEmpresaAtiva from '../../components/cliente/CardEmpresaAtiva';
 import { useClienteSession } from '../../hooks/useAuth';
@@ -91,7 +92,8 @@ export default function ClienteFechamentoCaixa() {
       <CardEmpresaAtiva empresa={cliente} empresas={session?.clientesRede || []}
         onTrocar={usuario?.permissoes?.includes('trocar_empresa') ? trocarEmpresaAtiva : undefined} />
 
-      {/* Dia + turno */}
+      {/* Dia + turno (flutuam ao rolar o fechamento) */}
+      <FiltrosFlutuantes ativos={turno != null ? 1 : 0}>
       <div className="rounded-2xl border border-gray-200/60 bg-white p-3 shadow-sm sm:p-4">
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => setData(d => somarDias(d, -1))} aria-label="Dia anterior"
@@ -127,6 +129,7 @@ export default function ClienteFechamentoCaixa() {
           </div>
         )}
       </div>
+      </FiltrosFlutuantes>
 
       {erro && <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{erro}</div>}
 

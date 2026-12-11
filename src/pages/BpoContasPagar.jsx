@@ -7,6 +7,7 @@ import { useSearchParams } from 'react-router-dom';
 import { CalendarDays, Loader2, RefreshCw } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
 import SeletorRedeBPO from '../components/ui/SeletorRedeBPO';
+import FiltrosFlutuantes from '../components/ui/FiltrosFlutuantes';
 import PainelContasPagarBpo from '../components/bpo/PainelContasPagarBpo';
 import * as clientesService from '../services/clientesService';
 import * as mapService from '../services/mapeamentoService';
@@ -72,16 +73,10 @@ export default function BpoContasPagar() {
 
   return (
     <div>
-      <PageHeader title="Contas a Pagar" description="Agenda de pagamentos do cliente: o que vence hoje, o que vem pela frente e o que já foi incluído no banco para autorização">
-        {redeSel && (
-          <button type="button" onClick={() => { qualityApi.limparCacheTransacional(); setRecarga(n => n + 1); }}
-            className="inline-flex h-10 items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 text-sm font-medium text-gray-700 hover:bg-gray-50">
-            <RefreshCw className="h-4 w-4" aria-hidden="true" /> Atualizar
-          </button>
-        )}
-      </PageHeader>
+      <PageHeader title="Contas a Pagar" description="Agenda de pagamentos do cliente: o que vence hoje, o que vem pela frente e o que já foi incluído no banco para autorização" />
 
-      <div className="mb-4 rounded-xl border border-gray-200/60 bg-white p-4 shadow-sm">
+      <FiltrosFlutuantes className="mb-4" ativos={redeSel ? 1 : 0}>
+      <div className="rounded-xl border border-gray-200/60 bg-white p-4 shadow-sm">
         <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-gray-500">Rede</label>
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1 lg:max-w-xl">
@@ -89,9 +84,17 @@ export default function BpoContasPagar() {
               value={redeSel} onChange={setRedeSel} disabled={carregando} />
           </div>
           {carregando && <Loader2 className="h-4 w-4 animate-spin text-gray-500" aria-hidden="true" />}
+          {/* Atualizar fica junto da rede (recarrega os títulos dela) */}
+          {redeSel && (
+            <button type="button" onClick={() => { qualityApi.limparCacheTransacional(); setRecarga(n => n + 1); }}
+              className="ml-auto inline-flex h-10 shrink-0 items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 text-sm font-medium text-gray-700 hover:bg-gray-50">
+              <RefreshCw className="h-4 w-4" aria-hidden="true" /> Atualizar
+            </button>
+          )}
         </div>
         {erro && <p className="mt-2 text-xs text-red-600">{erro}</p>}
       </div>
+      </FiltrosFlutuantes>
 
       {redeSel && empresas.length > 0 ? (
         <PainelContasPagarBpo key={`${redeSel.tipo}:${redeSel.id}`} tipo={redeSel.tipo} empresas={empresas}

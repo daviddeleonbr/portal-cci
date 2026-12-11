@@ -1,5 +1,5 @@
 import { useModoMenu, definirModoMenu, classesModoMenu, useCaixaOpcoes } from '../../../lib/modoMenu';
-import { ControleMenu, CaixaOpcoesMenu } from '../ControleMenuLateral';
+import { ControleMenu, CaixaOpcoesMenu, MenuUsuario } from '../ControleMenuLateral';
 import { useMemo, useState, useEffect } from 'react';
 import { useLocation, NavLink, Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -105,7 +105,7 @@ export default function ClienteSidebar({ mobileOpen, onMobileClose, badges = {} 
         transition-[transform,opacity,visibility] duration-300
         ${mobileOpen ? 'translate-y-0 opacity-100 visible' : 'translate-y-full opacity-0 invisible pointer-events-none'}
         lg:visible lg:opacity-100 lg:pointer-events-auto lg:translate-y-0 lg:transition-[width] lg:inset-x-auto lg:left-0 lg:top-0 lg:bottom-auto lg:h-screen lg:max-h-none
-        ${cm.aside} lg:rounded-none lg:border-t-0 lg:border-r lg:border-gray-200/70 lg:shadow-none`}
+        ${cm.aside} lg:rounded-none lg:border-t-0 lg:shadow-none`}
     >
       {/* Cabeçalho da gaveta (mobile): alça + título + fechar */}
       <div className="lg:hidden flex-shrink-0">
@@ -120,7 +120,7 @@ export default function ClienteSidebar({ mobileOpen, onMobileClose, badges = {} 
       </div>
 
       {/* Logo */}
-      <div className="hidden lg:flex h-16 items-center px-5 flex-shrink-0 border-b border-gray-100">
+      <div className="hidden lg:flex h-16 items-center px-5 flex-shrink-0">
         <Link to={`${prefix}/dashboard`} className="flex items-center gap-3">
           <div className="h-6 w-6 flex-shrink-0">
             <LogoCCI className="h-6 w-6" title="CCI Cliente" />
@@ -291,20 +291,16 @@ export default function ClienteSidebar({ mobileOpen, onMobileClose, badges = {} 
                               <NavLink
                                 key={child.name}
                                 to={child.href}
-                                className={({ isActive: childActive }) =>
+                                className={() =>
                                   `relative flex items-center gap-2.5 rounded-md px-3 py-1.5 text-[12.5px] whitespace-nowrap transition-all duration-200 ${
-                                    childActive
+                                    child.href === hrefAtivo
                                       ? 'text-blue-700 font-medium bg-blue-50/60'
                                       : 'text-gray-500 hover:text-gray-800 hover:bg-gray-50'
                                   }`
                                 }
                               >
-                                {({ isActive: childActive }) => (
-                                  <>
-                                    <span className={`h-1 w-1 rounded-full transition-colors ${childActive ? 'bg-blue-600' : 'bg-gray-300'}`} />
-                                    {child.name}
-                                  </>
-                                )}
+                                <span className={`h-1 w-1 rounded-full transition-colors ${child.href === hrefAtivo ? 'bg-blue-600' : 'bg-gray-300'}`} />
+                                {child.name}
                               </NavLink>
                             ))}
                           </div>
@@ -348,7 +344,8 @@ export default function ClienteSidebar({ mobileOpen, onMobileClose, badges = {} 
       <div className="hidden lg:block flex-shrink-0 border-t border-gray-100 p-2 space-y-1">
         <ControleMenu modo={modo} onMudar={(m) => { caixa.fechar(); definirModoMenu('cliente', m); }} fade={FADE} />
         <div className="flex items-center gap-2.5 overflow-hidden rounded-lg bg-gray-50 p-2 border border-gray-100">
-          <button type="button" onClick={() => setPerfilAberto(true)} title="Meu perfil"
+          {/* Avatar (+ nome) abre o menu da conta: Meu perfil e Sair — com a barra recolhida é o único acesso */}
+          <MenuUsuario nome={nomeCliente} detalhe={cnpjCliente} onPerfil={() => setPerfilAberto(true)} onSair={handleLogout}
             className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left hover:opacity-80">
           <div className="relative flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-blue-600 text-white text-xs font-semibold shadow-md shadow-blue-500/20 flex-shrink-0">
             {initials}
@@ -358,9 +355,9 @@ export default function ClienteSidebar({ mobileOpen, onMobileClose, badges = {} 
             <p className="text-[12px] font-medium text-gray-900 truncate leading-tight">{nomeCliente}</p>
             <p className="text-[10.5px] text-gray-400 truncate leading-tight mt-0.5">{cnpjCliente}</p>
           </div>
-          </button>
+          </MenuUsuario>
           <button onClick={handleLogout} title="Sair"
-            className={`rounded-md p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors flex-shrink-0 ${FADE}`}>
+            className={`rounded-md p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors flex-shrink-0 ${FADE} ${cm.submenu}`}>
             <LogOut className="h-3.5 w-3.5" />
           </button>
         </div>

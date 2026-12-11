@@ -8,6 +8,8 @@ import {
   Calendar, Download, File, CheckCircle2, XCircle, CalendarRange,
 } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
+import AbasPagina from '../components/ui/AbasPagina';
+import FiltrosFlutuantes from '../components/ui/FiltrosFlutuantes';
 import Toast from '../components/ui/Toast';
 import Modal from '../components/ui/Modal';
 import { useAdminSession } from '../hooks/useAuth';
@@ -175,138 +177,123 @@ export default function AdminOutrasContas() {
         </button>
       </PageHeader>
 
-      {/* Tabs */}
-      <div className="bg-white dark:bg-slate-900 rounded-xl border border-gray-100 dark:border-white/10 mb-4 overflow-hidden">
-        <div className="flex items-center gap-1 px-2 border-b border-gray-100 dark:border-white/10 overflow-x-auto">
-          {TABS.map(t => {
-            const ativo = tab === t.key;
-            const n = contagens[t.key] || 0;
-            return (
-              <button key={t.key} onClick={() => setTab(t.key)}
-                className={`flex items-center gap-2 px-4 py-3 text-[12.5px] font-medium border-b-2 transition-colors whitespace-nowrap ${
-                  ativo ? `border-${t.cor}-600 text-${t.cor}-700` : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-50/60 dark:hover:bg-white/[0.04]'
-                }`}>
-                <span className={`h-2 w-2 rounded-full ${t.dot}`} />
-                {t.label}
-                <span className="text-[10.5px] text-gray-400 dark:text-gray-500">· {n}</span>
-              </button>
-            );
-          })}
+      <AbasPagina rotulo="Situação das contas" ativa={tab} onTrocar={setTab}
+        abas={TABS.map(t => ({ id: t.key, rotulo: t.label, contador: contagens[t.key] }))}>
+        {/* Busca */}
+        <FiltrosFlutuantes className="mb-4" ativos={busca.trim() ? 1 : 0}>
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+          <input type="text" value={busca} onChange={e => setBusca(e.target.value)}
+            placeholder="Buscar por cliente, descrição, beneficiário..."
+            className="w-full rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 pl-10 pr-4 py-2.5 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/40" />
         </div>
-      </div>
+        </FiltrosFlutuantes>
 
-      {/* Busca */}
-      <div className="relative mb-4">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-        <input type="text" value={busca} onChange={e => setBusca(e.target.value)}
-          placeholder="Buscar por cliente, descrição, beneficiário..."
-          className="w-full rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 pl-10 pr-4 py-2.5 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/40" />
-      </div>
-
-      {error && (
-        <div className="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-xl p-4 mb-4 text-sm text-red-800 dark:text-red-300 flex items-start gap-3">
-          <AlertCircle className="h-5 w-5 text-red-600 dark:text-red-400 flex-shrink-0 mt-0.5" /><p>{error}</p>
-        </div>
-      )}
-
-      {loading ? (
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-gray-100 dark:border-white/10 p-12 flex items-center justify-center gap-3 text-gray-500 dark:text-gray-400">
-          <Loader2 className="h-5 w-5 animate-spin text-blue-600" /><span className="text-sm">Carregando...</span>
-        </div>
-      ) : filtradas.length === 0 ? (
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-gray-100 dark:border-white/10 p-12 text-center">
-          <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 dark:bg-blue-500/15 mb-3">
-            <Receipt className="h-6 w-6 text-blue-600 dark:text-blue-400" />
+        {error && (
+          <div className="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-xl p-4 mb-4 text-sm text-red-800 dark:text-red-300 flex items-start gap-3">
+            <AlertCircle className="h-5 w-5 text-red-600 dark:text-red-400 flex-shrink-0 mt-0.5" /><p>{error}</p>
           </div>
-          <p className="text-sm font-medium text-gray-900 dark:text-gray-100">Nenhuma conta nesta categoria.</p>
-        </div>
-      ) : (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-gray-200/60 dark:border-white/10 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm min-w-[1100px]">
-              <thead className="bg-gray-50/80 dark:bg-white/[0.03] border-b border-gray-100 dark:border-white/10">
-                <tr className="text-left text-[10px] font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                  <th className="px-4 py-2.5">{tab === 'enviada' ? 'Enviada em' : tab === 'lancada' ? 'Lançada em' : 'Devolvida em'}</th>
-                  <th className="px-3 py-2.5">Cliente</th>
-                  <th className="px-3 py-2.5">Categoria</th>
-                  <th className="px-3 py-2.5">Descrição</th>
-                  <th className="px-3 py-2.5">Beneficiário</th>
-                  <th className="px-3 py-2.5">Data pgto</th>
-                  <th className="px-3 py-2.5 text-center">Anexos</th>
-                  <th className="px-3 py-2.5 text-right">Valor</th>
-                  {tab === 'enviada' && <th className="px-2 py-2.5 text-right">Ações</th>}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-white/10">
-                {filtradas.map(c => {
-                  const cat = ocService.CATEGORIAS.find(x => x.key === c.categoria);
-                  const ts = tab === 'enviada' ? c.enviada_em : tab === 'lancada' ? c.lancada_em : c.devolvida_em;
-                  return (
-                    <tr key={c.id} className="hover:bg-blue-50/30 dark:hover:bg-blue-500/[0.07]">
-                      <td className="px-4 py-3 font-mono tabular-nums text-[12px] text-gray-700 dark:text-gray-300 whitespace-nowrap">{fmtDataHora(ts)}</td>
-                      <td className="px-3 py-3">
-                        <p className="text-[12.5px] font-medium text-gray-900 dark:text-gray-100 truncate max-w-[180px]" title={c.cliente?.nome}>{c.cliente?.nome || '—'}</p>
-                        <p className="text-[10.5px] text-gray-400 dark:text-gray-500 font-mono">{c.cliente?.cnpj || '—'}</p>
-                      </td>
-                      <td className="px-3 py-3 text-[11.5px] text-gray-700 dark:text-gray-300">
-                        {cat?.label || c.categoria}
-                        {c.tem_nota_fiscal && <span className="ml-1.5 inline-flex px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/15 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 whitespace-nowrap">Com NF</span>}
-                      </td>
-                      <td className="px-3 py-3">
-                        <p className="text-[12.5px] text-gray-900 dark:text-gray-100 truncate max-w-[260px]" title={c.descricao}>{c.descricao}</p>
-                        {c.observacao && <p className="text-[10.5px] text-gray-500 dark:text-gray-400 truncate max-w-[260px]" title={c.observacao}>{c.observacao}</p>}
-                      </td>
-                      <td className="px-3 py-3">
-                        <p className="text-[12px] text-gray-800 dark:text-gray-200 truncate max-w-[160px]">{c.beneficiario_nome || '—'}</p>
-                        {c.beneficiario_documento && <p className="text-[10px] text-gray-400 dark:text-gray-500 font-mono">{c.beneficiario_documento}</p>}
-                      </td>
-                      <td className="px-3 py-3 font-mono tabular-nums text-[12px] text-gray-700 dark:text-gray-300 whitespace-nowrap">{fmtData(c.data_pagamento)}</td>
-                      <td className="px-3 py-3 text-center">
-                        {c.arquivos?.length ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] text-blue-700 dark:text-blue-300">
-                            <File className="h-3 w-3" /> {c.arquivos.length}
-                          </span>
-                        ) : <span className="text-[11px] text-gray-400 dark:text-gray-500">—</span>}
-                      </td>
-                      <td className="px-3 py-3 text-right font-mono tabular-nums text-[12.5px] font-semibold text-gray-900 dark:text-gray-100">{formatCurrency(c.valor)}</td>
-                      {tab === 'enviada' && (
-                        <td className="px-2 py-3">
-                          <div className="flex items-center justify-end gap-1">
-                            <button onClick={() => setContaSelecionada(c)}
-                              title="Ver detalhes"
-                              className="inline-flex items-center gap-1 px-2 py-1 rounded bg-gray-50 dark:bg-white/[0.04] hover:bg-gray-100 dark:hover:bg-white/[0.06] text-gray-700 dark:text-gray-300 text-[11px] font-medium">
-                              Ver
-                            </button>
-                            <button onClick={() => lancar(c)} disabled={salvando}
-                              title="Marcar como lançada"
-                              className="inline-flex items-center gap-1 px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold disabled:opacity-50">
-                              <CheckCircle2 className="h-3 w-3" /> Lançar
-                            </button>
-                            <button onClick={() => { setContaSelecionada(c); setModalDevolver(true); }}
-                              title="Devolver ao cliente"
-                              className="inline-flex items-center gap-1 px-2 py-1 rounded bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 text-[11px] font-semibold">
-                              <XCircle className="h-3 w-3" />
-                            </button>
-                          </div>
+        )}
+
+        {loading ? (
+          <div className="bg-white dark:bg-slate-900 rounded-xl border border-gray-100 dark:border-white/10 p-12 flex items-center justify-center gap-3 text-gray-500 dark:text-gray-400">
+            <Loader2 className="h-5 w-5 animate-spin text-blue-600" /><span className="text-sm">Carregando...</span>
+          </div>
+        ) : filtradas.length === 0 ? (
+          <div className="bg-white dark:bg-slate-900 rounded-xl border border-gray-100 dark:border-white/10 p-12 text-center">
+            <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 dark:bg-blue-500/15 mb-3">
+              <Receipt className="h-6 w-6 text-blue-600 dark:text-blue-400" />
+            </div>
+            <p className="text-sm font-medium text-gray-900 dark:text-gray-100">Nenhuma conta nesta categoria.</p>
+          </div>
+        ) : (
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-gray-200/60 dark:border-white/10 shadow-sm overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm min-w-[1100px]">
+                <thead className="bg-gray-50/80 dark:bg-white/[0.03] border-b border-gray-100 dark:border-white/10">
+                  <tr className="text-left text-[10px] font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                    <th className="px-4 py-2.5">{tab === 'enviada' ? 'Enviada em' : tab === 'lancada' ? 'Lançada em' : 'Devolvida em'}</th>
+                    <th className="px-3 py-2.5">Cliente</th>
+                    <th className="px-3 py-2.5">Categoria</th>
+                    <th className="px-3 py-2.5">Descrição</th>
+                    <th className="px-3 py-2.5">Beneficiário</th>
+                    <th className="px-3 py-2.5">Data pgto</th>
+                    <th className="px-3 py-2.5 text-center">Anexos</th>
+                    <th className="px-3 py-2.5 text-right">Valor</th>
+                    {tab === 'enviada' && <th className="px-2 py-2.5 text-right">Ações</th>}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100 dark:divide-white/10">
+                  {filtradas.map(c => {
+                    const cat = ocService.CATEGORIAS.find(x => x.key === c.categoria);
+                    const ts = tab === 'enviada' ? c.enviada_em : tab === 'lancada' ? c.lancada_em : c.devolvida_em;
+                    return (
+                      <tr key={c.id} className="hover:bg-blue-50/30 dark:hover:bg-blue-500/[0.07]">
+                        <td className="px-4 py-3 font-mono tabular-nums text-[12px] text-gray-700 dark:text-gray-300 whitespace-nowrap">{fmtDataHora(ts)}</td>
+                        <td className="px-3 py-3">
+                          <p className="text-[12.5px] font-medium text-gray-900 dark:text-gray-100 truncate max-w-[180px]" title={c.cliente?.nome}>{c.cliente?.nome || '—'}</p>
+                          <p className="text-[10.5px] text-gray-400 dark:text-gray-500 font-mono">{c.cliente?.cnpj || '—'}</p>
                         </td>
-                      )}
-                    </tr>
-                  );
-                })}
-              </tbody>
-              <tfoot className="bg-gray-50/60 dark:bg-white/[0.03] border-t-2 border-gray-200 dark:border-white/10">
-                <tr className="font-semibold">
-                  <td colSpan={7} className="px-4 py-2 text-[11.5px] text-gray-700 dark:text-gray-300">
-                    Total: {filtradas.length} {filtradas.length === 1 ? 'conta' : 'contas'}
-                  </td>
-                  <td className="px-3 py-2 text-right font-mono tabular-nums text-[12.5px] text-gray-900 dark:text-gray-100">{formatCurrency(totalValor)}</td>
-                  {tab === 'enviada' && <td />}
-                </tr>
-              </tfoot>
-            </table>
+                        <td className="px-3 py-3 text-[11.5px] text-gray-700 dark:text-gray-300">
+                          {cat?.label || c.categoria}
+                          {c.tem_nota_fiscal && <span className="ml-1.5 inline-flex px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/15 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 whitespace-nowrap">Com NF</span>}
+                        </td>
+                        <td className="px-3 py-3">
+                          <p className="text-[12.5px] text-gray-900 dark:text-gray-100 truncate max-w-[260px]" title={c.descricao}>{c.descricao}</p>
+                          {c.observacao && <p className="text-[10.5px] text-gray-500 dark:text-gray-400 truncate max-w-[260px]" title={c.observacao}>{c.observacao}</p>}
+                        </td>
+                        <td className="px-3 py-3">
+                          <p className="text-[12px] text-gray-800 dark:text-gray-200 truncate max-w-[160px]">{c.beneficiario_nome || '—'}</p>
+                          {c.beneficiario_documento && <p className="text-[10px] text-gray-400 dark:text-gray-500 font-mono">{c.beneficiario_documento}</p>}
+                        </td>
+                        <td className="px-3 py-3 font-mono tabular-nums text-[12px] text-gray-700 dark:text-gray-300 whitespace-nowrap">{fmtData(c.data_pagamento)}</td>
+                        <td className="px-3 py-3 text-center">
+                          {c.arquivos?.length ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] text-blue-700 dark:text-blue-300">
+                              <File className="h-3 w-3" /> {c.arquivos.length}
+                            </span>
+                          ) : <span className="text-[11px] text-gray-400 dark:text-gray-500">—</span>}
+                        </td>
+                        <td className="px-3 py-3 text-right font-mono tabular-nums text-[12.5px] font-semibold text-gray-900 dark:text-gray-100">{formatCurrency(c.valor)}</td>
+                        {tab === 'enviada' && (
+                          <td className="px-2 py-3">
+                            <div className="flex items-center justify-end gap-1">
+                              <button onClick={() => setContaSelecionada(c)}
+                                title="Ver detalhes"
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded bg-gray-50 dark:bg-white/[0.04] hover:bg-gray-100 dark:hover:bg-white/[0.06] text-gray-700 dark:text-gray-300 text-[11px] font-medium">
+                                Ver
+                              </button>
+                              <button onClick={() => lancar(c)} disabled={salvando}
+                                title="Marcar como lançada"
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold disabled:opacity-50">
+                                <CheckCircle2 className="h-3 w-3" /> Lançar
+                              </button>
+                              <button onClick={() => { setContaSelecionada(c); setModalDevolver(true); }}
+                                title="Devolver ao cliente"
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 text-[11px] font-semibold">
+                                <XCircle className="h-3 w-3" />
+                              </button>
+                            </div>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                <tfoot className="bg-gray-50/60 dark:bg-white/[0.03] border-t-2 border-gray-200 dark:border-white/10">
+                  <tr className="font-semibold">
+                    <td colSpan={7} className="px-4 py-2 text-[11.5px] text-gray-700 dark:text-gray-300">
+                      Total: {filtradas.length} {filtradas.length === 1 ? 'conta' : 'contas'}
+                    </td>
+                    <td className="px-3 py-2 text-right font-mono tabular-nums text-[12.5px] text-gray-900 dark:text-gray-100">{formatCurrency(totalValor)}</td>
+                    {tab === 'enviada' && <td />}
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </AbasPagina>
 
       {/* Modal de detalhes (quando "Ver") */}
       {contaSelecionada && !modalDevolver && (

@@ -6,6 +6,8 @@ import {
   Ban, Key, Clock, Eye, Calendar, Pause, Play, Trash2, Pencil, Zap, MapPin,
 } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
+import AbasPagina from '../components/ui/AbasPagina';
+import FiltrosFlutuantes from '../components/ui/FiltrosFlutuantes';
 import Modal from '../components/ui/Modal';
 import Toast from '../components/ui/Toast';
 import { TableSkeleton } from '../components/ui/LoadingSkeleton';
@@ -491,223 +493,201 @@ export default function NotasFiscais() {
         </div>
       </PageHeader>
 
-      {/* Tabs */}
-      <div className="border-b border-gray-200 mb-4 flex items-center gap-1">
-        <button onClick={() => setAba('notas')}
-          className={`relative px-4 py-2.5 text-sm font-medium transition-colors ${
-            aba === 'notas' ? 'text-blue-600' : 'text-gray-500 hover:text-gray-700'
-          }`}>
-          <span className="flex items-center gap-2">
-            <FileText className="h-4 w-4" />
-            Notas Fiscais
-            <span className={`text-[11px] font-bold tabular-nums rounded-full px-1.5 py-0.5 ${
-              aba === 'notas' ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-500'
-            }`}>{contadorNotas}</span>
-          </span>
-          {aba === 'notas' && <span className="absolute inset-x-0 -bottom-px h-0.5 bg-blue-600" />}
-        </button>
-        <button onClick={() => setAba('agendamento')}
-          className={`relative px-4 py-2.5 text-sm font-medium transition-colors ${
-            aba === 'agendamento' ? 'text-blue-600' : 'text-gray-500 hover:text-gray-700'
-          }`}>
-          <span className="flex items-center gap-2">
-            <Clock className="h-4 w-4" />
-            Agendamento
-            <span className={`text-[11px] font-bold tabular-nums rounded-full px-1.5 py-0.5 ${
-              aba === 'agendamento' ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-500'
-            }`}>{agendamentos.length}</span>
-          </span>
-          {aba === 'agendamento' && <span className="absolute inset-x-0 -bottom-px h-0.5 bg-blue-600" />}
-        </button>
-      </div>
-
-      {aba === 'notas' && <>
-      {/* KPIs compactos — inline */}
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 mb-4 px-4 py-2.5 bg-white rounded-lg border border-gray-200/60">
-        <KpiInline label="Emitidas"          value={notasNoMes.filter(n => n.status === 'AUTHORIZED').length} icon={CheckCircle2} color="emerald" />
-        <span className="h-5 w-px bg-gray-200" />
-        <KpiInline label="Valor autorizado"  value={formatCurrency(totalAutorizadas)}                    icon={FileText}     color="blue" />
-        <span className="h-5 w-px bg-gray-200" />
-        <KpiInline label="Valor pendente"    value={formatCurrency(totalPendentes)}                      icon={Clock}        color="amber" />
-      </div>
-
-      {/* Filters */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mb-4">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-          <input type="text" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Buscar por cliente, número ou descrição..."
-            className="w-full h-10 rounded-lg border border-gray-200 bg-white pl-10 pr-3 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100"
-          />
+      <AbasPagina rotulo="Notas fiscais" ativa={aba} onTrocar={setAba}
+        abas={[
+          { id: 'notas', rotulo: 'Notas Fiscais', Icon: FileText, contador: contadorNotas },
+          { id: 'agendamento', rotulo: 'Agendamento', Icon: Clock, contador: agendamentos.length },
+        ]}>
+        {aba === 'notas' && <>
+        {/* KPIs compactos — inline */}
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 mb-4 px-4 py-2.5 bg-white rounded-lg border border-gray-200/60">
+          <KpiInline label="Emitidas"          value={notasNoMes.filter(n => n.status === 'AUTHORIZED').length} icon={CheckCircle2} color="emerald" />
+          <span className="h-5 w-px bg-gray-200" />
+          <KpiInline label="Valor autorizado"  value={formatCurrency(totalAutorizadas)}                    icon={FileText}     color="blue" />
+          <span className="h-5 w-px bg-gray-200" />
+          <KpiInline label="Valor pendente"    value={formatCurrency(totalPendentes)}                      icon={Clock}        color="amber" />
         </div>
-        <div className="flex items-center gap-1.5">
-          <input type="month" value={mesFiltro} onChange={(e) => setMesFiltro(e.target.value)}
-            title="Filtrar por mês de emissão"
-            className="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100" />
-          {mesFiltro && (
-            <button type="button" onClick={() => setMesFiltro('')}
-              title="Mostrar todos os meses"
-              className="h-10 px-3 rounded-lg border border-gray-200 bg-white text-xs font-medium text-gray-600 hover:bg-gray-50 whitespace-nowrap">
-              Todos
-            </button>
-          )}
-        </div>
-        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100">
-          <option value="todos">Todos os status</option>
-          {Object.entries(STATUS_CONFIG).map(([k, v]) => (
-            <option key={k} value={k}>{v.label}</option>
-          ))}
-        </select>
-      </div>
 
-      {/* Barra de reemissão (aparece com seleção) */}
-      {selecionadas.size > 0 && (
-        <div className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5">
-          <span className="text-[13px] text-blue-800 font-medium">
-            {filtered.filter(n => selecionadas.has(n.id)).length} nota(s) selecionada(s) para reemissão
-          </span>
-          <div className="flex items-center gap-2">
-            <button type="button" onClick={() => setSelecionadas(new Set())}
-              className="text-[12px] text-gray-600 hover:text-gray-800 px-2 py-1.5">Limpar</button>
-            <button type="button" onClick={reemitirSelecionadas} disabled={reemitindo}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-[13px] font-medium text-white hover:bg-blue-700 transition-colors disabled:opacity-50">
-              {reemitindo ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-              Reemitir selecionadas
-            </button>
+        {/* Filters */}
+        <FiltrosFlutuantes className="mb-4" ativos={(searchTerm.trim() ? 1 : 0) + (mesFiltro ? 1 : 0) + (statusFilter !== 'todos' ? 1 : 0)}>
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+            <input type="text" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Buscar por cliente, número ou descrição..."
+              className="w-full h-10 rounded-lg border border-gray-200 bg-white pl-10 pr-3 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100"
+            />
           </div>
-        </div>
-      )}
-
-      {/* Table */}
-      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
-        className="bg-white rounded-xl border border-gray-200/60 overflow-hidden shadow-sm">
-        {loadingNotas ? (
-          <TableSkeleton rows={5} cols={5} />
-        ) : filtered.length === 0 ? (
-          <div className="px-6 py-16 text-center">
-            <FileText className="h-10 w-10 text-gray-300 mx-auto mb-3" />
-            <p className="text-sm font-medium text-gray-800 mb-1">Nenhuma nota encontrada</p>
-            <p className="text-xs text-gray-400">Clique em "Emitir Nota" para criar a primeira NFS-e</p>
+          <div className="flex items-center gap-1.5">
+            <input type="month" value={mesFiltro} onChange={(e) => setMesFiltro(e.target.value)}
+              title="Filtrar por mês de emissão"
+              className="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100" />
+            {mesFiltro && (
+              <button type="button" onClick={() => setMesFiltro('')}
+                title="Mostrar todos os meses"
+                className="h-10 px-3 rounded-lg border border-gray-200 bg-white text-xs font-medium text-gray-600 hover:bg-gray-50 whitespace-nowrap">
+                Todos
+              </button>
+            )}
           </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-gray-100 text-xs text-gray-500 uppercase">
-                  <th className="px-4 py-3 w-10">
-                    <input type="checkbox" aria-label="Selecionar todas"
-                      checked={filtered.some(podeReemitir) && filtered.filter(podeReemitir).every(n => selecionadas.has(n.id))}
-                      onChange={(e) => setSelecionadas(prev => {
-                        const next = new Set(prev);
-                        if (e.target.checked) filtered.filter(podeReemitir).forEach(n => next.add(n.id));
-                        else filtered.forEach(n => next.delete(n.id));
-                        return next;
-                      })}
-                      className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 align-middle" />
-                  </th>
-                  <th className="text-left px-6 py-3 font-medium">Número</th>
-                  <th className="text-left px-6 py-3 font-medium">Cliente</th>
-                  <th className="text-left px-6 py-3 font-medium">Descrição</th>
-                  <th className="text-right px-6 py-3 font-medium">Valor</th>
-                  <th className="text-left px-6 py-3 font-medium">Emissão</th>
-                  <th className="text-center px-6 py-3 font-medium">Status</th>
-                  <th className="px-6 py-3 w-20"></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-50">
-                {filtered.map((n, i) => {
-                  const statusConf = STATUS_CONFIG[n.status] || STATUS_CONFIG.PENDING;
-                  const StatusIcon = statusConf.icon;
-                  const isCancelavel = ['AUTHORIZED', 'SCHEDULED', 'PENDING'].includes(n.status);
-                  return (
-                    <motion.tr key={n.id}
-                      initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: i * 0.02 }}
-                      className={`hover:bg-gray-50/50 transition-colors group ${selecionadas.has(n.id) ? 'bg-blue-50/40' : ''}`}>
-                      <td className="px-4 py-3">
-                        <input type="checkbox" aria-label={`Selecionar nota ${n.numero || ''}`}
-                          checked={selecionadas.has(n.id)}
-                          disabled={!podeReemitir(n)}
-                          title={podeReemitir(n) ? '' : 'Nota autorizada — não pode ser reemitida (duplicaria a NFS-e)'}
-                          onChange={(e) => setSelecionadas(prev => {
-                            const next = new Set(prev);
-                            if (e.target.checked) next.add(n.id); else next.delete(n.id);
-                            return next;
-                          })}
-                          className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 align-middle disabled:opacity-40 disabled:cursor-not-allowed" />
-                      </td>
-                      <td className="px-6 py-3">
-                        <span className="font-mono text-xs text-gray-600">
-                          {n.numero || <span className="italic text-gray-400">sem número</span>}
-                        </span>
-                      </td>
-                      <td className="px-6 py-3">
-                        <p className="text-sm font-medium text-gray-900">
-                          {n.cliente_nome
-                            || n.raw_json?.customerName
-                            || <span className="italic text-gray-400">sem nome</span>}
-                        </p>
-                        {(n.cliente_cnpj || n.raw_json?.customerCpfCnpj) &&
-                          <p className="text-xs text-gray-400 font-mono">{n.cliente_cnpj || n.raw_json?.customerCpfCnpj}</p>
-                        }
-                      </td>
-                      <td className="px-6 py-3 text-xs text-gray-600 max-w-xs truncate">{n.servico_descricao}</td>
-                      <td className="px-6 py-3 text-right font-semibold text-gray-900">{formatCurrency(Number(n.valor))}</td>
-                      <td className="px-6 py-3 text-xs text-gray-600">{formatDate(n.data_emissao)}</td>
-                      <td className="px-6 py-3">
-                        <div className="flex justify-center">
-                          <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium ${statusConf.color}`}>
-                            <StatusIcon className={`h-3 w-3 ${n.status === 'PROCESSING_CANCELLATION' || n.status === 'PROCESSING' ? 'animate-spin' : ''}`} />
-                            {statusConf.label}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="px-6 py-3">
-                        <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <button onClick={() => setModalDetail({ open: true, nota: n })}
-                            className="rounded-md p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 transition-colors" title="Ver detalhes">
-                            <Eye className="h-3.5 w-3.5" />
-                          </button>
-                          {n.pdf_url && (
-                            <a href={n.pdf_url} target="_blank" rel="noopener noreferrer"
-                              className="rounded-md p-1.5 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 transition-colors" title="Baixar PDF">
-                              <Download className="h-3.5 w-3.5" />
-                            </a>
-                          )}
-                          {isCancelavel && (
-                            <button onClick={() => cancelarNota(n)}
-                              className="rounded-md p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors" title="Cancelar">
-                              <Ban className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </motion.tr>
-                  );
-                })}
-              </tbody>
-            </table>
+          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}
+            className="h-10 rounded-lg border border-gray-200 bg-white px-3 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100">
+            <option value="todos">Todos os status</option>
+            {Object.entries(STATUS_CONFIG).map(([k, v]) => (
+              <option key={k} value={k}>{v.label}</option>
+            ))}
+          </select>
+        </div>
+        </FiltrosFlutuantes>
+
+        {/* Barra de reemissão (aparece com seleção) */}
+        {selecionadas.size > 0 && (
+          <div className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5">
+            <span className="text-[13px] text-blue-800 font-medium">
+              {filtered.filter(n => selecionadas.has(n.id)).length} nota(s) selecionada(s) para reemissão
+            </span>
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => setSelecionadas(new Set())}
+                className="text-[12px] text-gray-600 hover:text-gray-800 px-2 py-1.5">Limpar</button>
+              <button type="button" onClick={reemitirSelecionadas} disabled={reemitindo}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-[13px] font-medium text-white hover:bg-blue-700 transition-colors disabled:opacity-50">
+                {reemitindo ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                Reemitir selecionadas
+              </button>
+            </div>
           </div>
         )}
-      </motion.div>
 
-      </>}
+        {/* Table */}
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
+          className="bg-white rounded-xl border border-gray-200/60 overflow-hidden shadow-sm">
+          {loadingNotas ? (
+            <TableSkeleton rows={5} cols={5} />
+          ) : filtered.length === 0 ? (
+            <div className="px-6 py-16 text-center">
+              <FileText className="h-10 w-10 text-gray-300 mx-auto mb-3" />
+              <p className="text-sm font-medium text-gray-800 mb-1">Nenhuma nota encontrada</p>
+              <p className="text-xs text-gray-400">Clique em "Emitir Nota" para criar a primeira NFS-e</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-gray-100 text-xs text-gray-500 uppercase">
+                    <th className="px-4 py-3 w-10">
+                      <input type="checkbox" aria-label="Selecionar todas"
+                        checked={filtered.some(podeReemitir) && filtered.filter(podeReemitir).every(n => selecionadas.has(n.id))}
+                        onChange={(e) => setSelecionadas(prev => {
+                          const next = new Set(prev);
+                          if (e.target.checked) filtered.filter(podeReemitir).forEach(n => next.add(n.id));
+                          else filtered.forEach(n => next.delete(n.id));
+                          return next;
+                        })}
+                        className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 align-middle" />
+                    </th>
+                    <th className="text-left px-6 py-3 font-medium">Número</th>
+                    <th className="text-left px-6 py-3 font-medium">Cliente</th>
+                    <th className="text-left px-6 py-3 font-medium">Descrição</th>
+                    <th className="text-right px-6 py-3 font-medium">Valor</th>
+                    <th className="text-left px-6 py-3 font-medium">Emissão</th>
+                    <th className="text-center px-6 py-3 font-medium">Status</th>
+                    <th className="px-6 py-3 w-20"></th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-50">
+                  {filtered.map((n, i) => {
+                    const statusConf = STATUS_CONFIG[n.status] || STATUS_CONFIG.PENDING;
+                    const StatusIcon = statusConf.icon;
+                    const isCancelavel = ['AUTHORIZED', 'SCHEDULED', 'PENDING'].includes(n.status);
+                    return (
+                      <motion.tr key={n.id}
+                        initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: i * 0.02 }}
+                        className={`hover:bg-gray-50/50 transition-colors group ${selecionadas.has(n.id) ? 'bg-blue-50/40' : ''}`}>
+                        <td className="px-4 py-3">
+                          <input type="checkbox" aria-label={`Selecionar nota ${n.numero || ''}`}
+                            checked={selecionadas.has(n.id)}
+                            disabled={!podeReemitir(n)}
+                            title={podeReemitir(n) ? '' : 'Nota autorizada — não pode ser reemitida (duplicaria a NFS-e)'}
+                            onChange={(e) => setSelecionadas(prev => {
+                              const next = new Set(prev);
+                              if (e.target.checked) next.add(n.id); else next.delete(n.id);
+                              return next;
+                            })}
+                            className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 align-middle disabled:opacity-40 disabled:cursor-not-allowed" />
+                        </td>
+                        <td className="px-6 py-3">
+                          <span className="font-mono text-xs text-gray-600">
+                            {n.numero || <span className="italic text-gray-400">sem número</span>}
+                          </span>
+                        </td>
+                        <td className="px-6 py-3">
+                          <p className="text-sm font-medium text-gray-900">
+                            {n.cliente_nome
+                              || n.raw_json?.customerName
+                              || <span className="italic text-gray-400">sem nome</span>}
+                          </p>
+                          {(n.cliente_cnpj || n.raw_json?.customerCpfCnpj) &&
+                            <p className="text-xs text-gray-400 font-mono">{n.cliente_cnpj || n.raw_json?.customerCpfCnpj}</p>
+                          }
+                        </td>
+                        <td className="px-6 py-3 text-xs text-gray-600 max-w-xs truncate">{n.servico_descricao}</td>
+                        <td className="px-6 py-3 text-right font-semibold text-gray-900">{formatCurrency(Number(n.valor))}</td>
+                        <td className="px-6 py-3 text-xs text-gray-600">{formatDate(n.data_emissao)}</td>
+                        <td className="px-6 py-3">
+                          <div className="flex justify-center">
+                            <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium ${statusConf.color}`}>
+                              <StatusIcon className={`h-3 w-3 ${n.status === 'PROCESSING_CANCELLATION' || n.status === 'PROCESSING' ? 'animate-spin' : ''}`} />
+                              {statusConf.label}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="px-6 py-3">
+                          <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <button onClick={() => setModalDetail({ open: true, nota: n })}
+                              className="rounded-md p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 transition-colors" title="Ver detalhes">
+                              <Eye className="h-3.5 w-3.5" />
+                            </button>
+                            {n.pdf_url && (
+                              <a href={n.pdf_url} target="_blank" rel="noopener noreferrer"
+                                className="rounded-md p-1.5 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 transition-colors" title="Baixar PDF">
+                                <Download className="h-3.5 w-3.5" />
+                              </a>
+                            )}
+                            {isCancelavel && (
+                              <button onClick={() => cancelarNota(n)}
+                                className="rounded-md p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors" title="Cancelar">
+                                <Ban className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </motion.tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </motion.div>
 
-      {aba === 'agendamento' && (
-        <AgendamentoTab
-          loading={loadingAgendamentos}
-          agendamentos={agendamentos}
-          onNovo={() => setModalAgendamento({ open: true, agendamento: null })}
-          onEditar={(ag) => setModalAgendamento({ open: true, agendamento: ag })}
-          onToggle={togglerAgendamento}
-          onRemover={removerAgendamento}
-          onEmitirAgora={emitirAgora}
-          onEmitirTodas={emitirTodas}
-          emitindoTodas={emitindoTodas}
-          onAplicarCodigoPadrao={aplicarCodigoPadraoAgendamentos}
-          config={config}
-        />
-      )}
+        </>}
+
+        {aba === 'agendamento' && (
+          <AgendamentoTab
+            loading={loadingAgendamentos}
+            agendamentos={agendamentos}
+            onNovo={() => setModalAgendamento({ open: true, agendamento: null })}
+            onEditar={(ag) => setModalAgendamento({ open: true, agendamento: ag })}
+            onToggle={togglerAgendamento}
+            onRemover={removerAgendamento}
+            onEmitirAgora={emitirAgora}
+            onEmitirTodas={emitirTodas}
+            emitindoTodas={emitindoTodas}
+            onAplicarCodigoPadrao={aplicarCodigoPadraoAgendamentos}
+            config={config}
+          />
+        )}
+      </AbasPagina>
 
       {/* Modals */}
       <ModalEmitir open={modalEmit} config={config}

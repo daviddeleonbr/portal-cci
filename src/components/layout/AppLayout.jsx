@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import Sidebar from './Sidebar';
 import Header from './Header';
 import { PageHeaderProvider } from './PageHeaderContext';
+import MolduraConteudo from './MolduraConteudo';
 import { useModoMenu, classesModoMenu } from '../../lib/modoMenu';
 
 export default function AppLayout() {
@@ -39,14 +40,20 @@ export default function AppLayout() {
           onClick={() => setMobileOpen(false)} aria-hidden="true" />
       )}
 
+      <MolduraConteudo portal="admin" />
       <Sidebar mobileOpen={mobileOpen} onMobileClose={() => setMobileOpen(false)} />
       {/* Margem = largura da barra no modo atual; no "Expandir ao passar o mouse" ela sobrepõe o conteúdo */}
-      <div className={`relative ${margemMenu} lg:transition-[margin] lg:duration-300`}>
+      <div className={`relative ${margemMenu} lg:mr-3 lg:transition-[margin] lg:duration-300`}>
         <Header onMenuClick={() => setMobileOpen(true)} />
-        <main className="p-4 sm:p-6 lg:p-8">
+        {/* lg: 24px entre o conteúdo e a moldura nos 4 lados — esquerda: 8 de respiro da
+            barra + pl-8 (pl-6 + 8); direita/baixo somam o recuo da moldura (mr-3/bottom-3) */}
+        <main className="p-4 sm:p-6 lg:pb-9 lg:pl-8 lg:pr-6 lg:pt-6">
+          {/* Só fade (sem transform): um `transform` remanescente viraria containing
+              block e quebraria `position: fixed/sticky` dentro das páginas (ex.:
+              FiltrosFlutuantes) — igual ao ClienteLayout. */}
           <motion.div
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
             transition={{ duration: 0.3 }}
           >
             {/* Página carrega sob demanda: o menu/cabeçalho ficam na tela */}

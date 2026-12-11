@@ -14,6 +14,7 @@ import { useBadgesCliente } from '../../../hooks/useBadgesCliente';
 import { registrarPageview } from '../../../services/usoPortalService';
 import { EmpresaAtivaProvider } from '../../../contexts/EmpresaAtivaContext';
 import { useModoMenu, classesModoMenu } from '../../../lib/modoMenu';
+import MolduraConteudo from '../MolduraConteudo';
 
 export default function ClienteLayout() {
   // Desktop: sidebar recolhida que expande ao passar o mouse (sem estado).
@@ -57,16 +58,18 @@ export default function ClienteLayout() {
           onClick={() => setMobileOpen(false)} aria-hidden="true" />
       )}
 
+      <MolduraConteudo portal="cliente" />
       <ClienteSidebar
         mobileOpen={mobileOpen}
         onMobileClose={() => setMobileOpen(false)}
         badges={badges}
       />
       {/* Margem = largura recolhida; a sidebar expandida (hover) sobrepõe o conteúdo */}
-      <div className={`relative ${margemMenu} lg:transition-[margin] lg:duration-300`}>
+      <div className={`relative ${margemMenu} lg:mr-3 lg:transition-[margin] lg:duration-300`}>
         <ClienteHeader />
-        {/* pb extra no mobile: espaço da barra inferior fixa (+ safe-area do iPhone) */}
-        <main className="p-4 sm:p-6 lg:p-8 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-8">
+        {/* pb extra no mobile: espaço da barra inferior fixa (+ safe-area do iPhone).
+            lg: 24px entre o conteúdo e a moldura nos 4 lados (ver AppLayout) */}
+        <main className="p-4 sm:p-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-9 lg:pl-8 lg:pr-6 lg:pt-6">
           {/* Fade simples (sem transform) — um `transform` remanescente do
               framer-motion viraria containing block e quebraria `position: sticky`
               das barras de filtro fixas das páginas. */}

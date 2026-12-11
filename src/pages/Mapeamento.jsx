@@ -7,6 +7,7 @@ import {
   Zap, Pencil, FileBarChart, Wallet, Filter, Landmark,
 } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
+import AbasPagina from '../components/ui/AbasPagina';
 import Toast from '../components/ui/Toast';
 import Modal from '../components/ui/Modal';
 import * as mapService from '../services/mapeamentoService';
@@ -185,57 +186,48 @@ export default function Mapeamento() {
         </div>
       )}
 
-      {/* Tabs Webposto | Autosystem (hidden when inside a workspace) */}
+      {/* Tabs Webposto | Autosystem (hidden when inside a workspace) — a lista da
+          aba vai dentro do painel; o workspace aberto ocupa a página sem abas */}
       {!inAnyWorkspace && (
-        <div className="flex items-center gap-1 mb-6 bg-gray-100 rounded-xl p-1 w-fit">
-          <button onClick={() => setTab('webposto')}
-            className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-all ${
-              tab === 'webposto' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
-            }`}>
-            <Zap className="h-4 w-4" /> Webposto
-          </button>
-          <button onClick={() => setTab('autosystem')}
-            className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-all ${
-              tab === 'autosystem' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
-            }`}>
-            <Building2 className="h-4 w-4" /> Autosystem
-          </button>
-        </div>
+        <AbasPagina rotulo="Origem do mapeamento" ativa={tab} onTrocar={setTab} margem="mb-6" alturaTotal={false}
+          abas={[
+            { id: 'webposto', rotulo: 'Webposto', Icon: Zap },
+            { id: 'autosystem', rotulo: 'Autosystem', Icon: Building2 },
+          ]}>
+          {tab === 'webposto' && (
+            <ChavesList chaves={chaves} loading={loadingChaves}
+              onSelect={setChaveSelecionada}
+              onEdit={(c) => setModalChave({ open: true, data: c })}
+              onDelete={excluirChave}
+            />
+          )}
+          {tab === 'autosystem' && (
+            <RedesAutosystemList redes={redesAutosystem} loading={loadingRedes}
+              onSelect={setRedeSelecionada} />
+          )}
+        </AbasPagina>
       )}
 
-      {/* WEBPOSTO flow */}
-      {tab === 'webposto' && (
-        !chaveSelecionada ? (
-          <ChavesList chaves={chaves} loading={loadingChaves}
-            onSelect={setChaveSelecionada}
-            onEdit={(c) => setModalChave({ open: true, data: c })}
-            onDelete={excluirChave}
-          />
-        ) : (
-          <MapeamentoWorkspace
-            key={`wp-${tipoMapeamento}`}
-            chave={chaveSelecionada}
-            adapter={adapter}
-            onBack={() => setChaveSelecionada(null)}
-            showToast={showToast}
-          />
-        )
+      {/* WEBPOSTO workspace */}
+      {inWebpostoWorkspace && (
+        <MapeamentoWorkspace
+          key={`wp-${tipoMapeamento}`}
+          chave={chaveSelecionada}
+          adapter={adapter}
+          onBack={() => setChaveSelecionada(null)}
+          showToast={showToast}
+        />
       )}
 
-      {/* AUTOSYSTEM flow (por rede) */}
-      {tab === 'autosystem' && (
-        !redeSelecionada ? (
-          <RedesAutosystemList redes={redesAutosystem} loading={loadingRedes}
-            onSelect={setRedeSelecionada} />
-        ) : (
-          <MapeamentoManualWorkspace
-            key={`as-${tipoMapeamento}`}
-            rede={redeSelecionada}
-            adapter={adapter}
-            onBack={() => setRedeSelecionada(null)}
-            showToast={showToast}
-          />
-        )
+      {/* AUTOSYSTEM workspace (por rede) */}
+      {inAutosystemWorkspace && (
+        <MapeamentoManualWorkspace
+          key={`as-${tipoMapeamento}`}
+          rede={redeSelecionada}
+          adapter={adapter}
+          onBack={() => setRedeSelecionada(null)}
+          showToast={showToast}
+        />
       )}
 
       <ModalChave open={modalChave.open} data={modalChave.data}

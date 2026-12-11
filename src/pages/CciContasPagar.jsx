@@ -8,6 +8,7 @@ import {
 import PageHeader from '../components/ui/PageHeader';
 import Toast from '../components/ui/Toast';
 import Modal from '../components/ui/Modal';
+import FiltrosFlutuantes from '../components/ui/FiltrosFlutuantes';
 import * as cciService from '../services/cciFinanceiroService';
 import { formatCurrency } from '../utils/format';
 import { isoDataBR } from '../utils/dataBR';
@@ -169,7 +170,8 @@ export default function CciContasPagar({ embedded = false }) {
       </div>
 
       {/* Filtros */}
-      <div className="bg-white rounded-xl border border-gray-200/60 p-3 mb-4 flex flex-wrap items-center gap-2">
+      <FiltrosFlutuantes className="mb-4" ativos={(busca ? 1 : 0) + (filtroStatus !== 'todos' ? 1 : 0)}>
+      <div className="bg-white rounded-xl border border-gray-200/60 p-3 flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[220px]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
           <input value={busca} onChange={(e) => setBusca(e.target.value)}
@@ -187,6 +189,7 @@ export default function CciContasPagar({ embedded = false }) {
           ))}
         </div>
       </div>
+      </FiltrosFlutuantes>
 
       {/* Lista */}
       {loading ? (

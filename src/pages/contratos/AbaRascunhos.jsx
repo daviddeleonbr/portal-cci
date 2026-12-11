@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import {
   FileText, Eye, Send, Trash2, Loader2, Printer, X, AlertTriangle, CheckCircle2, ShieldAlert,
-  Pencil, Plus, Building2, SlidersHorizontal, RefreshCw,
+  Pencil, Plus, Building2, SlidersHorizontal, RefreshCw, ZoomIn, ZoomOut,
 } from 'lucide-react';
 import { TableSkeleton } from '../../components/ui/LoadingSkeleton';
 import { formatCurrency, formatDate } from '../../utils/format';
@@ -237,6 +237,10 @@ function RelatorioContrato({ contratoId, showToast, onFechar }) {
   const [contrato, setContrato] = useState(null);
   const [doc, setDoc] = useState(null);
   const [carregando, setCarregando] = useState(true);
+  // Zoom da folha (só na tela; na impressão volta a 100%)
+  const [zoom, setZoom] = useState(1);
+  const ZOOM_MIN = 0.5; const ZOOM_MAX = 2; const ZOOM_PASSO = 0.1;
+  const mudarZoom = (d) => setZoom(z => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round((z + d) * 10) / 10)));
   const [editandoServicos, setEditandoServicos] = useState(false);
   const [editandoContratante, setEditandoContratante] = useState(false);
   const [editandoCondicoes, setEditandoCondicoes] = useState(false);
@@ -471,10 +475,13 @@ function RelatorioContrato({ contratoId, showToast, onFechar }) {
     maxWidth: '210mm', boxSizing: 'border-box',
     padding: `${MARGENS_A4.topo}mm ${MARGENS_A4.laterais}mm ${MARGENS_A4.base}mm`,
     fontFamily: FONTE_CONTRATO,
+    zoom,
   };
 
+  // Fundo escurecido + desfocado: foco na leitura da folha
   return createPortal(
-    <div className="relatorio-overlay fixed inset-0 z-[60] bg-gray-700/70 overflow-auto">
+    <>
+    <div className="relatorio-overlay fixed inset-0 z-[60] overflow-auto bg-gray-900/55 backdrop-blur-md">
       <style>{`
         /* Paginação por CSS: o conteúdo flui e o navegador quebra em A4.
            Blocos .bloco-keep não partem no meio (títulos + 1º parágrafo, subtítulos, assinaturas). */
@@ -484,9 +491,11 @@ function RelatorioContrato({ contratoId, showToast, onFechar }) {
         @media print { #contrato-folha .anexo-inicio { border-top: 0; padding-top: 0; margin-top: 0; } }
         @media print {
           #root { display: none !important; }
-          .relatorio-overlay { position: static !important; overflow: visible !important; background: #fff !important; }
+          .relatorio-overlay { position: static !important; overflow: visible !important; background: #fff !important; backdrop-filter: none !important; }
           .relatorio-overlay .no-print { display: none !important; }
+          .contrato-zoom { display: none !important; }
           #contrato-folha {
+            zoom: 1 !important;
             box-shadow: none !important; margin: 0 !important; padding: 0 !important;
             max-width: none !important; width: auto !important;
             -webkit-print-color-adjust: exact; print-color-adjust: exact;
@@ -610,12 +619,33 @@ function RelatorioContrato({ contratoId, showToast, onFechar }) {
         <div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-blue-500" /></div>
       ) : (
         <div className="py-6 px-3">
-          <div id="contrato-folha" className="bg-white shadow-xl mx-auto" style={folhaStyle}>
+          {/* folha-clara: a folha fica branca mesmo no tema escuro (é o documento) */}
+          <div id="contrato-folha" className="folha-clara bg-white shadow-xl mx-auto" style={folhaStyle}>
             {blocos.map((b, i) => <div key={i}>{b}</div>)}
           </div>
         </div>
       )}
-    </div>,
+
+    </div>
+      {/* Zoom da folha: flutuante embaixo, como num leitor de PDF. Fica FORA do
+          overlay: o backdrop-filter dele faria o `fixed` rolar junto. */}
+      {doc && !carregando && (
+        <div className="no-print contrato-zoom fixed bottom-6 left-1/2 z-[61] flex -translate-x-1/2 items-center gap-1 rounded-full border border-gray-200 bg-white/95 p-1 shadow-xl backdrop-blur">
+          <button type="button" onClick={() => mudarZoom(-ZOOM_PASSO)} disabled={zoom <= ZOOM_MIN} aria-label="Diminuir zoom" title="Diminuir zoom"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-gray-600 hover:bg-gray-100 disabled:opacity-40">
+            <ZoomOut className="h-4 w-4" />
+          </button>
+          <button type="button" onClick={() => setZoom(1)} title="Voltar a 100%"
+            className="min-w-[3.5rem] rounded-full px-2 py-1 text-center text-[13px] font-semibold tabular-nums text-gray-700 hover:bg-gray-100">
+            {Math.round(zoom * 100)}%
+          </button>
+          <button type="button" onClick={() => mudarZoom(ZOOM_PASSO)} disabled={zoom >= ZOOM_MAX} aria-label="Aumentar zoom" title="Aumentar zoom"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-gray-600 hover:bg-gray-100 disabled:opacity-40">
+            <ZoomIn className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+    </>,
     document.body,
   );
 }

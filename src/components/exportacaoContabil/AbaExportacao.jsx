@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import Modal from '../ui/Modal';
+import FiltrosFlutuantes from '../ui/FiltrosFlutuantes';
 import * as autosystemService from '../../services/autosystemService';
 import * as deParaService from '../../services/deParaService';
 import * as planoService from '../../services/planoContabilService';
@@ -168,6 +169,7 @@ export default function AbaExportacao({ showToast }) {
   return (
     <div className="space-y-4">
       {/* Filtros */}
+      <FiltrosFlutuantes ativos={(redeId ? 1 : 0) + (planoId ? 1 : 0) + empresaSel.size}>
       <div className="rounded-2xl border border-gray-200 bg-white dark:border-white/10 dark:bg-slate-900 p-4 space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <div>
@@ -244,6 +246,7 @@ export default function AbaExportacao({ showToast }) {
           </button>
         </div>
       </div>
+      </FiltrosFlutuantes>
 
       {/* Resultado */}
       {gerando ? (

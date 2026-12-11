@@ -15,6 +15,7 @@ import {
   TIPO, criarClassificador, agregarAbertos, agregarLiquidados, serieMensalPorTipo, serieDiariaPorTipo,
   mesesFaltando, blocosDeMeses, taxaPct,
 } from '../../utils/cartoesPainel';
+import AbasPagina from '../ui/AbasPagina';
 import { formatCurrency } from '../../utils/format';
 import { hojeBR } from '../../utils/dataBR';
 
@@ -224,53 +225,46 @@ export default function PainelCartoes({ rede, chave, empresas }) {
             : <Vazio carregando={carregandoLiq || !!importando}>Sem cartões liquidados nos últimos 12 meses.</Vazio>}
         </Cartao>
 
-        {/* Abas */}
-        <Cartao className="xl:col-span-3">
-          <div className="mb-3 grid grid-cols-2 gap-1.5 rounded-xl bg-gray-100 p-1 sm:grid-cols-4 dark:bg-white/5" role="tablist">
-            {ABAS.map(a => (
-              <button key={a.id} type="button" role="tab" aria-selected={aba === a.id} onClick={() => setAba(a.id)}
-                className={`rounded-lg px-2 py-1.5 text-xs font-medium transition-colors ${aba === a.id ? 'bg-blue-700 text-white shadow-sm' : 'text-gray-600 hover:bg-white dark:text-gray-300 dark:hover:bg-white/10'}`}>
-                {a.rotulo}
-              </button>
-            ))}
-          </div>
+        {/* Abas — o painel das abas faz as vezes do cartão */}
+        <div className="min-w-0 xl:col-span-3">
+          <AbasPagina abas={ABAS} ativa={aba} onTrocar={setAba} rotulo="Recebíveis de cartões" margem="" alturaTotal={false}>
+            {(aba === 'liquidados' || aba === 'grafica') && (
+              <div className="mb-3 flex flex-wrap items-end gap-2">
+                <label className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">Ano
+                  <select value={anoSel} onChange={e => trocarMes(Number(e.target.value), mesSel)}
+                    className="mt-0.5 block h-8 rounded-lg border border-gray-200 bg-white px-2 text-sm normal-case tracking-normal text-gray-800">
+                    {anos.map(a => <option key={a} value={a}>{a}</option>)}
+                  </select>
+                </label>
+                <label className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">Mês
+                  <select value={mesSel} onChange={e => trocarMes(anoSel, Number(e.target.value))}
+                    className="mt-0.5 block h-8 rounded-lg border border-gray-200 bg-white px-2 text-sm normal-case tracking-normal text-gray-800">
+                    {MESES.map((nome, i) => <option key={nome} value={i + 1}>{nome}</option>)}
+                  </select>
+                </label>
+                <p className="pb-1.5 text-[11px] text-gray-500">O mês vale para Liquidados, Análise gráfica e a Taxa média.</p>
+                <button type="button" onClick={reimportarMes} disabled={!!importando}
+                  title="Busca de novo as baixas do mês no sistema (use se um ajuste antigo não apareceu)"
+                  className="ml-auto inline-flex h-8 items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+                  <RefreshCw className="h-3 w-3" /> Reimportar mês
+                </button>
+              </div>
+            )}
 
-          {(aba === 'liquidados' || aba === 'grafica') && (
-            <div className="mb-3 flex flex-wrap items-end gap-2">
-              <label className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">Ano
-                <select value={anoSel} onChange={e => trocarMes(Number(e.target.value), mesSel)}
-                  className="mt-0.5 block h-8 rounded-lg border border-gray-200 bg-white px-2 text-sm normal-case tracking-normal text-gray-800">
-                  {anos.map(a => <option key={a} value={a}>{a}</option>)}
-                </select>
-              </label>
-              <label className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">Mês
-                <select value={mesSel} onChange={e => trocarMes(anoSel, Number(e.target.value))}
-                  className="mt-0.5 block h-8 rounded-lg border border-gray-200 bg-white px-2 text-sm normal-case tracking-normal text-gray-800">
-                  {MESES.map((nome, i) => <option key={nome} value={i + 1}>{nome}</option>)}
-                </select>
-              </label>
-              <p className="pb-1.5 text-[11px] text-gray-500">O mês vale para Liquidados, Análise gráfica e a Taxa média.</p>
-              <button type="button" onClick={reimportarMes} disabled={!!importando}
-                title="Busca de novo as baixas do mês no sistema (use se um ajuste antigo não apareceu)"
-                className="ml-auto inline-flex h-8 items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50">
-                <RefreshCw className="h-3 w-3" /> Reimportar mês
-              </button>
-            </div>
-          )}
+            {importando && (
+              <p className="mb-3 flex items-center gap-2 rounded-lg bg-blue-50 px-3 py-2 text-xs text-blue-800">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                Importando cartões liquidados do sistema… {importando.feitos}/{importando.total} bloco(s). Só acontece na primeira vez de cada mês.
+              </p>
+            )}
+            {erroLiq && (aba === 'liquidados' || aba === 'grafica') && <Aviso>{erroLiq}</Aviso>}
 
-          {importando && (
-            <p className="mb-3 flex items-center gap-2 rounded-lg bg-blue-50 px-3 py-2 text-xs text-blue-800">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              Importando cartões liquidados do sistema… {importando.feitos}/{importando.total} bloco(s). Só acontece na primeira vez de cada mês.
-            </p>
-          )}
-          {erroLiq && (aba === 'liquidados' || aba === 'grafica') && <Aviso>{erroLiq}</Aviso>}
-
-          {aba === 'atraso' && <AbaAtraso m={mAbertos} carregando={carregandoAbertos} />}
-          {aba === 'vencer' && <AbaVencer m={mAbertos} carregando={carregandoAbertos} />}
-          {aba === 'liquidados' && <AbaLiquidados m={mLiq} carregando={carregandoLiq} />}
-          {aba === 'grafica' && <AbaGrafica dias={liq?.dias} classificar={classificar} m={mLiq} carregando={carregandoLiq} />}
-        </Cartao>
+            {aba === 'atraso' && <AbaAtraso m={mAbertos} carregando={carregandoAbertos} />}
+            {aba === 'vencer' && <AbaVencer m={mAbertos} carregando={carregandoAbertos} />}
+            {aba === 'liquidados' && <AbaLiquidados m={mLiq} carregando={carregandoLiq} />}
+            {aba === 'grafica' && <AbaGrafica dias={liq?.dias} classificar={classificar} m={mLiq} carregando={carregandoLiq} />}
+          </AbasPagina>
+        </div>
       </div>
     </div>
   );

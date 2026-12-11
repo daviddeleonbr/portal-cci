@@ -9,7 +9,9 @@ import {
   Info, Clock, Camera, ChevronDown, Pencil,
 } from 'lucide-react';
 import PageHeader from '../../../components/ui/PageHeader';
+import FiltrosFlutuantes from '../../../components/ui/FiltrosFlutuantes';
 import Toast from '../../../components/ui/Toast';
+import AbasPagina from '../../../components/ui/AbasPagina';
 import { useClienteSession } from '../../../hooks/useAuth';
 import * as ocService from '../../../services/outraContaService';
 import { formatCurrency } from '../../../utils/format';
@@ -165,170 +167,155 @@ export default function ClienteOutrasContas() {
       </div>
 
       {/* Tabs */}
-      <div className="bg-white dark:bg-slate-900 rounded-xl border border-gray-100 dark:border-white/10 mb-4 overflow-hidden">
-        <div role="tablist" aria-label="Situação" className="grid grid-cols-3 sm:flex sm:items-center sm:gap-1 sm:px-2 border-b border-gray-100 dark:border-white/10">
-          {Object.entries(STATUS_PILLS).map(([k, cfg]) => {
-            const ativo = tab === k;
-            const n = contagens[k] || 0;
-            return (
-              <button key={k} role="tab" aria-selected={ativo} onClick={() => setTab(k)}
-                className={`flex min-h-[48px] items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-1 sm:px-4 py-3 text-[13px] sm:text-[12.5px] font-medium border-b-2 transition-colors whitespace-nowrap ${
-                  ativo ? `border-current font-semibold ${cfg.text}` : 'border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-50/60 dark:hover:bg-white/[0.04]'
-                }`}>
-                <span className={`hidden sm:inline h-2 w-2 rounded-full ${cfg.dot}`} />
-                <span className="sm:hidden">{ABA_CURTA[k]}</span>
-                <span className="hidden sm:inline">{cfg.label}</span>
-                <span className={`inline-flex min-w-[20px] h-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums sm:bg-transparent sm:px-0 sm:min-w-0 sm:font-normal sm:text-[10.5px] ${
-                  ativo ? `${cfg.bg} ${cfg.text}` : 'bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-400'} sm:!text-gray-400`}>
-                  <span className="hidden sm:inline">·&nbsp;</span>{n}
-                </span>
+      <AbasPagina rotulo="Situação" ativa={tab} onTrocar={setTab}
+        abas={Object.entries(STATUS_PILLS).map(([k, cfg]) => ({
+          id: k, contador: contagens[k] || 0,
+          rotulo: <><span className="sm:hidden">{ABA_CURTA[k]}</span><span className="hidden sm:inline">{cfg.label}</span></>,
+        }))}>
+        {/* Busca (flutua ao rolar a lista) */}
+        <FiltrosFlutuantes className="mb-4" ativos={busca ? 1 : 0}>
+        <div className="flex gap-2">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500" aria-hidden="true" />
+            <input type="search" value={busca} onChange={e => setBusca(e.target.value)} enterKeyHint="search"
+              aria-label="Buscar contas"
+              placeholder="Buscar por descrição, beneficiário ou observação..."
+              className="hidden sm:block w-full rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 pl-10 pr-4 py-2.5 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/40" />
+            <input type="search" value={busca} onChange={e => setBusca(e.target.value)} enterKeyHint="search"
+              aria-label="Buscar contas" placeholder="Buscar conta ou beneficiário"
+              className="sm:hidden w-full h-12 rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 text-base text-gray-900 dark:text-gray-100 placeholder:text-gray-500 pl-10 pr-11 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 [&::-webkit-search-cancel-button]:hidden" />
+            {busca && (
+              <button type="button" onClick={() => setBusca('')} aria-label="Limpar busca"
+                className="sm:hidden absolute right-1 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-md text-gray-500">
+                <X className="h-4 w-4" />
               </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Busca */}
-      <div className="flex gap-2 mb-4">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500" aria-hidden="true" />
-          <input type="search" value={busca} onChange={e => setBusca(e.target.value)} enterKeyHint="search"
-            aria-label="Buscar contas"
-            placeholder="Buscar por descrição, beneficiário ou observação..."
-            className="hidden sm:block w-full rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 pl-10 pr-4 py-2.5 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/40" />
-          <input type="search" value={busca} onChange={e => setBusca(e.target.value)} enterKeyHint="search"
-            aria-label="Buscar contas" placeholder="Buscar conta ou beneficiário"
-            className="sm:hidden w-full h-12 rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 text-base text-gray-900 dark:text-gray-100 placeholder:text-gray-500 pl-10 pr-11 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 [&::-webkit-search-cancel-button]:hidden" />
-          {busca && (
-            <button type="button" onClick={() => setBusca('')} aria-label="Limpar busca"
-              className="sm:hidden absolute right-1 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-md text-gray-500">
-              <X className="h-4 w-4" />
-            </button>
-          )}
-        </div>
-      </div>
-
-      {error && (
-        <div className="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-xl p-4 mb-4 text-sm text-red-800 dark:text-red-300 flex items-start gap-3">
-          <AlertCircle className="h-5 w-5 text-red-600 dark:text-red-400 flex-shrink-0 mt-0.5" />
-          <p>{error}</p>
-        </div>
-      )}
-
-      {loading ? (
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-gray-100 dark:border-white/10 p-12 flex items-center justify-center gap-3 text-gray-500 dark:text-gray-400">
-          <Loader2 className="h-5 w-5 animate-spin text-blue-600" />
-          <span className="text-sm">Carregando...</span>
-        </div>
-      ) : filtradas.length === 0 ? (
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-gray-100 dark:border-white/10 px-6 py-10 sm:p-12 text-center">
-          <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 dark:bg-blue-500/15 mb-3">
-            <Receipt className="h-6 w-6 text-blue-600 dark:text-blue-400" />
+            )}
           </div>
-          <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
-            {busca ? 'Nenhuma conta encontrada.' : 'Nenhuma conta nesta categoria.'}
-          </p>
-          {tab === 'enviada' && !busca && (
-            <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
-              <span className="hidden sm:inline">Clique em "Nova conta" para registrar a primeira.</span>
-              <span className="sm:hidden">Toque em <strong>Nova conta</strong> para registrar a primeira.</span>
+        </div>
+        </FiltrosFlutuantes>
+
+        {error && (
+          <div className="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-xl p-4 mb-4 text-sm text-red-800 dark:text-red-300 flex items-start gap-3">
+            <AlertCircle className="h-5 w-5 text-red-600 dark:text-red-400 flex-shrink-0 mt-0.5" />
+            <p>{error}</p>
+          </div>
+        )}
+
+        {loading ? (
+          <div className="bg-white dark:bg-slate-900 rounded-xl border border-gray-100 dark:border-white/10 p-12 flex items-center justify-center gap-3 text-gray-500 dark:text-gray-400">
+            <Loader2 className="h-5 w-5 animate-spin text-blue-600" />
+            <span className="text-sm">Carregando...</span>
+          </div>
+        ) : filtradas.length === 0 ? (
+          <div className="bg-white dark:bg-slate-900 rounded-xl border border-gray-100 dark:border-white/10 px-6 py-10 sm:p-12 text-center">
+            <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 dark:bg-blue-500/15 mb-3">
+              <Receipt className="h-6 w-6 text-blue-600 dark:text-blue-400" />
+            </div>
+            <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
+              {busca ? 'Nenhuma conta encontrada.' : 'Nenhuma conta nesta categoria.'}
             </p>
-          )}
-        </div>
-      ) : (
-        <>
-          {/* Mobile: cards */}
-          <div className="md:hidden space-y-2">
-            <div className="flex items-baseline justify-between px-1 pb-1 text-[13px] text-gray-600 dark:text-gray-400">
-              <span>{filtradas.length} {filtradas.length === 1 ? 'conta' : 'contas'}</span>
-              <span>Total <strong className="tabular-nums text-gray-900 dark:text-gray-100">{formatCurrency(totalValor)}</strong></span>
-            </div>
-            {filtradas.map(c => <CardConta key={c.id} conta={c} onExcluir={excluir} onCorrigir={setContaCorrigir} />)}
+            {tab === 'enviada' && !busca && (
+              <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
+                <span className="hidden sm:inline">Clique em "Nova conta" para registrar a primeira.</span>
+                <span className="sm:hidden">Toque em <strong>Nova conta</strong> para registrar a primeira.</span>
+              </p>
+            )}
           </div>
+        ) : (
+          <>
+            {/* Mobile: cards */}
+            <div className="md:hidden space-y-2">
+              <div className="flex items-baseline justify-between px-1 pb-1 text-[13px] text-gray-600 dark:text-gray-400">
+                <span>{filtradas.length} {filtradas.length === 1 ? 'conta' : 'contas'}</span>
+                <span>Total <strong className="tabular-nums text-gray-900 dark:text-gray-100">{formatCurrency(totalValor)}</strong></span>
+              </div>
+              {filtradas.map(c => <CardConta key={c.id} conta={c} onExcluir={excluir} onCorrigir={setContaCorrigir} />)}
+            </div>
 
-          {/* Desktop: tabela */}
-          <div className="hidden md:block bg-white dark:bg-slate-900 rounded-2xl border border-gray-200/60 dark:border-white/10 shadow-sm overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm min-w-[860px]">
-                <thead className="bg-gray-50/80 dark:bg-white/[0.03] border-b border-gray-100 dark:border-white/10">
-                  <tr className="text-left text-[10px] font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                    <th className="px-4 py-2.5">Data pgto</th>
-                    <th className="px-3 py-2.5">Categoria</th>
-                    <th className="px-3 py-2.5">Descrição</th>
-                    <th className="px-3 py-2.5">Beneficiário</th>
-                    <th className="px-3 py-2.5 text-right">Valor</th>
-                    <th className="px-3 py-2.5">Status</th>
-                    {tab !== 'lancada' && <th className="px-2 py-2.5" />}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100 dark:divide-white/10">
-                  {filtradas.map(c => {
-                    const cat = ocService.CATEGORIAS.find(x => x.key === c.categoria);
-                    const cfg = STATUS_PILLS[c.status];
-                    return (
-                      <tr key={c.id} className="hover:bg-blue-50/30 dark:hover:bg-blue-500/[0.07] transition-colors">
-                        <td className="px-4 py-3 font-mono tabular-nums text-[12px] text-gray-700 dark:text-gray-300 whitespace-nowrap">{fmtData(c.data_pagamento)}</td>
-                        <td className="px-3 py-3 text-[12px] text-gray-700 dark:text-gray-300">
-                          {cat?.label || c.categoria}
-                          {c.tem_nota_fiscal && <span className="ml-1.5 inline-flex px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/15 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 whitespace-nowrap">Com NF</span>}
-                        </td>
-                        <td className="px-3 py-3">
-                          <p className="text-[12.5px] text-gray-900 dark:text-gray-100 truncate max-w-[260px]" title={c.descricao}>{c.descricao}</p>
-                          {c.observacao && <p className="text-[10.5px] text-gray-500 dark:text-gray-400 truncate max-w-[260px]" title={c.observacao}>{c.observacao}</p>}
-                        </td>
-                        <td className="px-3 py-3">
-                          <p className="text-[12px] text-gray-800 dark:text-gray-200 truncate max-w-[180px]">{c.beneficiario_nome || '—'}</p>
-                          {c.beneficiario_documento && <p className="text-[10px] text-gray-400 dark:text-gray-500 font-mono">{c.beneficiario_documento}</p>}
-                        </td>
-                        <td className="px-3 py-3 text-right font-mono tabular-nums text-[12.5px] font-semibold text-gray-900 dark:text-gray-100">{formatCurrency(c.valor)}</td>
-                        <td className="px-3 py-3">
-                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold whitespace-nowrap ${cfg.bg} ${cfg.text}`}>
-                            <span className={`h-1.5 w-1.5 rounded-full ${cfg.dot}`} />
-                            {cfg.label}
-                          </span>
-                          {c.status === 'devolvida' && c.motivo_devolucao && (
-                            <p className="text-[10px] text-rose-700 dark:text-rose-400 mt-1 max-w-[200px] truncate" title={c.motivo_devolucao}>
-                              {c.motivo_devolucao}
-                            </p>
-                          )}
-                          {c.status === 'lancada' && (
-                            <p className="text-[10px] text-emerald-700 dark:text-emerald-400 mt-1">em {fmtDataHora(c.lancada_em)}</p>
-                          )}
-                        </td>
-                        {tab === 'devolvida' && (
-                          <td className="px-2 py-3 text-right">
-                            <button onClick={() => setContaCorrigir(c)}
-                              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-700 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-blue-800">
-                              <Pencil className="h-3.5 w-3.5" /> Corrigir e reenviar
-                            </button>
+            {/* Desktop: tabela */}
+            <div className="hidden md:block bg-white dark:bg-slate-900 rounded-2xl border border-gray-200/60 dark:border-white/10 shadow-sm overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm min-w-[860px]">
+                  <thead className="bg-gray-50/80 dark:bg-white/[0.03] border-b border-gray-100 dark:border-white/10">
+                    <tr className="text-left text-[10px] font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                      <th className="px-4 py-2.5">Data pgto</th>
+                      <th className="px-3 py-2.5">Categoria</th>
+                      <th className="px-3 py-2.5">Descrição</th>
+                      <th className="px-3 py-2.5">Beneficiário</th>
+                      <th className="px-3 py-2.5 text-right">Valor</th>
+                      <th className="px-3 py-2.5">Status</th>
+                      {tab !== 'lancada' && <th className="px-2 py-2.5" />}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100 dark:divide-white/10">
+                    {filtradas.map(c => {
+                      const cat = ocService.CATEGORIAS.find(x => x.key === c.categoria);
+                      const cfg = STATUS_PILLS[c.status];
+                      return (
+                        <tr key={c.id} className="hover:bg-blue-50/30 dark:hover:bg-blue-500/[0.07] transition-colors">
+                          <td className="px-4 py-3 font-mono tabular-nums text-[12px] text-gray-700 dark:text-gray-300 whitespace-nowrap">{fmtData(c.data_pagamento)}</td>
+                          <td className="px-3 py-3 text-[12px] text-gray-700 dark:text-gray-300">
+                            {cat?.label || c.categoria}
+                            {c.tem_nota_fiscal && <span className="ml-1.5 inline-flex px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/15 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 whitespace-nowrap">Com NF</span>}
                           </td>
-                        )}
-                        {tab === 'enviada' && (
-                          <td className="px-2 py-3">
-                            <button onClick={() => excluir(c)} title="Excluir"
-                              className="p-1.5 rounded hover:bg-rose-50 dark:hover:bg-rose-500/10 text-gray-400 dark:text-gray-500 hover:text-rose-600 dark:hover:text-rose-400">
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
+                          <td className="px-3 py-3">
+                            <p className="text-[12.5px] text-gray-900 dark:text-gray-100 truncate max-w-[260px]" title={c.descricao}>{c.descricao}</p>
+                            {c.observacao && <p className="text-[10.5px] text-gray-500 dark:text-gray-400 truncate max-w-[260px]" title={c.observacao}>{c.observacao}</p>}
                           </td>
-                        )}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-                <tfoot className="bg-gray-50/60 dark:bg-white/[0.03] border-t-2 border-gray-200 dark:border-white/10">
-                  <tr className="font-semibold">
-                    <td colSpan={4} className="px-4 py-2 text-[11.5px] text-gray-700 dark:text-gray-300">
-                      Total: {filtradas.length} {filtradas.length === 1 ? 'conta' : 'contas'}
-                    </td>
-                    <td className="px-3 py-2 text-right font-mono tabular-nums text-[12.5px] text-gray-900 dark:text-gray-100">{formatCurrency(totalValor)}</td>
-                    <td colSpan={tab !== 'lancada' ? 2 : 1} />
-                  </tr>
-                </tfoot>
-              </table>
+                          <td className="px-3 py-3">
+                            <p className="text-[12px] text-gray-800 dark:text-gray-200 truncate max-w-[180px]">{c.beneficiario_nome || '—'}</p>
+                            {c.beneficiario_documento && <p className="text-[10px] text-gray-400 dark:text-gray-500 font-mono">{c.beneficiario_documento}</p>}
+                          </td>
+                          <td className="px-3 py-3 text-right font-mono tabular-nums text-[12.5px] font-semibold text-gray-900 dark:text-gray-100">{formatCurrency(c.valor)}</td>
+                          <td className="px-3 py-3">
+                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold whitespace-nowrap ${cfg.bg} ${cfg.text}`}>
+                              <span className={`h-1.5 w-1.5 rounded-full ${cfg.dot}`} />
+                              {cfg.label}
+                            </span>
+                            {c.status === 'devolvida' && c.motivo_devolucao && (
+                              <p className="text-[10px] text-rose-700 dark:text-rose-400 mt-1 max-w-[200px] truncate" title={c.motivo_devolucao}>
+                                {c.motivo_devolucao}
+                              </p>
+                            )}
+                            {c.status === 'lancada' && (
+                              <p className="text-[10px] text-emerald-700 dark:text-emerald-400 mt-1">em {fmtDataHora(c.lancada_em)}</p>
+                            )}
+                          </td>
+                          {tab === 'devolvida' && (
+                            <td className="px-2 py-3 text-right">
+                              <button onClick={() => setContaCorrigir(c)}
+                                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-700 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-blue-800">
+                                <Pencil className="h-3.5 w-3.5" /> Corrigir e reenviar
+                              </button>
+                            </td>
+                          )}
+                          {tab === 'enviada' && (
+                            <td className="px-2 py-3">
+                              <button onClick={() => excluir(c)} title="Excluir"
+                                className="p-1.5 rounded hover:bg-rose-50 dark:hover:bg-rose-500/10 text-gray-400 dark:text-gray-500 hover:text-rose-600 dark:hover:text-rose-400">
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                  <tfoot className="bg-gray-50/60 dark:bg-white/[0.03] border-t-2 border-gray-200 dark:border-white/10">
+                    <tr className="font-semibold">
+                      <td colSpan={4} className="px-4 py-2 text-[11.5px] text-gray-700 dark:text-gray-300">
+                        Total: {filtradas.length} {filtradas.length === 1 ? 'conta' : 'contas'}
+                      </td>
+                      <td className="px-3 py-2 text-right font-mono tabular-nums text-[12.5px] text-gray-900 dark:text-gray-100">{formatCurrency(totalValor)}</td>
+                      <td colSpan={tab !== 'lancada' ? 2 : 1} />
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
             </div>
-          </div>
-        </>
-      )}
+          </>
+        )}
+      </AbasPagina>
 
       {/* Celular: botão flutuante com rótulo, acima da barra inferior (4rem + safe-area) */}
       <div className="sm:hidden h-20" aria-hidden="true" />

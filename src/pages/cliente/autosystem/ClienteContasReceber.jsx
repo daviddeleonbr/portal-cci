@@ -16,6 +16,7 @@ import * as autosystemService from '../../../services/autosystemService';
 import { formatCurrency } from '../../../utils/format';
 import { ehDiaUtil, proximoDiaUtil, isoDate as isoDateUtil, vencimentoEfetivoIso } from '../../../utils/diasUteis';
 import InputData from '../../../components/ui/InputData';
+import AbasPagina from '../../../components/ui/AbasPagina';
 
 // ─── Helpers de data ────────────────────────────────────────────
 function pad(n) { return String(n).padStart(2, '0'); }
@@ -111,19 +112,6 @@ function classificarConta(codigoDebito, mapaPrefixos) {
   if (bestCat) return String(bestCat).toUpperCase();
   return 'OUTROS';
 }
-
-// Classes Tailwind precisam estar declaradas no source para o JIT incluir.
-const TAB_CLASSES = {
-  emerald: {
-    borda: 'border-emerald-600 text-emerald-700',
-    badgeAtivo: 'bg-emerald-100 text-emerald-700',
-  },
-  cyan:    { borda: 'border-blue-600 text-blue-700',       badgeAtivo: 'bg-blue-100 text-blue-700'       },
-  violet:  { borda: 'border-blue-600 text-blue-700',   badgeAtivo: 'bg-blue-100 text-blue-700'   },
-  indigo:  { borda: 'border-blue-600 text-blue-700',   badgeAtivo: 'bg-blue-100 text-blue-700'   },
-  teal:    { borda: 'border-teal-600 text-teal-700',       badgeAtivo: 'bg-teal-100 text-teal-700'       },
-  gray:    { borda: 'border-gray-600 text-gray-700',       badgeAtivo: 'bg-gray-200 text-gray-700'       },
-};
 
 // ─── Cache em memória ───────────────────────────────────────────
 const CACHE_TTL_MS = 5 * 60 * 1000;
@@ -666,8 +654,8 @@ export default function ClienteContasReceber() {
   return (
     <div>
       {/* Barra sticky de filtros — colada no topo do conteúdo, logo abaixo do ClienteHeader (h-16) */}
-      <div className="sticky top-16 z-20 -mx-4 -mt-4 sm:-mx-6 sm:-mt-6 lg:-mx-8 lg:-mt-8 mb-6 sm:mb-8 border-b border-gray-200/50 bg-white/50 supports-[backdrop-filter]:bg-white/40 backdrop-blur-lg">
-        <div className="px-4 sm:px-6 lg:px-8 py-1.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-4">
+      <div className="sticky top-16 z-20 -mx-4 -mt-4 sm:-mx-6 sm:-mt-6 lg:-ml-8 lg:-mr-6 lg:-mt-6 mb-6 sm:mb-8 border-b border-gray-200/50 bg-white/50 supports-[backdrop-filter]:bg-white/40 backdrop-blur-lg">
+        <div className="px-4 sm:px-6 lg:pl-8 lg:pr-6 py-1.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-4">
           <h1 className="text-base sm:text-lg font-semibold tracking-tight text-gray-900 truncate">Contas a Receber</h1>
           <div className="flex flex-wrap items-center justify-end gap-2">
           {/* Desktop (md+): filtros inline */}
@@ -763,289 +751,233 @@ export default function ClienteContasReceber() {
           sub={`${totais.qtdFuturos} ${totais.qtdFuturos === 1 ? 'lancamento' : 'lancamentos'}`} />
       </div>
 
-      {/* Abas por categoria */}
-      {(() => {
-        const tabs = [
-          { k: 'TODAS', label: 'Visão Geral', labelCurto: 'Geral', icon: LayoutGrid, qtd: totais.qtd, valor: totais.total, cor: 'emerald' },
+      {/* Abas por categoria (qtd no contador; o valor em aberto vai junto do rótulo) */}
+      <AbasPagina rotulo="Categorias de recebível" ativa={filtroCategoria} onTrocar={setFiltroCategoria}
+        abas={[
+          { k: 'TODAS', label: 'Visão Geral', labelCurto: 'Geral', icon: LayoutGrid, qtd: totais.qtd, valor: totais.total },
           ...CATEGORIAS.map(c => ({
             k: c.key, label: c.label, labelCurto: c.labelCurto, icon: c.icone,
             qtd: totais.qtdPorCat[c.key] || 0,
             valor: totais.porCat[c.key] || 0,
-            cor: c.cor,
           })),
-        ];
-        return (
-          <div className="bg-white rounded-xl border border-gray-100 dark:border-white/10 mb-4 overflow-hidden">
-            {/* Mobile: grid 2x3 sem scroll */}
-            <div className="sm:hidden grid grid-cols-2 gap-1 p-1.5">
-              {tabs.map(a => {
-                const Icon = a.icon;
-                const ativo = filtroCategoria === a.k;
-                const pal = TAB_CLASSES[a.cor] || TAB_CLASSES.gray;
-                return (
-                  <button key={a.k} onClick={() => setFiltroCategoria(a.k)}
-                    className={`flex flex-col items-start gap-1 px-2.5 py-2 rounded-lg text-left transition-all min-h-[60px] ${
-                      ativo
-                        ? `${pal.badgeAtivo} ring-1 ring-current/20`
-                        : 'bg-gray-50/60 text-gray-600 active:bg-gray-100'
-                    }`}>
-                    <span className="flex items-center gap-1.5 w-full min-w-0">
-                      <Icon className="h-3.5 w-3.5 flex-shrink-0" />
-                      <span className="text-[11.5px] font-medium truncate flex-1">{a.labelCurto}</span>
-                      <span className={`text-[10px] font-semibold tabular-nums px-1.5 py-0.5 rounded-full flex-shrink-0 ${
-                        ativo ? 'bg-white/70' : 'bg-white text-gray-600'
-                      }`}>
-                        {a.qtd}
-                      </span>
-                    </span>
-                    <span className="font-mono tabular-nums text-[12px] font-semibold w-full truncate">
-                      {formatCurrency(a.valor)}
-                    </span>
-                  </button>
-                );
-              })}
+        ].map(a => ({
+          id: a.k, Icon: a.icon, contador: a.qtd,
+          rotulo: (<>
+            <span className="sm:hidden">{a.labelCurto}</span>
+            <span className="hidden sm:inline">{a.label}</span>
+            <span className="font-mono tabular-nums text-[11.5px] font-normal text-gray-500">{formatCurrency(a.valor)}</span>
+          </>),
+        }))}>
+        {/* Gráficos da Visão Geral — só aparecem em TODAS */}
+        {filtroCategoria === 'TODAS' && enriched.length > 0 && (
+          <>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
+              <GraficoParticipacaoCategorias dados={participacaoCategorias} total={totais.total} onClickCategoria={(key) => setFiltroCategoria(key)} />
+              <GraficoProximos14Dias dados={proximos14dias}
+                onClickDia={(iso, label, diaSemana) => {
+                  const titulos = enriched
+                    .filter(t => t.vencimentoEfetivo === iso)
+                    .sort((a, b) => Number(b.valor || 0) - Number(a.valor || 0));
+                  if (titulos.length === 0) return;
+                  setModalDia({ iso, label, diaSemana, titulos });
+                }} />
             </div>
-
-            {/* Desktop (sm+): linha horizontal com scroll se passar */}
-            <div className="hidden sm:flex items-stretch px-2 border-b border-gray-100 dark:border-white/10 overflow-x-auto">
-              {tabs.map(a => {
-                const Icon = a.icon;
-                const ativo = filtroCategoria === a.k;
-                const pal = TAB_CLASSES[a.cor] || TAB_CLASSES.gray;
-                return (
-                  <button key={a.k} onClick={() => setFiltroCategoria(a.k)}
-                    className={`flex flex-col items-start gap-0.5 px-4 py-3 text-[12.5px] font-medium border-b-2 transition-colors whitespace-nowrap flex-shrink-0 min-w-[140px] ${
-                      ativo ? pal.borda : 'border-transparent text-gray-500 hover:text-gray-800 hover:bg-gray-50/60'
-                    }`}>
-                    <span className="flex items-center gap-1.5">
-                      <Icon className="h-4 w-4 flex-shrink-0" />
-                      <span>{a.label}</span>
-                      <span className={`text-[10.5px] px-1.5 py-0.5 rounded-full flex-shrink-0 ${
-                        ativo ? pal.badgeAtivo : 'bg-gray-100 text-gray-500'
-                      }`}>
-                        {a.qtd}
-                      </span>
-                    </span>
-                    <span className="font-mono tabular-nums text-[12px] font-semibold text-gray-800">
-                      {formatCurrency(a.valor)}
-                    </span>
-                  </button>
-                );
-              })}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
+              <CardTopClientes
+                titulo="Top 5 — Faturas vencidas"
+                clientes={topClientesFaturas}
+                cor={CATEGORIA_COR_HEX.FATURAS}
+                icone={Wallet}
+                corBgIcone="bg-indigo-50"
+                corTextIcone="text-indigo-600"
+                onClickCliente={(nome) => {
+                  setFiltroCategoria('FATURAS'); setBusca(nome);
+                }} />
+              <CardTopClientes
+                titulo="Top 5 — Notas a prazo vencidas"
+                clientes={topClientesNotasPrazo}
+                cor={CATEGORIA_COR_HEX.NOTAS_PRAZO}
+                icone={Receipt}
+                corBgIcone="bg-violet-50"
+                corTextIcone="text-violet-600"
+                onClickCliente={(nome) => {
+                  setFiltroCategoria('NOTAS_PRAZO'); setBusca(nome);
+                }} />
             </div>
-          </div>
-        );
-      })()}
+            {cartoesVencidosPorConta.length > 0 && (
+              <TabelaCartoesVencidosPorConta contas={cartoesVencidosPorConta}
+                onClickConta={(conta) => {
+                  setFiltroCategoria('CARTOES'); setBusca(conta.codigo);
+                }} />
+            )}
+          </>
+        )}
 
-      {/* Gráficos da Visão Geral — só aparecem em TODAS */}
-      {filtroCategoria === 'TODAS' && enriched.length > 0 && (
-        <>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
-            <GraficoParticipacaoCategorias dados={participacaoCategorias} total={totais.total} onClickCategoria={(key) => setFiltroCategoria(key)} />
-            <GraficoProximos14Dias dados={proximos14dias}
-              onClickDia={(iso, label, diaSemana) => {
-                const titulos = enriched
-                  .filter(t => t.vencimentoEfetivo === iso)
-                  .sort((a, b) => Number(b.valor || 0) - Number(a.valor || 0));
-                if (titulos.length === 0) return;
-                setModalDia({ iso, label, diaSemana, titulos });
-              }} />
+        {/* Filtros: busca + status */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mb-4">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+            <input type="text" value={busca} onChange={e => setBusca(e.target.value)}
+              placeholder="Buscar por cliente, documento ou histórico..."
+              className="w-full rounded-lg border border-gray-200 bg-white pl-10 pr-4 py-2.5 text-sm outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100 transition-colors" />
           </div>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
-            <CardTopClientes
-              titulo="Top 5 — Faturas vencidas"
-              clientes={topClientesFaturas}
-              cor={CATEGORIA_COR_HEX.FATURAS}
-              icone={Wallet}
-              corBgIcone="bg-indigo-50"
-              corTextIcone="text-indigo-600"
-              onClickCliente={(nome) => {
-                setFiltroCategoria('FATURAS'); setBusca(nome);
-              }} />
-            <CardTopClientes
-              titulo="Top 5 — Notas a prazo vencidas"
-              clientes={topClientesNotasPrazo}
-              cor={CATEGORIA_COR_HEX.NOTAS_PRAZO}
-              icone={Receipt}
-              corBgIcone="bg-violet-50"
-              corTextIcone="text-violet-600"
-              onClickCliente={(nome) => {
-                setFiltroCategoria('NOTAS_PRAZO'); setBusca(nome);
-              }} />
+          <div className="flex items-center gap-1 bg-gray-100/80 rounded-lg p-0.5 overflow-x-auto -mx-1 px-1 sm:mx-0 sm:px-0.5">
+            {[
+              { k: 'todos', label: 'Todos' },
+              { k: 'hoje', label: 'Hoje' },
+              { k: 'vencidos', label: 'Vencidos' },
+              { k: 'proximos', label: 'Próximos 7d' },
+              { k: 'futuros', label: 'A vencer' },
+            ].map(tab => (
+              <button key={tab.k} onClick={() => setFiltroStatus(tab.k)}
+                className={`rounded-md px-2.5 sm:px-3 py-1.5 text-[12px] font-medium transition-all whitespace-nowrap flex-shrink-0 ${
+                  filtroStatus === tab.k ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
+                }`}>
+                {tab.label}
+              </button>
+            ))}
           </div>
-          {cartoesVencidosPorConta.length > 0 && (
-            <TabelaCartoesVencidosPorConta contas={cartoesVencidosPorConta}
-              onClickConta={(conta) => {
-                setFiltroCategoria('CARTOES'); setBusca(conta.codigo);
-              }} />
-          )}
-        </>
-      )}
+          {/* Filtro "vencidos há ≥ N dias" — ativo quando > 0; clique no × pra limpar */}
+          <label className={`h-10 inline-flex items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium flex-shrink-0 ${
+            Number(diasVencidosMin) > 0
+              ? 'border-rose-300 bg-rose-50 text-rose-700'
+              : 'border-gray-200 bg-white text-gray-700'
+          }`} title="Mostra somente títulos vencidos há pelo menos X dias">
+            <span className="whitespace-nowrap">Vencidos há ≥</span>
+            <input type="number" min={0} step={1} value={diasVencidosMin}
+              onChange={e => setDiasVencidosMin(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
+              className="w-14 h-7 px-1 text-right font-mono tabular-nums rounded border border-gray-200 bg-white text-gray-900 focus:border-rose-400 focus:outline-none focus:ring-1 focus:ring-rose-200" />
+            <span className="text-gray-400">dias</span>
+            {Number(diasVencidosMin) > 0 && (
+              <button onClick={() => setDiasVencidosMin(0)} title="Limpar filtro"
+                className="text-rose-600 hover:text-rose-800 ml-0.5">
+                <X className="h-3 w-3" />
+              </button>
+            )}
+          </label>
+        </div>
 
-      {/* Filtros: busca + status */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mb-4">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-          <input type="text" value={busca} onChange={e => setBusca(e.target.value)}
-            placeholder="Buscar por cliente, documento ou histórico..."
-            className="w-full rounded-lg border border-gray-200 bg-white pl-10 pr-4 py-2.5 text-sm outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100 transition-colors" />
-        </div>
-        <div className="flex items-center gap-1 bg-gray-100/80 rounded-lg p-0.5 overflow-x-auto -mx-1 px-1 sm:mx-0 sm:px-0.5">
-          {[
-            { k: 'todos', label: 'Todos' },
-            { k: 'hoje', label: 'Hoje' },
-            { k: 'vencidos', label: 'Vencidos' },
-            { k: 'proximos', label: 'Próximos 7d' },
-            { k: 'futuros', label: 'A vencer' },
-          ].map(tab => (
-            <button key={tab.k} onClick={() => setFiltroStatus(tab.k)}
-              className={`rounded-md px-2.5 sm:px-3 py-1.5 text-[12px] font-medium transition-all whitespace-nowrap flex-shrink-0 ${
-                filtroStatus === tab.k ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
-              }`}>
-              {tab.label}
-            </button>
-          ))}
-        </div>
-        {/* Filtro "vencidos há ≥ N dias" — ativo quando > 0; clique no × pra limpar */}
-        <label className={`h-10 inline-flex items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium flex-shrink-0 ${
-          Number(diasVencidosMin) > 0
-            ? 'border-rose-300 bg-rose-50 text-rose-700'
-            : 'border-gray-200 bg-white text-gray-700'
-        }`} title="Mostra somente títulos vencidos há pelo menos X dias">
-          <span className="whitespace-nowrap">Vencidos há ≥</span>
-          <input type="number" min={0} step={1} value={diasVencidosMin}
-            onChange={e => setDiasVencidosMin(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
-            className="w-14 h-7 px-1 text-right font-mono tabular-nums rounded border border-gray-200 bg-white text-gray-900 focus:border-rose-400 focus:outline-none focus:ring-1 focus:ring-rose-200" />
-          <span className="text-gray-400">dias</span>
-          {Number(diasVencidosMin) > 0 && (
-            <button onClick={() => setDiasVencidosMin(0)} title="Limpar filtro"
-              className="text-rose-600 hover:text-rose-800 ml-0.5">
-              <X className="h-3 w-3" />
-            </button>
-          )}
-        </label>
-      </div>
-
-      {/* Tree */}
-      {loading ? (
-        <SkeletonComercial cards={4} linhas={8} comAbas={false} />
-      ) : error && enriched.length === 0 ? (
-        <div className="bg-red-50 border border-red-200 rounded-xl p-6 text-sm text-red-800 flex items-start gap-3">
-          <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
-          <div>
-            <p className="font-medium">Não foi possível carregar os títulos</p>
-            <p className="text-red-700 mt-1">{error}</p>
-          </div>
-        </div>
-      ) : categoriasSingle.length === 0 && !multiEmpresa || (multiEmpresa && empresasComCategorias.length === 0) ? (
-        <div className="bg-white rounded-xl border border-gray-100 p-12 text-center">
-          <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 mb-3">
-            <CheckCircle2 className="h-6 w-6 text-emerald-600" />
-          </div>
-          <p className="text-sm font-medium text-gray-900">
-            {enriched.length === 0 ? 'Nenhum título pendente' : 'Nenhum título encontrado para o filtro atual'}
-          </p>
-          <p className="text-xs text-gray-500 mt-1">
-            {enriched.length === 0 ? 'Sem lançamentos no período selecionado' : 'Tente ajustar a busca, a categoria ou o status'}
-          </p>
-        </div>
-      ) : (
-        <div className="bg-white rounded-2xl border border-gray-200/60 dark:border-white/10 shadow-sm overflow-hidden">
-          <div className="px-4 sm:px-5 py-3 border-b border-gray-100 dark:border-white/10 flex flex-wrap items-center gap-x-2 gap-y-1">
-            <div className="flex items-center gap-2 min-w-0">
-              <Calendar className="h-4 w-4 text-emerald-500 flex-shrink-0" />
-              <h3 className="text-sm font-semibold text-gray-800">Lançamentos por vencimento</h3>
-            </div>
-            <span className="text-[11px] text-gray-400 truncate">
-              {multiEmpresa
-                ? `· ${empresasComCategorias.length} ${empresasComCategorias.length === 1 ? 'empresa' : 'empresas'} · ${filtrados.length} ${filtrados.length === 1 ? 'titulo' : 'titulos'}`
-                : `· ${categoriasSingle.length} ${categoriasSingle.length === 1 ? 'categoria' : 'categorias'} · ${filtrados.length} ${filtrados.length === 1 ? 'titulo' : 'titulos'}`}
-            </span>
-            <div className="ml-auto flex items-center gap-2">
-              <button onClick={expandirTodos} className="text-[11px] text-emerald-600 hover:text-emerald-800 font-medium transition-colors whitespace-nowrap">Expandir</button>
-              <span className="text-[11px] text-gray-300">|</span>
-              <button onClick={colapsarTodos} className="text-[11px] text-emerald-600 hover:text-emerald-800 font-medium transition-colors whitespace-nowrap">Colapsar</button>
+        {/* Tree */}
+        {loading ? (
+          <SkeletonComercial cards={4} linhas={8} comAbas={false} />
+        ) : error && enriched.length === 0 ? (
+          <div className="bg-red-50 border border-red-200 rounded-xl p-6 text-sm text-red-800 flex items-start gap-3">
+            <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
+            <div>
+              <p className="font-medium">Não foi possível carregar os títulos</p>
+              <p className="text-red-700 mt-1">{error}</p>
             </div>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm min-w-[640px]">
-              <thead className="bg-gray-50/80 dark:bg-white/[0.03] border-b border-gray-100 dark:border-white/10">
-                <tr className="text-left text-[10px] font-semibold text-gray-500 uppercase tracking-wider">
-                  <th className="px-4 py-2.5">{multiEmpresa ? 'Empresa / Data / Documento' : 'Vencimento / Documento'}</th>
-                  <th className="px-3 py-2.5">Status</th>
-                  {!mostraHierarquiaCliente && <th className="px-3 py-2.5">Cliente</th>}
-                  {!mostraHierarquiaCliente && <th className="px-3 py-2.5">Conta (Débito)</th>}
-                  <th className="px-3 py-2.5">Histórico</th>
-                  <th className="px-3 py-2.5 text-right">Qtd</th>
-                  <th className="px-3 py-2.5 text-right">Valor</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-white/10">
-                {(() => {
-                  const ctx = {
-                    colSpan: mostraHierarquiaCliente ? 3 : 5,
-                    mostraHierarquiaCliente,
-                    expandedCats, toggleCat,
-                    expandedContas, toggleConta,
-                    expandedClientes, toggleCliente,
-                    expandedDates, toggleDate,
-                  };
-                  return multiEmpresa
-                    ? empresasComCategorias.map(emp => {
-                        const empAberta = empresasExpandidas.has(emp.empresaId);
-                        return (
-                          <React.Fragment key={`emp-${emp.empresaId}`}>
-                            <tr onClick={() => toggleEmpresa(emp.empresaId)}
-                              className={`cursor-pointer transition-colors ${empAberta ? 'bg-emerald-50/40' : 'hover:bg-gray-50/60'}`}>
-                              <td className="px-4 py-2.5" colSpan={ctx.colSpan}>
-                                <div className="flex items-center gap-2">
-                                  <motion.div animate={{ rotate: empAberta ? 90 : 0 }} transition={{ duration: 0.15 }}>
-                                    <ChevronRight className="h-4 w-4 text-gray-400" />
-                                  </motion.div>
-                                  <div className="h-7 w-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center flex-shrink-0">
-                                    <Building2 className="h-3.5 w-3.5" />
+        ) : categoriasSingle.length === 0 && !multiEmpresa || (multiEmpresa && empresasComCategorias.length === 0) ? (
+          <div className="bg-white rounded-xl border border-gray-100 p-12 text-center">
+            <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 mb-3">
+              <CheckCircle2 className="h-6 w-6 text-emerald-600" />
+            </div>
+            <p className="text-sm font-medium text-gray-900">
+              {enriched.length === 0 ? 'Nenhum título pendente' : 'Nenhum título encontrado para o filtro atual'}
+            </p>
+            <p className="text-xs text-gray-500 mt-1">
+              {enriched.length === 0 ? 'Sem lançamentos no período selecionado' : 'Tente ajustar a busca, a categoria ou o status'}
+            </p>
+          </div>
+        ) : (
+          <div className="bg-white rounded-2xl border border-gray-200/60 dark:border-white/10 shadow-sm overflow-hidden">
+            <div className="px-4 sm:px-5 py-3 border-b border-gray-100 dark:border-white/10 flex flex-wrap items-center gap-x-2 gap-y-1">
+              <div className="flex items-center gap-2 min-w-0">
+                <Calendar className="h-4 w-4 text-emerald-500 flex-shrink-0" />
+                <h3 className="text-sm font-semibold text-gray-800">Lançamentos por vencimento</h3>
+              </div>
+              <span className="text-[11px] text-gray-400 truncate">
+                {multiEmpresa
+                  ? `· ${empresasComCategorias.length} ${empresasComCategorias.length === 1 ? 'empresa' : 'empresas'} · ${filtrados.length} ${filtrados.length === 1 ? 'titulo' : 'titulos'}`
+                  : `· ${categoriasSingle.length} ${categoriasSingle.length === 1 ? 'categoria' : 'categorias'} · ${filtrados.length} ${filtrados.length === 1 ? 'titulo' : 'titulos'}`}
+              </span>
+              <div className="ml-auto flex items-center gap-2">
+                <button onClick={expandirTodos} className="text-[11px] text-emerald-600 hover:text-emerald-800 font-medium transition-colors whitespace-nowrap">Expandir</button>
+                <span className="text-[11px] text-gray-300">|</span>
+                <button onClick={colapsarTodos} className="text-[11px] text-emerald-600 hover:text-emerald-800 font-medium transition-colors whitespace-nowrap">Colapsar</button>
+              </div>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm min-w-[640px]">
+                <thead className="bg-gray-50/80 dark:bg-white/[0.03] border-b border-gray-100 dark:border-white/10">
+                  <tr className="text-left text-[10px] font-semibold text-gray-500 uppercase tracking-wider">
+                    <th className="px-4 py-2.5">{multiEmpresa ? 'Empresa / Data / Documento' : 'Vencimento / Documento'}</th>
+                    <th className="px-3 py-2.5">Status</th>
+                    {!mostraHierarquiaCliente && <th className="px-3 py-2.5">Cliente</th>}
+                    {!mostraHierarquiaCliente && <th className="px-3 py-2.5">Conta (Débito)</th>}
+                    <th className="px-3 py-2.5">Histórico</th>
+                    <th className="px-3 py-2.5 text-right">Qtd</th>
+                    <th className="px-3 py-2.5 text-right">Valor</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100 dark:divide-white/10">
+                  {(() => {
+                    const ctx = {
+                      colSpan: mostraHierarquiaCliente ? 3 : 5,
+                      mostraHierarquiaCliente,
+                      expandedCats, toggleCat,
+                      expandedContas, toggleConta,
+                      expandedClientes, toggleCliente,
+                      expandedDates, toggleDate,
+                    };
+                    return multiEmpresa
+                      ? empresasComCategorias.map(emp => {
+                          const empAberta = empresasExpandidas.has(emp.empresaId);
+                          return (
+                            <React.Fragment key={`emp-${emp.empresaId}`}>
+                              <tr onClick={() => toggleEmpresa(emp.empresaId)}
+                                className={`cursor-pointer transition-colors ${empAberta ? 'bg-emerald-50/40' : 'hover:bg-gray-50/60'}`}>
+                                <td className="px-4 py-2.5" colSpan={ctx.colSpan}>
+                                  <div className="flex items-center gap-2">
+                                    <motion.div animate={{ rotate: empAberta ? 90 : 0 }} transition={{ duration: 0.15 }}>
+                                      <ChevronRight className="h-4 w-4 text-gray-400" />
+                                    </motion.div>
+                                    <div className="h-7 w-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center flex-shrink-0">
+                                      <Building2 className="h-3.5 w-3.5" />
+                                    </div>
+                                    <div>
+                                      <p className="text-[13px] font-semibold text-gray-900 truncate">{emp.empresaNome}</p>
+                                      <p className="text-[10.5px] text-gray-500">
+                                        <span className="font-mono">{emp.empresaCnpj || '—'}</span>
+                                        {' · '}{emp.categorias.length} {emp.categorias.length === 1 ? 'forma de recebimento' : 'formas de recebimento'}
+                                        {emp.qtdVencidos > 0 && <span className="ml-1 text-red-600">· {emp.qtdVencidos} vencido{emp.qtdVencidos === 1 ? '' : 's'}</span>}
+                                      </p>
+                                    </div>
                                   </div>
-                                  <div>
-                                    <p className="text-[13px] font-semibold text-gray-900 truncate">{emp.empresaNome}</p>
-                                    <p className="text-[10.5px] text-gray-500">
-                                      <span className="font-mono">{emp.empresaCnpj || '—'}</span>
-                                      {' · '}{emp.categorias.length} {emp.categorias.length === 1 ? 'forma de recebimento' : 'formas de recebimento'}
-                                      {emp.qtdVencidos > 0 && <span className="ml-1 text-red-600">· {emp.qtdVencidos} vencido{emp.qtdVencidos === 1 ? '' : 's'}</span>}
-                                    </p>
-                                  </div>
-                                </div>
-                              </td>
-                              <td className="px-3 py-2.5 text-right font-mono tabular-nums text-[12px] text-gray-700">{emp.qtd}</td>
-                              <td className="px-3 py-2.5 text-right font-mono tabular-nums text-[13px] font-bold text-gray-900">
-                                {formatCurrency(emp.total)}
-                              </td>
-                            </tr>
-                            {empAberta && emp.categorias.map(cat =>
-                              renderCategoriaTree(cat, emp.empresaId, true, ctx)
-                            )}
-                          </React.Fragment>
+                                </td>
+                                <td className="px-3 py-2.5 text-right font-mono tabular-nums text-[12px] text-gray-700">{emp.qtd}</td>
+                                <td className="px-3 py-2.5 text-right font-mono tabular-nums text-[13px] font-bold text-gray-900">
+                                  {formatCurrency(emp.total)}
+                                </td>
+                              </tr>
+                              {empAberta && emp.categorias.map(cat =>
+                                renderCategoriaTree(cat, emp.empresaId, true, ctx)
+                              )}
+                            </React.Fragment>
+                          );
+                        })
+                      : categoriasSingle.map(cat =>
+                          renderCategoriaTree(cat, null, false, ctx)
                         );
-                      })
-                    : categoriasSingle.map(cat =>
-                        renderCategoriaTree(cat, null, false, ctx)
-                      );
-                })()}
-              </tbody>
-              <tfoot className="bg-gray-50/60 dark:bg-white/[0.03] border-t border-gray-100 dark:border-white/10">
-                <tr className="text-[12px] font-semibold">
-                  <td className="px-4 py-3" colSpan={mostraHierarquiaCliente ? 3 : 5}>
-                    Total · {filtrados.length} {filtrados.length === 1 ? 'titulo' : 'titulos'} em {totalDatas} {totalDatas === 1 ? 'data' : 'datas'}
-                  </td>
-                  <td className="px-3 py-3 text-right font-mono tabular-nums text-gray-700">{filtrados.length}</td>
-                  <td className="px-3 py-3 text-right font-mono tabular-nums text-gray-900">
-                    {formatCurrency(filtrados.reduce((s, t) => s + t.valor, 0))}
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
+                  })()}
+                </tbody>
+                <tfoot className="bg-gray-50/60 dark:bg-white/[0.03] border-t border-gray-100 dark:border-white/10">
+                  <tr className="text-[12px] font-semibold">
+                    <td className="px-4 py-3" colSpan={mostraHierarquiaCliente ? 3 : 5}>
+                      Total · {filtrados.length} {filtrados.length === 1 ? 'titulo' : 'titulos'} em {totalDatas} {totalDatas === 1 ? 'data' : 'datas'}
+                    </td>
+                    <td className="px-3 py-3 text-right font-mono tabular-nums text-gray-700">{filtrados.length}</td>
+                    <td className="px-3 py-3 text-right font-mono tabular-nums text-gray-900">
+                      {formatCurrency(filtrados.reduce((s, t) => s + t.valor, 0))}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </AbasPagina>
       {modalDia && (
         <ModalRecebimentosDia detalhe={modalDia} onClose={() => setModalDia(null)} />
       )}

@@ -10,6 +10,7 @@ import * as clientesService from '../services/clientesService';
 import * as autosystemService from '../services/autosystemService';
 import { useAnonimizador } from '../services/anonimizarService';
 import SeletorRedeBPO from '../components/ui/SeletorRedeBPO';
+import FiltrosFlutuantes from '../components/ui/FiltrosFlutuantes';
 import { formatCurrency } from '../utils/format';
 import RelatorioAlteracoesCaixas from '../components/bpo/RelatorioAlteracoesCaixas';
 import AlteracoesCaixasWebposto from '../components/bpo/AlteracoesCaixasWebposto';
@@ -474,6 +475,7 @@ export default function BpoAlteracoesCaixas({ hideHeader = false } = {}) {
               />
             )}
             {redeSel?.tipo === 'autosystem' && (
+              <FiltrosFlutuantes ativos={empresasSelIds.size + usuariosSelSet.size + usuariosOrigSelSet.size}>
               <div className="flex flex-wrap items-end gap-3">
                 <div>
                   <label className="block text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">Data inicial</label>
@@ -521,6 +523,7 @@ export default function BpoAlteracoesCaixas({ hideHeader = false } = {}) {
                   Buscar
                 </button>
               </div>
+              </FiltrosFlutuantes>
             )}
           </>
         )}

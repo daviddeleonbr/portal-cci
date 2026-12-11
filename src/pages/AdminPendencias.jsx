@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
 import Toast from '../components/ui/Toast';
+import FiltrosFlutuantes from '../components/ui/FiltrosFlutuantes';
 import ConversaPendencia from '../components/pendencias/ConversaPendencia';
 import { CampoAnexos, ListaAnexos } from '../components/pendencias/AnexosPendencia';
 import { useAdminSession } from '../hooks/useAuth';
@@ -217,7 +218,8 @@ export default function AdminPendencias() {
       </div>
 
       {/* Filtros */}
-      <div className="bg-white rounded-xl border border-gray-200 p-3 mb-4 flex flex-wrap items-center gap-2">
+      <FiltrosFlutuantes className="mb-4" ativos={(filtroStatus !== 'todas' ? 1 : 0) + (filtroRede ? 1 : 0) + (filtroPrioridade !== 'todas' ? 1 : 0) + (busca.trim() ? 1 : 0)}>
+      <div className="bg-white rounded-xl border border-gray-200 p-3 flex flex-wrap items-center gap-2">
         <Tabs value={filtroStatus} onChange={setFiltroStatus} options={[
           { value: 'aberta',    label: 'Abertas',           badge: contadores.abertas },
           { value: 'respondeu', label: 'Cliente respondeu', badge: contadores.respondeu },
@@ -241,6 +243,7 @@ export default function AdminPendencias() {
           placeholder="Buscar por título ou descrição..."
           className="ml-auto h-8 w-full sm:w-72 rounded-md border border-gray-200 bg-white px-3 text-[12px] focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100" />
       </div>
+      </FiltrosFlutuantes>
 
       {/* Lista */}
       {loading ? (

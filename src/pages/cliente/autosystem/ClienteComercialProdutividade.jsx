@@ -12,6 +12,7 @@ import {
 
 const MESES_CURTO = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 import PageHeader from '../../../components/ui/PageHeader';
+import AbasPagina from '../../../components/ui/AbasPagina';
 import { useClienteSession } from '../../../hooks/useAuth';
 import { useEmpresaAtiva } from '../../../contexts/EmpresaAtivaContext';
 import EmpresaSeletorCompartilhado from '../../../components/vendas/EmpresaMultiSelect';
@@ -638,380 +639,365 @@ export default function ClienteComercialProdutividade() {
             </div>
           )}
           {abasPermitidas.length > 0 && (
-          <div className="bg-white rounded-xl border border-gray-100 mb-4 overflow-hidden">
-            <div className="flex items-center gap-1 px-2 border-b border-gray-100 overflow-x-auto">
-              {abasPermitidas.map(a => {
-                const Icon = a.icone;
-                const ativo = aba === a.key;
-                return (
-                  <button key={a.key} onClick={() => setAba(a.key)}
-                    className={`flex items-center gap-2 px-4 py-2.5 text-[12.5px] font-medium border-b-2 transition-colors whitespace-nowrap ${
-                      ativo
-                        ? `${a.borda} ${a.texto}`
-                        : 'border-transparent text-gray-500 hover:text-gray-800 hover:bg-gray-50/60'
-                    }`}>
-                    <Icon className="h-4 w-4 flex-shrink-0" />
-                    <span>{a.label}</span>
-                    {a.key === 'pista' && (
-                      <span className="text-[10px] text-gray-400 font-normal">· Combust. + Automot.</span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          )}
+          <AbasPagina rotulo="Produtividade" ativa={aba} onTrocar={setAba}
+            abas={abasPermitidas.map(a => ({
+              id: a.key, Icon: a.icone,
+              rotulo: a.key === 'pista'
+                ? <>{a.label}<span className="text-[10px] text-gray-400 font-normal">· Combust. + Automot.</span></>
+                : a.label,
+            }))}>
+            {aba === 'rank' && (
+              <>
+                <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-5">
+                  <Kpi icone={Package} cor="blue" label="Faturamento automotivos"
+                    valor={formatCurrency(kpis.fatAutomotivos)} />
+                  <Kpi icone={Droplet} cor="violet" label="Litros de aditivada"
+                    valor={`${fmtNum(kpis.litrosAditivada, 0)} L`} />
+                  <Kpi icone={Gauge} cor="violet" label="Mix de aditivada"
+                    valor={kpis.mix != null ? `${kpis.mix.toFixed(1)}%` : '—'} />
+                  <Kpi icone={Coins} cor="blue" label="Abastecimentos"
+                    valor={fmtNum(kpis.abastecimentos)} />
+                  <Kpi icone={Package} cor="emerald" label="Ticket médio automotivos"
+                    valor={formatCurrency(kpis.ticketAutomotivos)} />
+                </div>
 
-          {aba === 'rank' && (
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-5">
+                  <TabelaRank titulo="Vendas de automotivos" icone={Package} cor="blue"
+                    itens={rankings.automotivos} fmt={(v) => formatCurrency(v)} />
+                  <TabelaRank titulo="Venda de aditivada" icone={Droplet} cor="violet"
+                    itens={rankings.aditivada} fmt={(v) => `${fmtNum(v, 0)} L`} />
+                  <TabelaRank titulo="Atendimentos" icone={Coins} cor="amber"
+                    itens={rankings.atendimentos} fmt={(v) => fmtNum(v)} />
+                </div>
+
+                {/* Tabela-tree: funcionários (combustível + automotivos) */}
+                <div className="bg-white rounded-2xl border border-gray-200/60 shadow-sm overflow-hidden mb-5">
+                  <div className="px-4 py-2.5 border-b border-gray-100 flex items-center gap-2 bg-gradient-to-b from-white to-gray-50/40">
+                    <Users className="h-4 w-4 text-blue-500" />
+                    <h3 className="text-[13px] font-semibold text-gray-800">Funcionários · Combustíveis + Automotivos</h3>
+                    <span className="text-[11px] text-gray-400">· clique para expandir · tendência = projeção do mês</span>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm min-w-[880px]">
+                      <thead className="bg-gray-50/80 border-b border-gray-200">
+                        <tr className="text-[9.5px] font-semibold text-gray-500 uppercase tracking-wider">
+                          <th className="px-3 py-2 text-left">Funcionário</th>
+                          <th className="px-3 py-2 text-right border-l border-gray-200">Automotivos</th>
+                          <th className="px-3 py-2 text-right text-blue-500">Tend.</th>
+                          <th className="px-3 py-2 text-right border-l border-gray-200">Litros aditiv.</th>
+                          <th className="px-3 py-2 text-right text-blue-500">Tend.</th>
+                          <th className="px-3 py-2 text-right border-l border-gray-200">Mix</th>
+                          <th className="px-3 py-2 text-right border-l border-gray-200">Abast.</th>
+                          <th className="px-3 py-2 text-right text-blue-500">Tend.</th>
+                          <th className="px-3 py-2 text-right border-l border-gray-200">Ticket auto</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {funcsPistaAuto.length === 0 ? (
+                          <tr><td colSpan={9} className="px-4 py-8 text-center text-[12px] text-gray-400">Nenhum funcionário com combustível + automotivos no período.</td></tr>
+                        ) : funcsPistaAuto.map(v => {
+                          const s = v.pista;
+                          const key = `${v.empresa}::${v.vendedor_codigo}`;
+                          const aberto = expandidos.has(key);
+                          const ticketAuto = s.vendasAutomotivos > 0 ? s.fatAutomotivos / s.vendasAutomotivos : 0;
+                          return (
+                            <React.Fragment key={key}>
+                              <tr className={`cursor-pointer transition-colors border-t border-gray-100 ${aberto ? 'bg-blue-50/60' : 'hover:bg-blue-50/30'}`}
+                                onClick={() => toggleVendedor(v)}>
+                                <td className="px-3 py-2">
+                                  <div className="flex items-center gap-1.5">
+                                    {aberto ? <ChevronDown className="h-3.5 w-3.5 text-blue-600 flex-shrink-0" /> : <ChevronRight className="h-3.5 w-3.5 text-gray-400 flex-shrink-0" />}
+                                    <div className="min-w-0">
+                                      <p className="text-[12.5px] font-semibold text-gray-900 truncate max-w-[220px]">{v.vendedor_nome || <span className="italic text-gray-400">sem nome</span>}</p>
+                                      <p className="text-[9.5px] text-gray-400 font-mono">cód {v.vendedor_codigo_real || '—'}</p>
+                                    </div>
+                                  </div>
+                                </td>
+                                <CelulaBarra valor={s.fatAutomotivos} max={maxCol.auto} cor="bg-blue-500/15" className="border-l border-gray-100">{formatCurrency(s.fatAutomotivos)}</CelulaBarra>
+                                <td className="px-3 py-2 text-right font-mono tabular-nums text-[12px] text-blue-700">{formatCurrency(projetar(s.fatAutomotivos))}</td>
+                                <CelulaBarra valor={s.litrosAditivada} max={maxCol.aditiv} cor="bg-violet-500/15" className="border-l border-gray-100">{fmtNum(s.litrosAditivada, 0)} L</CelulaBarra>
+                                <td className="px-3 py-2 text-right font-mono tabular-nums text-[12px] text-blue-700">{fmtNum(projetar(s.litrosAditivada), 0)} L</td>
+                                <CelulaBarra valor={s.mix || 0} max={maxCol.mix} cor="bg-indigo-500/15" className="border-l border-gray-100">{s.mix != null ? `${s.mix.toFixed(1)}%` : '—'}</CelulaBarra>
+                                <CelulaBarra valor={s.abastecimentos} max={maxCol.abast} cor="bg-amber-500/20" className="border-l border-gray-100">{fmtNum(s.abastecimentos)}</CelulaBarra>
+                                <td className="px-3 py-2 text-right font-mono tabular-nums text-[12px] text-blue-700">{fmtNum(projetar(s.abastecimentos))}</td>
+                                <CelulaBarra valor={ticketAuto} max={maxCol.ticket} cor="bg-emerald-500/15" className="border-l border-gray-100">{formatCurrency(ticketAuto)}</CelulaBarra>
+                              </tr>
+                              {aberto && (
+                                <tr>
+                                  <td colSpan={9} className="bg-gray-50/50 border-t border-gray-100 px-3 py-3">
+                                    <DetalheVendedor
+                                      vendedor={v}
+                                      detalhe={detalhes.get(key)}
+                                      mapaCatGrupos={mapaCatGrupos}
+                                      mapaNomeGrupos={mapaNomeGrupos}
+                                      mapaMix={mapaMix}
+                                    />
+                                  </td>
+                                </tr>
+                              )}
+                            </React.Fragment>
+                          );
+                        })}
+                      </tbody>
+                      {funcsPistaAuto.length > 0 && (
+                        <tfoot className="bg-gray-50/80 border-t-2 border-gray-200">
+                          <tr className="text-[12px] font-semibold text-gray-800">
+                            <td className="px-3 py-2.5">Totais · {totaisFuncs.qtd} func.</td>
+                            <td className="px-3 py-2.5 text-right font-mono tabular-nums border-l border-gray-200">{formatCurrency(totaisFuncs.auto)}</td>
+                            <td className="px-3 py-2.5 text-right font-mono tabular-nums text-blue-700">{formatCurrency(projetar(totaisFuncs.auto))}</td>
+                            <td className="px-3 py-2.5 text-right font-mono tabular-nums border-l border-gray-200">{fmtNum(totaisFuncs.aditiv, 0)} L</td>
+                            <td className="px-3 py-2.5 text-right font-mono tabular-nums text-blue-700">{fmtNum(projetar(totaisFuncs.aditiv), 0)} L</td>
+                            <td className="px-3 py-2.5 text-right font-mono tabular-nums border-l border-gray-200">{totaisFuncs.mix != null ? `${totaisFuncs.mix.toFixed(1)}%` : '—'}</td>
+                            <td className="px-3 py-2.5 text-right font-mono tabular-nums border-l border-gray-200">{fmtNum(totaisFuncs.abast)}</td>
+                            <td className="px-3 py-2.5 text-right font-mono tabular-nums text-blue-700">{fmtNum(projetar(totaisFuncs.abast))}</td>
+                            <td className="px-3 py-2.5 text-right font-mono tabular-nums border-l border-gray-200">{formatCurrency(totaisFuncs.ticket)}</td>
+                          </tr>
+                        </tfoot>
+                      )}
+                    </table>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {aba === 'conveniencia' && (
             <>
-              <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-5">
-                <Kpi icone={Package} cor="blue" label="Faturamento automotivos"
-                  valor={formatCurrency(kpis.fatAutomotivos)} />
-                <Kpi icone={Droplet} cor="violet" label="Litros de aditivada"
-                  valor={`${fmtNum(kpis.litrosAditivada, 0)} L`} />
-                <Kpi icone={Gauge} cor="violet" label="Mix de aditivada"
-                  valor={kpis.mix != null ? `${kpis.mix.toFixed(1)}%` : '—'} />
-                <Kpi icone={Coins} cor="blue" label="Abastecimentos"
-                  valor={fmtNum(kpis.abastecimentos)} />
-                <Kpi icone={Package} cor="emerald" label="Ticket médio automotivos"
-                  valor={formatCurrency(kpis.ticketAutomotivos)} />
-              </div>
+            {/* KPIs — Conveniência */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+              <Kpi icone={Store} cor="emerald" label="Faturamento conveniência"
+                valor={formatCurrency(kpis.faturamento)} />
+              <Kpi icone={Package} cor="blue" label="Atendimentos"
+                valor={fmtNum(kpis.atendimentos)} />
+              <Kpi icone={Boxes} cor="violet" label="Média de qtd/venda"
+                valor={kpis.atendimentos > 0 ? (kpis.qtdConveniencia / kpis.atendimentos).toFixed(1) : '—'} />
+              <Kpi icone={Coins} cor="amber" label="Ticket médio"
+                valor={formatCurrency(kpis.atendimentos > 0 ? kpis.faturamento / kpis.atendimentos : 0)} />
+            </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-5">
-                <TabelaRank titulo="Vendas de automotivos" icone={Package} cor="blue"
-                  itens={rankings.automotivos} fmt={(v) => formatCurrency(v)} />
-                <TabelaRank titulo="Venda de aditivada" icone={Droplet} cor="violet"
-                  itens={rankings.aditivada} fmt={(v) => `${fmtNum(v, 0)} L`} />
-                <TabelaRank titulo="Atendimentos" icone={Coins} cor="amber"
-                  itens={rankings.atendimentos} fmt={(v) => fmtNum(v)} />
-              </div>
-
-              {/* Tabela-tree: funcionários (combustível + automotivos) */}
-              <div className="bg-white rounded-2xl border border-gray-200/60 shadow-sm overflow-hidden mb-5">
-                <div className="px-4 py-2.5 border-b border-gray-100 flex items-center gap-2 bg-gradient-to-b from-white to-gray-50/40">
-                  <Users className="h-4 w-4 text-blue-500" />
-                  <h3 className="text-[13px] font-semibold text-gray-800">Funcionários · Combustíveis + Automotivos</h3>
-                  <span className="text-[11px] text-gray-400">· clique para expandir · tendência = projeção do mês</span>
+            {/* Análise comparativa (só na aba Pista) */}
+            {escopo === 'pista' && tabelaVendedores.length > 0 && (
+              <div className="bg-white rounded-2xl border border-gray-200/60 shadow-sm overflow-hidden mb-4">
+                <div className="px-4 py-2.5 border-b border-gray-100 flex items-center gap-2">
+                  <Gauge className="h-4 w-4 text-blue-500" />
+                  <h3 className="text-[13px] font-semibold text-gray-800">Análise comparativa</h3>
+                  <span className="text-[11px] text-gray-400">
+                    por vendedor · clique no cabeçalho para ordenar
+                  </span>
                 </div>
                 <div className="overflow-x-auto">
-                  <table className="w-full text-sm min-w-[880px]">
-                    <thead className="bg-gray-50/80 border-b border-gray-200">
-                      <tr className="text-[9.5px] font-semibold text-gray-500 uppercase tracking-wider">
-                        <th className="px-3 py-2 text-left">Funcionário</th>
-                        <th className="px-3 py-2 text-right border-l border-gray-200">Automotivos</th>
-                        <th className="px-3 py-2 text-right text-blue-500">Tend.</th>
-                        <th className="px-3 py-2 text-right border-l border-gray-200">Litros aditiv.</th>
-                        <th className="px-3 py-2 text-right text-blue-500">Tend.</th>
-                        <th className="px-3 py-2 text-right border-l border-gray-200">Mix</th>
-                        <th className="px-3 py-2 text-right border-l border-gray-200">Abast.</th>
-                        <th className="px-3 py-2 text-right text-blue-500">Tend.</th>
-                        <th className="px-3 py-2 text-right border-l border-gray-200">Ticket auto</th>
+                  <table className="w-full text-sm">
+                    <thead className="bg-gray-50 border-b border-gray-200 sticky top-0 z-10">
+                      <tr className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider">
+                        <th className="px-3 py-2 text-center select-none relative">
+                          <div className="inline-flex items-center justify-center gap-1.5">
+                            <button type="button" onClick={() => clickHeader('score')}
+                              className={`inline-flex items-center gap-1.5 hover:text-gray-800 transition-colors ${ordemCampo === 'score' ? 'text-blue-700' : ''}`}>
+                              <Trophy className="h-3 w-3 text-amber-500" />
+                              <span className="whitespace-nowrap">Score</span>
+                              <span className="inline-flex flex-col items-center -my-0.5 leading-none">
+                                <span className={`text-[8px] ${ordemCampo === 'score' && ordemDir === 'asc' ? 'text-blue-700' : 'text-gray-300'}`}>▲</span>
+                                <span className={`text-[8px] -mt-0.5 ${ordemCampo === 'score' && ordemDir === 'desc' ? 'text-blue-700' : 'text-gray-300'}`}>▼</span>
+                              </span>
+                            </button>
+                            <ScoreInfoTooltip />
+                          </div>
+                        </th>
+                        <th className="px-3 py-2 text-left border-l border-gray-100">Vendedor</th>
+                        {COLS_ANALISE.map(c => {
+                          const Icone = c.icone;
+                          const ativo = ordemCampo === c.campo;
+                          const setaUp = ativo && ordemDir === 'asc';
+                          const setaDown = ativo && ordemDir === 'desc';
+                          return (
+                            <th key={c.campo} className="px-2.5 py-2 border-l border-gray-100 select-none">
+                              <button type="button" onClick={() => clickHeader(c.campo)}
+                                className={`w-full inline-flex items-center justify-end gap-1.5 hover:text-gray-800 transition-colors ${ativo ? 'text-blue-700' : ''}`}>
+                                <Icone className={`h-3 w-3 ${COR_ICONE[c.cor]}`} />
+                                <span className="whitespace-nowrap">{c.titulo}</span>
+                                <span className="inline-flex flex-col items-center -my-0.5 leading-none">
+                                  <span className={`text-[8px] ${setaUp ? 'text-blue-700' : 'text-gray-300'}`}>▲</span>
+                                  <span className={`text-[8px] -mt-0.5 ${setaDown ? 'text-blue-700' : 'text-gray-300'}`}>▼</span>
+                                </span>
+                              </button>
+                            </th>
+                          );
+                        })}
                       </tr>
                     </thead>
-                    <tbody>
-                      {funcsPistaAuto.length === 0 ? (
-                        <tr><td colSpan={9} className="px-4 py-8 text-center text-[12px] text-gray-400">Nenhum funcionário com combustível + automotivos no período.</td></tr>
-                      ) : funcsPistaAuto.map(v => {
-                        const s = v.pista;
-                        const key = `${v.empresa}::${v.vendedor_codigo}`;
-                        const aberto = expandidos.has(key);
-                        const ticketAuto = s.vendasAutomotivos > 0 ? s.fatAutomotivos / s.vendasAutomotivos : 0;
+                    <tbody className="divide-y divide-gray-100">
+                      {tabelaVendedores.map(v => {
+                        const score = scoresPorVendedor.get(`${v.empresa}::${v.vendedor_codigo}`) || 0;
+                        // Posição no ranking de score (1-based). Top 3 ganham medalha.
+                        const rankScore = rankingScore.get(`${v.empresa}::${v.vendedor_codigo}`);
                         return (
-                          <React.Fragment key={key}>
-                            <tr className={`cursor-pointer transition-colors border-t border-gray-100 ${aberto ? 'bg-blue-50/60' : 'hover:bg-blue-50/30'}`}
-                              onClick={() => toggleVendedor(v)}>
-                              <td className="px-3 py-2">
-                                <div className="flex items-center gap-1.5">
-                                  {aberto ? <ChevronDown className="h-3.5 w-3.5 text-blue-600 flex-shrink-0" /> : <ChevronRight className="h-3.5 w-3.5 text-gray-400 flex-shrink-0" />}
-                                  <div className="min-w-0">
-                                    <p className="text-[12.5px] font-semibold text-gray-900 truncate max-w-[220px]">{v.vendedor_nome || <span className="italic text-gray-400">sem nome</span>}</p>
-                                    <p className="text-[9.5px] text-gray-400 font-mono">cód {v.vendedor_codigo_real || '—'}</p>
-                                  </div>
-                                </div>
-                              </td>
-                              <CelulaBarra valor={s.fatAutomotivos} max={maxCol.auto} cor="bg-blue-500/15" className="border-l border-gray-100">{formatCurrency(s.fatAutomotivos)}</CelulaBarra>
-                              <td className="px-3 py-2 text-right font-mono tabular-nums text-[12px] text-blue-700">{formatCurrency(projetar(s.fatAutomotivos))}</td>
-                              <CelulaBarra valor={s.litrosAditivada} max={maxCol.aditiv} cor="bg-violet-500/15" className="border-l border-gray-100">{fmtNum(s.litrosAditivada, 0)} L</CelulaBarra>
-                              <td className="px-3 py-2 text-right font-mono tabular-nums text-[12px] text-blue-700">{fmtNum(projetar(s.litrosAditivada), 0)} L</td>
-                              <CelulaBarra valor={s.mix || 0} max={maxCol.mix} cor="bg-indigo-500/15" className="border-l border-gray-100">{s.mix != null ? `${s.mix.toFixed(1)}%` : '—'}</CelulaBarra>
-                              <CelulaBarra valor={s.abastecimentos} max={maxCol.abast} cor="bg-amber-500/20" className="border-l border-gray-100">{fmtNum(s.abastecimentos)}</CelulaBarra>
-                              <td className="px-3 py-2 text-right font-mono tabular-nums text-[12px] text-blue-700">{fmtNum(projetar(s.abastecimentos))}</td>
-                              <CelulaBarra valor={ticketAuto} max={maxCol.ticket} cor="bg-emerald-500/15" className="border-l border-gray-100">{formatCurrency(ticketAuto)}</CelulaBarra>
-                            </tr>
-                            {aberto && (
-                              <tr>
-                                <td colSpan={9} className="bg-gray-50/50 border-t border-gray-100 px-3 py-3">
-                                  <DetalheVendedor
-                                    vendedor={v}
-                                    detalhe={detalhes.get(key)}
-                                    mapaCatGrupos={mapaCatGrupos}
-                                    mapaNomeGrupos={mapaNomeGrupos}
-                                    mapaMix={mapaMix}
-                                  />
+                          <tr key={`an-${v.empresa}-${v.vendedor_codigo}`} className="hover:bg-blue-50/30 transition-colors">
+                            <td className="px-3 py-1.5 text-center">
+                              <ScoreBadge score={score} rank={rankScore} />
+                            </td>
+                            <td className="px-3 py-1.5 border-l border-gray-100">
+                              <p className="text-[12px] font-medium text-gray-900 truncate max-w-[240px]">
+                                {v.vendedor_nome || <span className="italic text-gray-400">sem nome</span>}
+                              </p>
+                              <p className="text-[9.5px] text-gray-400 font-mono">cód {v.vendedor_codigo}</p>
+                            </td>
+                            {COLS_ANALISE.map(c => {
+                              const val = pegarValor(v, c.campo);
+                              const escala = escalas[c.campo] || { min: 0, max: 0 };
+                              const style = corHeatmap(val, escala.min, escala.max, c.cor);
+                              const negativo = (c.campo === 'lucro' || c.campo === 'automotivos') && val < 0;
+                              const vazio = !Number.isFinite(val) || val === 0;
+                              return (
+                                <td key={c.campo} style={style}
+                                  className={`px-2.5 py-1.5 text-right font-mono tabular-nums text-[12px] border-l border-gray-100 ${
+                                    vazio ? 'text-gray-300' : negativo ? 'text-red-700 font-semibold' : 'text-gray-900 font-semibold'
+                                  }`}>
+                                  {vazio ? '—' : c.fmt(val)}
                                 </td>
-                              </tr>
-                            )}
-                          </React.Fragment>
+                              );
+                            })}
+                          </tr>
                         );
                       })}
                     </tbody>
-                    {funcsPistaAuto.length > 0 && (
-                      <tfoot className="bg-gray-50/80 border-t-2 border-gray-200">
-                        <tr className="text-[12px] font-semibold text-gray-800">
-                          <td className="px-3 py-2.5">Totais · {totaisFuncs.qtd} func.</td>
-                          <td className="px-3 py-2.5 text-right font-mono tabular-nums border-l border-gray-200">{formatCurrency(totaisFuncs.auto)}</td>
-                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-blue-700">{formatCurrency(projetar(totaisFuncs.auto))}</td>
-                          <td className="px-3 py-2.5 text-right font-mono tabular-nums border-l border-gray-200">{fmtNum(totaisFuncs.aditiv, 0)} L</td>
-                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-blue-700">{fmtNum(projetar(totaisFuncs.aditiv), 0)} L</td>
-                          <td className="px-3 py-2.5 text-right font-mono tabular-nums border-l border-gray-200">{totaisFuncs.mix != null ? `${totaisFuncs.mix.toFixed(1)}%` : '—'}</td>
-                          <td className="px-3 py-2.5 text-right font-mono tabular-nums border-l border-gray-200">{fmtNum(totaisFuncs.abast)}</td>
-                          <td className="px-3 py-2.5 text-right font-mono tabular-nums text-blue-700">{fmtNum(projetar(totaisFuncs.abast))}</td>
-                          <td className="px-3 py-2.5 text-right font-mono tabular-nums border-l border-gray-200">{formatCurrency(totaisFuncs.ticket)}</td>
-                        </tr>
-                      </tfoot>
-                    )}
                   </table>
                 </div>
               </div>
-            </>
-          )}
+            )}
 
-          {aba === 'conveniencia' && (
-          <>
-          {/* KPIs — Conveniência */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
-            <Kpi icone={Store} cor="emerald" label="Faturamento conveniência"
-              valor={formatCurrency(kpis.faturamento)} />
-            <Kpi icone={Package} cor="blue" label="Atendimentos"
-              valor={fmtNum(kpis.atendimentos)} />
-            <Kpi icone={Boxes} cor="violet" label="Média de qtd/venda"
-              valor={kpis.atendimentos > 0 ? (kpis.qtdConveniencia / kpis.atendimentos).toFixed(1) : '—'} />
-            <Kpi icone={Coins} cor="amber" label="Ticket médio"
-              valor={formatCurrency(kpis.atendimentos > 0 ? kpis.faturamento / kpis.atendimentos : 0)} />
-          </div>
-
-          {/* Análise comparativa (só na aba Pista) */}
-          {escopo === 'pista' && tabelaVendedores.length > 0 && (
-            <div className="bg-white rounded-2xl border border-gray-200/60 shadow-sm overflow-hidden mb-4">
-              <div className="px-4 py-2.5 border-b border-gray-100 flex items-center gap-2">
-                <Gauge className="h-4 w-4 text-blue-500" />
-                <h3 className="text-[13px] font-semibold text-gray-800">Análise comparativa</h3>
-                <span className="text-[11px] text-gray-400">
-                  por vendedor · clique no cabeçalho para ordenar
-                </span>
+            {/* Tabela de vendedores */}
+            <div className="bg-white rounded-2xl border border-gray-200/60 shadow-sm overflow-hidden">
+              <div className="px-4 py-3 border-b border-gray-100 flex items-center gap-3 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <Users className="h-4 w-4 text-blue-500" />
+                  <h3 className="text-[13px] font-semibold text-gray-800">Detalhamento por vendedor</h3>
+                  <span className="text-[11px] text-gray-400">
+                    · {fmtNum(vendedoresFiltrados.length)} / {fmtNum(vendedoresEnriquecidos.length)} · últimos {periodoDias} dias
+                  </span>
+                </div>
+                <div className="flex-1" />
+                <div className="relative w-full sm:w-72">
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400" />
+                  <input type="text" value={busca} onChange={e => setBusca(e.target.value)}
+                    placeholder="Buscar por vendedor..."
+                    className="w-full pl-8 pr-3 py-2 text-[12px] border border-gray-200 rounded-lg bg-white focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100" />
+                </div>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
-                  <thead className="bg-gray-50 border-b border-gray-200 sticky top-0 z-10">
-                    <tr className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider">
-                      <th className="px-3 py-2 text-center select-none relative">
-                        <div className="inline-flex items-center justify-center gap-1.5">
-                          <button type="button" onClick={() => clickHeader('score')}
-                            className={`inline-flex items-center gap-1.5 hover:text-gray-800 transition-colors ${ordemCampo === 'score' ? 'text-blue-700' : ''}`}>
-                            <Trophy className="h-3 w-3 text-amber-500" />
-                            <span className="whitespace-nowrap">Score</span>
-                            <span className="inline-flex flex-col items-center -my-0.5 leading-none">
-                              <span className={`text-[8px] ${ordemCampo === 'score' && ordemDir === 'asc' ? 'text-blue-700' : 'text-gray-300'}`}>▲</span>
-                              <span className={`text-[8px] -mt-0.5 ${ordemCampo === 'score' && ordemDir === 'desc' ? 'text-blue-700' : 'text-gray-300'}`}>▼</span>
+                  <thead className="bg-gray-50 border-b border-gray-200">
+                    <tr className="text-[9px] font-semibold text-gray-500 uppercase tracking-wider">
+                      <th className="px-3 py-2 text-center w-10">#</th>
+                      <th className="px-3 py-2 text-left">Vendedor</th>
+                      {multiEmpresa && <th className="px-3 py-2 text-left border-l border-gray-100">Empresa</th>}
+                      <th className="px-3 py-2 text-right border-l-2 border-gray-300">Vendas</th>
+                      <th className="px-3 py-2 text-right border-l border-gray-100">Ticket médio</th>
+                      <th className="px-3 py-2 text-right border-l-2 border-gray-300">Faturamento</th>
+                      <th className="px-3 py-2 text-right border-l border-gray-100">Lucro</th>
+                      <th className="px-3 py-2 text-right border-l border-gray-100">Margem</th>
+                      {escopo === 'pista' && (
+                        <>
+                          <th className="px-3 py-2 text-right border-l-2 border-gray-300" title="Combustível">
+                            <span className="inline-flex items-center gap-1 justify-end">
+                              <Fuel className="h-3 w-3 text-amber-600" /> Combust.
                             </span>
-                          </button>
-                          <ScoreInfoTooltip />
-                        </div>
-                      </th>
-                      <th className="px-3 py-2 text-left border-l border-gray-100">Vendedor</th>
-                      {COLS_ANALISE.map(c => {
-                        const Icone = c.icone;
-                        const ativo = ordemCampo === c.campo;
-                        const setaUp = ativo && ordemDir === 'asc';
-                        const setaDown = ativo && ordemDir === 'desc';
-                        return (
-                          <th key={c.campo} className="px-2.5 py-2 border-l border-gray-100 select-none">
-                            <button type="button" onClick={() => clickHeader(c.campo)}
-                              className={`w-full inline-flex items-center justify-end gap-1.5 hover:text-gray-800 transition-colors ${ativo ? 'text-blue-700' : ''}`}>
-                              <Icone className={`h-3 w-3 ${COR_ICONE[c.cor]}`} />
-                              <span className="whitespace-nowrap">{c.titulo}</span>
-                              <span className="inline-flex flex-col items-center -my-0.5 leading-none">
-                                <span className={`text-[8px] ${setaUp ? 'text-blue-700' : 'text-gray-300'}`}>▲</span>
-                                <span className={`text-[8px] -mt-0.5 ${setaDown ? 'text-blue-700' : 'text-gray-300'}`}>▼</span>
-                              </span>
-                            </button>
                           </th>
-                        );
-                      })}
+                          <th className="px-3 py-2 text-right border-l-2 border-gray-300" title="Automotivos">
+                            <span className="inline-flex items-center gap-1 justify-end">
+                              <Package className="h-3 w-3 text-blue-600" /> Automot.
+                            </span>
+                          </th>
+                        </>
+                      )}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
-                    {tabelaVendedores.map(v => {
-                      const score = scoresPorVendedor.get(`${v.empresa}::${v.vendedor_codigo}`) || 0;
-                      // Posição no ranking de score (1-based). Top 3 ganham medalha.
-                      const rankScore = rankingScore.get(`${v.empresa}::${v.vendedor_codigo}`);
+                    {vendedoresFiltrados.map((v, i) => {
+                      const s = v[escopo];
+                      const key = `${v.empresa}::${v.vendedor_codigo}`;
+                      const aberto = expandidos.has(key);
+                      const det = detalhes.get(key);
+                      const totalCols = 1 + 1 + (multiEmpresa ? 1 : 0) + 5 + (escopo === 'pista' ? 2 : 0);
                       return (
-                        <tr key={`an-${v.empresa}-${v.vendedor_codigo}`} className="hover:bg-blue-50/30 transition-colors">
-                          <td className="px-3 py-1.5 text-center">
-                            <ScoreBadge score={score} rank={rankScore} />
-                          </td>
-                          <td className="px-3 py-1.5 border-l border-gray-100">
-                            <p className="text-[12px] font-medium text-gray-900 truncate max-w-[240px]">
-                              {v.vendedor_nome || <span className="italic text-gray-400">sem nome</span>}
-                            </p>
-                            <p className="text-[9.5px] text-gray-400 font-mono">cód {v.vendedor_codigo}</p>
-                          </td>
-                          {COLS_ANALISE.map(c => {
-                            const val = pegarValor(v, c.campo);
-                            const escala = escalas[c.campo] || { min: 0, max: 0 };
-                            const style = corHeatmap(val, escala.min, escala.max, c.cor);
-                            const negativo = (c.campo === 'lucro' || c.campo === 'automotivos') && val < 0;
-                            const vazio = !Number.isFinite(val) || val === 0;
-                            return (
-                              <td key={c.campo} style={style}
-                                className={`px-2.5 py-1.5 text-right font-mono tabular-nums text-[12px] border-l border-gray-100 ${
-                                  vazio ? 'text-gray-300' : negativo ? 'text-red-700 font-semibold' : 'text-gray-900 font-semibold'
-                                }`}>
-                                {vazio ? '—' : c.fmt(val)}
+                        <React.Fragment key={key}>
+                          <tr className={`cursor-pointer transition-colors ${aberto ? 'bg-blue-50/60' : 'hover:bg-blue-50/30'}`}
+                            onClick={() => toggleVendedor(v)}>
+                            <td className="px-3 py-1.5 text-center">
+                              <div className="flex items-center justify-center gap-1">
+                                {aberto
+                                  ? <ChevronDown className="h-3.5 w-3.5 text-blue-600" />
+                                  : <ChevronRight className="h-3.5 w-3.5 text-gray-400" />}
+                                <span className="font-mono text-[11px] text-blue-700 font-semibold">{i + 1}</span>
+                              </div>
+                            </td>
+                            <td className="px-3 py-1.5">
+                              <p className="text-[12.5px] font-semibold text-gray-900 truncate max-w-[260px]">
+                                {v.vendedor_nome || <span className="italic text-gray-400">sem nome</span>}
+                              </p>
+                              <p className="text-[9.5px] text-gray-400 font-mono">cód {v.vendedor_codigo}</p>
+                            </td>
+                            {multiEmpresa && (
+                              <td className="px-3 py-1.5 text-[11.5px] text-gray-600 border-l border-gray-100 truncate max-w-[140px]">
+                                {mapaEmpresas.get(Number(v.empresa)) || `Empresa ${v.empresa}`}
                               </td>
-                            );
-                          })}
-                        </tr>
+                            )}
+                            <td className="px-3 py-1.5 text-right font-mono tabular-nums text-[12px] text-gray-700 border-l-2 border-gray-300">
+                              {fmtNum(s.vendas)}
+                              {escopo === 'pista' && s.abastecimentos > 0 && (
+                                <span className="block text-[9.5px] text-gray-400">{fmtNum(s.abastecimentos)} abast.</span>
+                              )}
+                            </td>
+                            <td className="px-3 py-1.5 text-right font-mono tabular-nums text-[12px] text-gray-700 border-l border-gray-100">
+                              {formatCurrency(s.ticket)}
+                            </td>
+                            <td className="px-3 py-1.5 text-right font-mono tabular-nums text-[12.5px] font-bold text-gray-900 border-l-2 border-gray-300">
+                              {formatCurrency(s.fat)}
+                            </td>
+                            <td className={`px-3 py-1.5 text-right font-mono tabular-nums text-[12px] font-semibold border-l border-gray-100 ${s.lucro < 0 ? 'text-red-700' : 'text-gray-900'}`}>
+                              {formatCurrency(s.lucro)}
+                            </td>
+                            <td className={`px-3 py-1.5 text-right font-mono tabular-nums text-[12px] font-semibold border-l border-gray-100 ${s.margem < 0 ? 'text-red-700' : 'text-emerald-700'}`}>
+                              {s.margem.toFixed(1)}%
+                            </td>
+                            {escopo === 'pista' && (
+                              <>
+                                <td className="px-3 py-1.5 text-right font-mono tabular-nums text-[12px] text-gray-800 border-l-2 border-gray-300">
+                                  {s.fatCombustivel > 0 ? formatCurrency(s.fatCombustivel) : <span className="text-gray-300">—</span>}
+                                  {s.qtdCombustivel > 0 && (
+                                    <span className="block text-[9.5px] text-gray-400">{fmtNum(s.qtdCombustivel, 0)} L</span>
+                                  )}
+                                </td>
+                                <td className="px-3 py-1.5 text-right font-mono tabular-nums text-[12px] text-gray-800 border-l-2 border-gray-300">
+                                  {s.fatAutomotivos > 0 ? formatCurrency(s.fatAutomotivos) : <span className="text-gray-300">—</span>}
+                                  {s.vendasAutomotivos > 0 && (
+                                    <span className="block text-[9.5px] text-gray-400">{fmtNum(s.vendasAutomotivos)} vendas</span>
+                                  )}
+                                </td>
+                              </>
+                            )}
+                          </tr>
+                          {aberto && (
+                            <tr className="bg-gradient-to-b from-blue-50/40 to-white">
+                              <td colSpan={totalCols} className="px-4 py-4 border-b-2 border-blue-100">
+                                <DetalheVendedor
+                                  vendedor={v}
+                                  detalhe={det}
+                                  mapaCatGrupos={mapaCatGrupos}
+                                  mapaNomeGrupos={mapaNomeGrupos}
+                                  conveniencia={escopo === 'conv'}
+                                />
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
                       );
                     })}
                   </tbody>
                 </table>
               </div>
             </div>
-          )}
-
-          {/* Tabela de vendedores */}
-          <div className="bg-white rounded-2xl border border-gray-200/60 shadow-sm overflow-hidden">
-            <div className="px-4 py-3 border-b border-gray-100 flex items-center gap-3 flex-wrap">
-              <div className="flex items-center gap-2">
-                <Users className="h-4 w-4 text-blue-500" />
-                <h3 className="text-[13px] font-semibold text-gray-800">Detalhamento por vendedor</h3>
-                <span className="text-[11px] text-gray-400">
-                  · {fmtNum(vendedoresFiltrados.length)} / {fmtNum(vendedoresEnriquecidos.length)} · últimos {periodoDias} dias
-                </span>
-              </div>
-              <div className="flex-1" />
-              <div className="relative w-full sm:w-72">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400" />
-                <input type="text" value={busca} onChange={e => setBusca(e.target.value)}
-                  placeholder="Buscar por vendedor..."
-                  className="w-full pl-8 pr-3 py-2 text-[12px] border border-gray-200 rounded-lg bg-white focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100" />
-              </div>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-gray-50 border-b border-gray-200">
-                  <tr className="text-[9px] font-semibold text-gray-500 uppercase tracking-wider">
-                    <th className="px-3 py-2 text-center w-10">#</th>
-                    <th className="px-3 py-2 text-left">Vendedor</th>
-                    {multiEmpresa && <th className="px-3 py-2 text-left border-l border-gray-100">Empresa</th>}
-                    <th className="px-3 py-2 text-right border-l-2 border-gray-300">Vendas</th>
-                    <th className="px-3 py-2 text-right border-l border-gray-100">Ticket médio</th>
-                    <th className="px-3 py-2 text-right border-l-2 border-gray-300">Faturamento</th>
-                    <th className="px-3 py-2 text-right border-l border-gray-100">Lucro</th>
-                    <th className="px-3 py-2 text-right border-l border-gray-100">Margem</th>
-                    {escopo === 'pista' && (
-                      <>
-                        <th className="px-3 py-2 text-right border-l-2 border-gray-300" title="Combustível">
-                          <span className="inline-flex items-center gap-1 justify-end">
-                            <Fuel className="h-3 w-3 text-amber-600" /> Combust.
-                          </span>
-                        </th>
-                        <th className="px-3 py-2 text-right border-l-2 border-gray-300" title="Automotivos">
-                          <span className="inline-flex items-center gap-1 justify-end">
-                            <Package className="h-3 w-3 text-blue-600" /> Automot.
-                          </span>
-                        </th>
-                      </>
-                    )}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {vendedoresFiltrados.map((v, i) => {
-                    const s = v[escopo];
-                    const key = `${v.empresa}::${v.vendedor_codigo}`;
-                    const aberto = expandidos.has(key);
-                    const det = detalhes.get(key);
-                    const totalCols = 1 + 1 + (multiEmpresa ? 1 : 0) + 5 + (escopo === 'pista' ? 2 : 0);
-                    return (
-                      <React.Fragment key={key}>
-                        <tr className={`cursor-pointer transition-colors ${aberto ? 'bg-blue-50/60' : 'hover:bg-blue-50/30'}`}
-                          onClick={() => toggleVendedor(v)}>
-                          <td className="px-3 py-1.5 text-center">
-                            <div className="flex items-center justify-center gap-1">
-                              {aberto
-                                ? <ChevronDown className="h-3.5 w-3.5 text-blue-600" />
-                                : <ChevronRight className="h-3.5 w-3.5 text-gray-400" />}
-                              <span className="font-mono text-[11px] text-blue-700 font-semibold">{i + 1}</span>
-                            </div>
-                          </td>
-                          <td className="px-3 py-1.5">
-                            <p className="text-[12.5px] font-semibold text-gray-900 truncate max-w-[260px]">
-                              {v.vendedor_nome || <span className="italic text-gray-400">sem nome</span>}
-                            </p>
-                            <p className="text-[9.5px] text-gray-400 font-mono">cód {v.vendedor_codigo}</p>
-                          </td>
-                          {multiEmpresa && (
-                            <td className="px-3 py-1.5 text-[11.5px] text-gray-600 border-l border-gray-100 truncate max-w-[140px]">
-                              {mapaEmpresas.get(Number(v.empresa)) || `Empresa ${v.empresa}`}
-                            </td>
-                          )}
-                          <td className="px-3 py-1.5 text-right font-mono tabular-nums text-[12px] text-gray-700 border-l-2 border-gray-300">
-                            {fmtNum(s.vendas)}
-                            {escopo === 'pista' && s.abastecimentos > 0 && (
-                              <span className="block text-[9.5px] text-gray-400">{fmtNum(s.abastecimentos)} abast.</span>
-                            )}
-                          </td>
-                          <td className="px-3 py-1.5 text-right font-mono tabular-nums text-[12px] text-gray-700 border-l border-gray-100">
-                            {formatCurrency(s.ticket)}
-                          </td>
-                          <td className="px-3 py-1.5 text-right font-mono tabular-nums text-[12.5px] font-bold text-gray-900 border-l-2 border-gray-300">
-                            {formatCurrency(s.fat)}
-                          </td>
-                          <td className={`px-3 py-1.5 text-right font-mono tabular-nums text-[12px] font-semibold border-l border-gray-100 ${s.lucro < 0 ? 'text-red-700' : 'text-gray-900'}`}>
-                            {formatCurrency(s.lucro)}
-                          </td>
-                          <td className={`px-3 py-1.5 text-right font-mono tabular-nums text-[12px] font-semibold border-l border-gray-100 ${s.margem < 0 ? 'text-red-700' : 'text-emerald-700'}`}>
-                            {s.margem.toFixed(1)}%
-                          </td>
-                          {escopo === 'pista' && (
-                            <>
-                              <td className="px-3 py-1.5 text-right font-mono tabular-nums text-[12px] text-gray-800 border-l-2 border-gray-300">
-                                {s.fatCombustivel > 0 ? formatCurrency(s.fatCombustivel) : <span className="text-gray-300">—</span>}
-                                {s.qtdCombustivel > 0 && (
-                                  <span className="block text-[9.5px] text-gray-400">{fmtNum(s.qtdCombustivel, 0)} L</span>
-                                )}
-                              </td>
-                              <td className="px-3 py-1.5 text-right font-mono tabular-nums text-[12px] text-gray-800 border-l-2 border-gray-300">
-                                {s.fatAutomotivos > 0 ? formatCurrency(s.fatAutomotivos) : <span className="text-gray-300">—</span>}
-                                {s.vendasAutomotivos > 0 && (
-                                  <span className="block text-[9.5px] text-gray-400">{fmtNum(s.vendasAutomotivos)} vendas</span>
-                                )}
-                              </td>
-                            </>
-                          )}
-                        </tr>
-                        {aberto && (
-                          <tr className="bg-gradient-to-b from-blue-50/40 to-white">
-                            <td colSpan={totalCols} className="px-4 py-4 border-b-2 border-blue-100">
-                              <DetalheVendedor
-                                vendedor={v}
-                                detalhe={det}
-                                mapaCatGrupos={mapaCatGrupos}
-                                mapaNomeGrupos={mapaNomeGrupos}
-                                conveniencia={escopo === 'conv'}
-                              />
-                            </td>
-                          </tr>
-                        )}
-                      </React.Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-          </>
+            </>
+            )}
+          </AbasPagina>
           )}
         </>
       )}

@@ -9,6 +9,7 @@
 import { useState } from 'react';
 import { ArrowUpRight, ArrowDownLeft, Landmark } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
+import AbasPagina from '../components/ui/AbasPagina';
 import CciContasPagar from './CciContasPagar';
 import Boletos from './Boletos';
 import BancoInterPainel from '../components/financeiro/BancoInterPainel';
@@ -28,33 +29,21 @@ export default function Financeiro() {
   });
   const abaAtiva = aba === 'inter' && !podeInter ? 'pagar' : aba;
 
-  const renderAba = (id, Icone, children) => (
-    <button key={id} onClick={() => setAba(id)}
-      className={`relative px-4 py-2.5 text-sm font-medium transition-colors ${
-        abaAtiva === id ? 'text-blue-600' : 'text-gray-500 hover:text-gray-700'
-      }`}>
-      <span className="flex items-center gap-2">
-        <Icone className="h-4 w-4" />
-        {children}
-      </span>
-      {abaAtiva === id && <span className="absolute inset-x-0 -bottom-px h-0.5 bg-blue-600" />}
-    </button>
-  );
+  const abas = [
+    { id: 'pagar', rotulo: 'Contas a Pagar', Icon: ArrowUpRight },
+    { id: 'receber', rotulo: 'Contas a Receber', Icon: ArrowDownLeft },
+    ...(podeInter ? [{ id: 'inter', rotulo: 'Banco Inter', Icon: Landmark }] : []),
+  ];
 
   return (
     <div>
       <PageHeader title="Financeiro" description="Contas a pagar e a receber da CCI" />
 
-      {/* Tabs */}
-      <div className="border-b border-gray-200 mb-4 flex items-center gap-1">
-        {renderAba('pagar', ArrowUpRight, 'Contas a Pagar')}
-        {renderAba('receber', ArrowDownLeft, 'Contas a Receber')}
-        {podeInter && renderAba('inter', Landmark, 'Banco Inter')}
-      </div>
-
-      {abaAtiva === 'pagar'   && <CciContasPagar embedded />}
-      {abaAtiva === 'receber' && <Boletos        embedded />}
-      {abaAtiva === 'inter'   && <BancoInterPainel />}
+      <AbasPagina rotulo="Financeiro" abas={abas} ativa={abaAtiva} onTrocar={setAba}>
+        {abaAtiva === 'pagar'   && <CciContasPagar embedded />}
+        {abaAtiva === 'receber' && <Boletos        embedded />}
+        {abaAtiva === 'inter'   && <BancoInterPainel />}
+      </AbasPagina>
     </div>
   );
 }

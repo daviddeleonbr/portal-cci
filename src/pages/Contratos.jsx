@@ -12,6 +12,8 @@ import {
   Building2, ScrollText, Sparkles, Undo2,
 } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
+import AbasPagina from '../components/ui/AbasPagina';
+import FiltrosFlutuantes from '../components/ui/FiltrosFlutuantes';
 import Modal from '../components/ui/Modal';
 import Toast from '../components/ui/Toast';
 import { TableSkeleton } from '../components/ui/LoadingSkeleton';
@@ -50,32 +52,15 @@ export default function Contratos() {
         description="Contratos ativos, propostas em negociação e catálogo de serviços oferecidos"
       />
 
-      {/* Tabs */}
-      <div className="border-b border-gray-200 mb-4 flex items-center gap-1 overflow-x-auto overflow-y-hidden">
-        {TABS.map(t => {
-          const Icon = t.icon;
-          const ativo = aba === t.key;
-          return (
-            <button key={t.key} onClick={() => setAba(t.key)}
-              className={`relative px-4 py-2.5 text-sm font-medium transition-colors whitespace-nowrap ${
-                ativo ? 'text-blue-600' : 'text-gray-500 hover:text-gray-700'
-              }`}>
-              <span className="flex items-center gap-2">
-                <Icon className="h-4 w-4" />
-                {t.label}
-              </span>
-              {ativo && <span className="absolute inset-x-0 -bottom-px h-0.5 bg-blue-600" />}
-            </button>
-          );
-        })}
-      </div>
-
-      {aba === 'ativos'       && <Placeholder titulo="Contratos ativos" descricao="Liste aqui os contratos em vigor com cada cliente." />}
-      {aba === 'rascunhos'    && <AbaRascunhos showToast={showToast} />}
-      {aba === 'propostas'    && <AbaPropostas showToast={showToast} />}
-      {aba === 'servicos'     && <AbaServicos showToast={showToast} />}
-      {aba === 'clausulas'    && <AbaClausulas showToast={showToast} />}
-      {aba === 'empresa'      && <AbaConfigEmpresa showToast={showToast} />}
+      <AbasPagina rotulo="Contratos" ativa={aba} onTrocar={setAba}
+        abas={TABS.map(t => ({ id: t.key, rotulo: t.label, Icon: t.icon }))}>
+        {aba === 'ativos'       && <Placeholder titulo="Contratos ativos" descricao="Liste aqui os contratos em vigor com cada cliente." />}
+        {aba === 'rascunhos'    && <AbaRascunhos showToast={showToast} />}
+        {aba === 'propostas'    && <AbaPropostas showToast={showToast} />}
+        {aba === 'servicos'     && <AbaServicos showToast={showToast} />}
+        {aba === 'clausulas'    && <AbaClausulas showToast={showToast} />}
+        {aba === 'empresa'      && <AbaConfigEmpresa showToast={showToast} />}
+      </AbasPagina>
     </div>
   );
 }
@@ -186,7 +171,8 @@ function AbaServicos({ showToast }) {
       </div>
 
       {/* Filtros */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mb-4">
+      <FiltrosFlutuantes className="mb-4" ativos={(busca ? 1 : 0) + (filtroCategoria !== 'todas' ? 1 : 0)}>
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
           <input type="text" value={busca} onChange={e => setBusca(e.target.value)}
@@ -201,6 +187,7 @@ function AbaServicos({ showToast }) {
           ))}
         </select>
       </div>
+      </FiltrosFlutuantes>
 
       {/* Tabela */}
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}

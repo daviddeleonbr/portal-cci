@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
 import Toast from '../components/ui/Toast';
+import FiltrosFlutuantes from '../components/ui/FiltrosFlutuantes';
 import * as mapService from '../services/mapeamentoService';
 import * as qualityApi from '../services/qualityApiService';
 import * as flagsService from '../services/contasAnaliseService';
@@ -242,7 +243,8 @@ export default function ContasAnalise() {
       </motion.div>
 
       {/* Busca */}
-      <div className="bg-white rounded-xl border border-gray-200/60 p-3 mb-4">
+      <FiltrosFlutuantes className="mb-4" ativos={busca.trim() ? 1 : 0}>
+      <div className="bg-white rounded-xl border border-gray-200/60 p-3">
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
           <input value={busca} onChange={(e) => setBusca(e.target.value)}
@@ -250,6 +252,7 @@ export default function ContasAnalise() {
             className="w-full h-9 rounded-lg border border-gray-200 pl-9 pr-3 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100" />
         </div>
       </div>
+      </FiltrosFlutuantes>
 
       {/* Tree */}
       {loadingPlano ? (

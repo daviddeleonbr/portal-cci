@@ -8,6 +8,7 @@ import {
   Building2, Send, CheckCircle2, XCircle, Trash2, AlertCircle,
 } from 'lucide-react';
 import PageHeader from '../../../components/ui/PageHeader';
+import FiltrosFlutuantes from '../../../components/ui/FiltrosFlutuantes';
 import Toast from '../../../components/ui/Toast';
 import { useClienteSession } from '../../../hooks/useAuth';
 import * as svc from '../../../services/pedidosCompraService';
@@ -106,7 +107,8 @@ export default function ClienteCompras() {
       </div>
 
       {/* Filtros */}
-      <div className="bg-white rounded-2xl border border-gray-200/60 p-3 mb-4 flex flex-wrap items-center gap-3">
+      <FiltrosFlutuantes className="mb-4" ativos={(statusFiltro !== 'todos' ? 1 : 0) + (busca ? 1 : 0)}>
+      <div className="bg-white rounded-2xl border border-gray-200/60 p-3 flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-1 flex-wrap">
           <button onClick={() => setStatusFiltro('todos')}
             className={`px-3 py-1.5 rounded-lg text-[12px] font-semibold transition-colors ${
@@ -130,6 +132,7 @@ export default function ClienteCompras() {
             className="w-full pl-9 pr-3 py-2 rounded-lg border border-gray-200 text-[12.5px] focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100" />
         </div>
       </div>
+      </FiltrosFlutuantes>
 
       {/* Lista */}
       {loading ? (

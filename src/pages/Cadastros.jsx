@@ -8,6 +8,7 @@
 import { useMemo, useState } from 'react';
 import { Building2, Users, UserCog, Truck, Layers, ListChecks } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
+import AbasPagina from '../components/ui/AbasPagina';
 import { useAdminSession } from '../hooks/useAuth';
 import { nivelAdmin } from '../services/usuariosSistemaService';
 import Clientes from './Clientes';
@@ -52,27 +53,11 @@ export default function Cadastros() {
     <div>
       <PageHeader title="Cadastros" description="Gestão de clientes, equipe, fornecedores, plano de contas e motivos" />
 
-      {/* Tabs */}
-      <div className="border-b border-gray-200 mb-4 flex items-center gap-1 overflow-x-auto overflow-y-hidden">
-        {tabsVisiveis.map(t => {
-          const Icon = t.icon;
-          const ativo = abaEfetiva === t.key;
-          return (
-            <button key={t.key} onClick={() => setAba(t.key)}
-              className={`relative px-4 py-2.5 text-sm font-medium transition-colors whitespace-nowrap ${
-                ativo ? 'text-blue-600' : 'text-gray-500 hover:text-gray-700'
-              }`}>
-              <span className="flex items-center gap-2">
-                <Icon className="h-4 w-4" />
-                {t.label}
-              </span>
-              {ativo && <span className="absolute inset-x-0 -bottom-px h-0.5 bg-blue-600" />}
-            </button>
-          );
-        })}
-      </div>
-
-      {Ativa && <Ativa embedded />}
+      {/* Altura fixa: as abas não rolam com a página; o conteúdo rola por dentro */}
+      <AbasPagina rotulo="Cadastros" ativa={abaEfetiva} onTrocar={setAba} alturaFixa
+        abas={tabsVisiveis.map(t => ({ id: t.key, rotulo: t.label, Icon: t.icon }))}>
+        {Ativa && <Ativa embedded />}
+      </AbasPagina>
     </div>
   );
 }

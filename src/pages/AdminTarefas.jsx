@@ -5,9 +5,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   LayoutDashboard, ListChecks, Repeat, Plus, Loader2, Pencil, Trash2, Tags, ShieldCheck, AlertTriangle, Clock3, Copy,
-  Search, Pause, Play,
+  Search, Pause, Play, Network,
 } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
+import FiltrosFlutuantes from '../components/ui/FiltrosFlutuantes';
+import AbasPagina from '../components/ui/AbasPagina';
 import Toast from '../components/ui/Toast';
 import IndicadorAtualizado from '../components/ui/IndicadorAtualizado';
 import { useAtualizacaoAutomatica } from '../hooks/useAtualizacaoAutomatica';
@@ -74,6 +76,11 @@ export default function AdminTarefas() {
   const pedidoRef = useRef(0);
   const carregar = useCallback(async ({ silencioso = false } = {}) => {
     const n = ++pedidoRef.current;
+    // Sem rede escolhida não busca nada: a tela pede a rede primeiro
+    if (!redeK) {
+      setLista([]); setRotinas([]); setPedidos([]); setCarregando(false);
+      return;
+    }
     if (!silencioso) setCarregando(true);
     try {
       const de = somarDiasYmd(hojeYmd(), -dias);
@@ -93,7 +100,7 @@ export default function AdminTarefas() {
       setAtualizadoEm(new Date());
     } catch (e) { if (!silencioso && n === pedidoRef.current) showToast('error', 'Erro ao carregar tarefas: ' + e.message); }
     finally { if (n === pedidoRef.current) setCarregando(false); }
-  }, [clienteId, idsRede, dias, showToast]);
+  }, [redeK, clienteId, idsRede, dias, showToast]);
   useEffect(() => { carregar(); }, [carregar]);
   const recarregar = useCallback(() => carregar({ silencioso: true }), [carregar]);
 
@@ -120,72 +127,82 @@ export default function AdminTarefas() {
   return (
     <div>
       <Toast {...toast} onClose={() => setToast(t => ({ ...t, show: false }))} />
-      <PageHeader title="Tarefas" description="Rotinas de trabalho dos funcionários dos clientes — execução e validação pela CCI">
-        <IndicadorAtualizado em={atualizadoEm} conectado={conectado} estado={estado} className="whitespace-nowrap" />
-        <button onClick={() => setModalSetores(true)}
-          className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-50">
-          <Tags className="h-4 w-4" /> Setores
-        </button>
-        <button onClick={() => setModalRotina({ open: true, rotina: null })}
-          className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50">
-          <Repeat className="h-4 w-4" /> Nova rotina
-        </button>
-        <button onClick={() => setModalTarefa(true)}
-          className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 shadow-sm">
-          <Plus className="h-4 w-4" /> Nova tarefa
-        </button>
-      </PageHeader>
+      <PageHeader title="Tarefas" description="Rotinas de trabalho dos funcionários dos clientes — execução e validação pela CCI" />
 
-      {/* Filtros + abas */}
-      <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex gap-1 border-b border-gray-200">
-          {abas.map(a => (
-            <button key={a.k} onClick={() => setAba(a.k)}
-              className={`relative flex items-center gap-2 px-4 py-2.5 text-sm font-medium ${aba === a.k ? 'text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}>
-              <a.icon className="h-4 w-4" /> {a.rot}
-              {a.badge > 0 && <span className="rounded-full bg-violet-600 px-1.5 text-[10px] font-bold text-white">{a.badge}</span>}
-              {aba === a.k && <span className="absolute inset-x-0 -bottom-px h-0.5 bg-blue-600" />}
-            </button>
-          ))}
+      {/* Uma linha só: filtros à esquerda (a rede vem primeiro — sem ela nada
+          carrega), atualização + ações à direita */}
+      <FiltrosFlutuantes ativos={(redeK ? 1 : 0) + (clienteId ? 1 : 0)}>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <div className="w-full sm:w-56">
+          <SelectBusca value={redeK} onChange={v => { setRedeK(v); setClienteId(''); }} vazio="Selecione a rede"
+            placeholderBusca="Buscar rede…" vazioLista="Nenhuma rede encontrada." opcoes={redes} />
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="w-56">
-            <SelectBusca value={redeK} onChange={v => { setRedeK(v); setClienteId(''); }} vazio="Todas as redes"
-              placeholderBusca="Buscar rede…" vazioLista="Nenhuma rede encontrada." opcoes={redes} />
-          </div>
-          <div className="w-64">
-            <SelectBusca value={clienteId} onChange={setClienteId} vazio={redeK ? 'Todas as empresas da rede' : 'Todas as empresas'}
+        <div className="w-full sm:w-64">
+          {redeK ? (
+            <SelectBusca value={clienteId} onChange={setClienteId} vazio="Todas as empresas da rede"
               placeholderBusca="Buscar empresa…" vazioLista="Nenhuma empresa encontrada."
               opcoes={empresasFiltro.map(c => ({ value: c.id, label: nomeCliente(c) }))} />
-          </div>
-          <select value={dias} onChange={e => setDias(Number(e.target.value))} className="h-9 rounded-lg border border-gray-200 bg-white px-2 text-sm">
-            {[7, 30, 90].map(d => <option key={d} value={d}>Últimos {d} dias</option>)}
-          </select>
+          ) : (
+            <select disabled aria-label="Empresa" className="h-9 w-full cursor-not-allowed rounded-lg border border-gray-200 bg-gray-50 px-3 text-sm text-gray-400">
+              <option>Escolha a rede primeiro</option>
+            </select>
+          )}
+        </div>
+        <select value={dias} onChange={e => setDias(Number(e.target.value))} aria-label="Período"
+          className="h-9 rounded-lg border border-gray-200 bg-white px-2 text-sm">
+          {[7, 30, 90].map(d => <option key={d} value={d}>Últimos {d} dias</option>)}
+        </select>
+
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {redeK && <IndicadorAtualizado em={atualizadoEm} conectado={conectado} estado={estado} className="whitespace-nowrap" />}
+          <button onClick={() => setModalSetores(true)}
+            className="flex h-9 items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 text-sm font-medium text-gray-600 hover:bg-gray-50">
+            <Tags className="h-4 w-4" /> Setores
+          </button>
+          <button onClick={() => setModalRotina({ open: true, rotina: null })}
+            className="flex h-9 items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 text-sm font-medium text-gray-700 hover:bg-gray-50">
+            <Repeat className="h-4 w-4" /> Nova rotina
+          </button>
+          <button onClick={() => setModalTarefa(true)}
+            className="flex h-9 items-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-medium text-white shadow-sm hover:bg-blue-700">
+            <Plus className="h-4 w-4" /> Nova tarefa
+          </button>
         </div>
       </div>
+      </FiltrosFlutuantes>
 
-      {carregando ? (
-        <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-blue-500" /></div>
-      ) : aba === 'painel' ? (
-        <Painel lista={lista} pedidos={pedidos} onAbrir={t => setAbertaId(t.id)} />
-      ) : aba === 'tarefas' ? (
-        <VisoesTarefas tarefas={lista} rotinas={rotinas} gestor onAbrir={t => setAbertaId(t.id)}
-          onAlterado={recarregar} onErro={m => showToast('error', m)} abaInicial={aguardando ? 'validacao' : 'abertas'} />
-      ) : (
-        <TabelaRotinas rotinas={rotinas}
-          onEditar={r => setModalRotina({ open: true, rotina: r })}
-          setores={setores}
-          onDuplicar={r => setDuplicar(r)}
-          onAlternar={async r => {
-            try { await tarefasService.salvarRotina({ ...r, ativa: !r.ativa }); await recarregar(); }
-            catch (e) { showToast('error', e.message); }
-          }}
-          onExcluir={async r => {
-            if (!confirm(`Excluir a rotina "${r.nome}"? As tarefas em aberto dela serão canceladas; as demais ficam no histórico.`)) return;
-            try { await tarefasService.excluirRotina(r.id); showToast('success', 'Rotina excluída'); await recarregar(); }
-            catch (e) { showToast('error', e.message); }
-          }} />
-      )}
+      {/* Filtros + abas */}
+      <AbasPagina rotulo="Tarefas" ativa={aba} onTrocar={setAba}
+        abas={abas.map(a => ({ id: a.k, rotulo: a.rot, Icon: a.icon, contador: a.badge, alerta: true }))}>
+        {!redeK ? (
+          <div className="flex flex-col items-center justify-center py-20 text-center">
+            <Network className="h-8 w-8 text-gray-300" aria-hidden="true" />
+            <p className="mt-3 text-sm font-semibold text-gray-800">Selecione a rede</p>
+            <p className="mt-1 text-xs text-gray-500">As tarefas e rotinas aparecem depois de escolher a rede (e, se quiser, a empresa).</p>
+          </div>
+        ) : carregando ? (
+          <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-blue-500" /></div>
+        ) : aba === 'painel' ? (
+          <Painel lista={lista} pedidos={pedidos} onAbrir={t => setAbertaId(t.id)} />
+        ) : aba === 'tarefas' ? (
+          <VisoesTarefas tarefas={lista} rotinas={rotinas} gestor onAbrir={t => setAbertaId(t.id)}
+            onAlterado={recarregar} onErro={m => showToast('error', m)} abaInicial={aguardando ? 'validacao' : 'abertas'} />
+        ) : (
+          <TabelaRotinas rotinas={rotinas}
+            onEditar={r => setModalRotina({ open: true, rotina: r })}
+            setores={setores}
+            onDuplicar={r => setDuplicar(r)}
+            onAlternar={async r => {
+              try { await tarefasService.salvarRotina({ ...r, ativa: !r.ativa }); await recarregar(); }
+              catch (e) { showToast('error', e.message); }
+            }}
+            onExcluir={async r => {
+              if (!confirm(`Excluir a rotina "${r.nome}"? As tarefas em aberto dela serão canceladas; as demais ficam no histórico.`)) return;
+              try { await tarefasService.excluirRotina(r.id); showToast('success', 'Rotina excluída'); await recarregar(); }
+              catch (e) { showToast('error', e.message); }
+            }} />
+        )}
+      </AbasPagina>
 
       {abertaId && <TarefaDetalhe key={abertaId} tarefaId={abertaId} gestor versao={versao} onFechar={() => setAbertaId(null)} onAlterado={recarregar} />}
       <RotinaModal open={modalRotina.open} rotina={modalRotina.rotina} clientes={clientes} setores={setores} showToast={showToast}

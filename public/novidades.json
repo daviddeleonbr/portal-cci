@@ -2,6 +2,61 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.51.0",
+      "data": "2026-12-11",
+      "resumo": "Menu e telas reorganizados: menu agrupado, telas emolduradas, abas padronizadas, filtros sempre à mão e agenda das tarefas renovada.",
+      "itens": [
+        {
+          "tipo": "melhoria",
+          "publico": "todos",
+          "titulo": "Menu lateral mais enxuto",
+          "descricao": "Itens parecidos ficam juntos em grupos que abrem e fecham com um clique (por exemplo: Caixa, Contas e Fiscal). O grupo da tela em que você está já abre sozinho."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "todos",
+          "titulo": "Telas emolduradas",
+          "descricao": "No computador, o conteúdo de cada tela agora fica num painel com cantos arredondados, separado do menu e do cabeçalho, com uma sombra suave ao rolar."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "todos",
+          "titulo": "Abas no mesmo padrão em todo o portal",
+          "descricao": "As abas das telas agora são encaixadas no painel do conteúdo, mais compactas, com contadores e o mesmo visual em todas as telas."
+        },
+        {
+          "tipo": "novidade",
+          "publico": "todos",
+          "titulo": "Filtros sempre à mão",
+          "descricao": "Ao rolar a tela, um botão de filtros aparece no canto superior direito: toque nele para mudar os filtros sem voltar ao topo."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "todos",
+          "titulo": "Agenda das tarefas renovada",
+          "descricao": "A agenda mostra a semana com os horários de cada tarefa e a linha da hora atual, e o mês com os horários ao lado de cada tarefa."
+        },
+        {
+          "tipo": "correcao",
+          "publico": "todos",
+          "titulo": "Sair e perfil com o menu recolhido",
+          "descricao": "Com o menu lateral recolhido, clicar na sua foto abre o menu da conta (Meu perfil e Sair) em vez de sair direto."
+        },
+        {
+          "tipo": "correcao",
+          "publico": "todos",
+          "titulo": "Impressão sempre em folha branca",
+          "descricao": "Imprimir ou salvar em PDF usando o tema escuro agora sai com o documento claro, como uma folha de verdade."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "admin",
+          "titulo": "Tarefas, contratos e cadastros",
+          "descricao": "Tarefas só carregam depois de escolher a rede, com os filtros na linha de cima. A prévia do contrato fica em folha branca, com fundo desfocado e zoom. Em Cadastros, só a lista rola, as abas ficam paradas."
+        }
+      ]
+    },
+    {
       "versao": "1.50.0",
       "data": "2026-12-10",
       "resumo": "Ciência e Confirmação da Operação na SEFAZ pelo portal, XML da nota direto da SEFAZ e avisos que voltaram a aparecer.",

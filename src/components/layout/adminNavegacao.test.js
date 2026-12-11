@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adminAtendeRegra, primeiraPaginaAdmin, filtrarNavegacao } from './adminNavegacao';
+import { adminAtendeRegra, primeiraPaginaAdmin, filtrarNavegacao, itensDoMenuAdmin } from './adminNavegacao';
 
 // Perfis reais (26/11/2026) de admins N1 sem 'dashboard': o login manda para
 // /admin/dashboard, então a guarda precisa levá-los à 1ª página permitida.
@@ -27,7 +27,7 @@ describe('guardas de rota do admin (mesma regra do menu)', () => {
   });
 
   it('Contratos, Pendências e Portal demo exigem a permissão de cada um', () => {
-    const nomes = (perms) => filtrarNavegacao(n1(perms)).flatMap(s => s.items.map(i => i.name));
+    const nomes = (perms) => itensDoMenuAdmin(filtrarNavegacao(n1(perms))).map(i => i.name);
     expect(nomes([])).toEqual([]);
     expect(primeiraPaginaAdmin(n1([]))).toBeNull();
     expect(nomes(['contratos', 'pendencias', 'portal_demo'])).toEqual(['Contratos', 'Pendências', 'Portal cliente · Demo']);
@@ -37,5 +37,22 @@ describe('guardas de rota do admin (mesma regra do menu)', () => {
     const regra = { nivelMinimo: 3 };
     expect(adminAtendeRegra(n1(['dashboard']), regra)).toBe(false);
     expect(adminAtendeRegra({ tipo: 'admin', nivel_admin: 3, permissoes: [] }, regra)).toBe(true);
+  });
+
+  it('grupos: some sem filhos permitidos, vira item simples com 1, abre submenu com 2+', () => {
+    const grupo = (u, nome) => filtrarNavegacao(u).flatMap(s => s.items).find(i => i.name === nome);
+    // nenhum filho permitido → o grupo "Caixas" não aparece
+    expect(grupo(n1(['acessos']), 'Caixas')).toBeUndefined();
+    // 1 filho → aparece direto, sem grupo
+    const so = filtrarNavegacao(n1(['conciliacao_caixas'])).flatMap(s => s.items);
+    expect(so.map(i => i.name)).toEqual(['Conciliação de Caixas']);
+    expect(so[0].children).toBeUndefined();
+    // 2 filhos → grupo com submenu
+    const g = grupo(n1(['conciliacao_caixas', 'caixa_administrativo']), 'Caixas');
+    expect(g.children.map(c => c.href)).toEqual(['/admin/bpo/conciliacao-caixas', '/admin/bpo/caixa-administrativo']);
+  });
+
+  it('1ª página acha o item dentro de um grupo', () => {
+    expect(primeiraPaginaAdmin(n1(['bpo_contas_receber', 'outras_contas']))).toBe('/admin/bpo/contas-receber');
   });
 });

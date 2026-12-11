@@ -12,6 +12,8 @@ import * as XLSX from 'xlsx';
 import * as autosystemService from '../../services/autosystemService';
 import * as deParaService from '../../services/deParaService';
 import * as planoService from '../../services/planoContabilService';
+import AbasPagina from '../ui/AbasPagina';
+import FiltrosFlutuantes from '../ui/FiltrosFlutuantes';
 
 export default function AbaDePara({ showToast }) {
   const [redes, setRedes] = useState([]);
@@ -98,6 +100,7 @@ export default function AbaDePara({ showToast }) {
   return (
     <div className="space-y-4">
       {/* Seletores rede + plano */}
+      <FiltrosFlutuantes ativos={(redeId ? 1 : 0) + (planoId ? 1 : 0)}>
       <div className="rounded-2xl border border-gray-200 bg-white dark:border-white/10 dark:bg-slate-900 p-4 flex flex-col sm:flex-row gap-3">
         <div className="flex-1">
           <label className="block text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-1">Rede (cliente)</label>
@@ -125,6 +128,7 @@ export default function AbaDePara({ showToast }) {
           )}
         </div>
       </div>
+      </FiltrosFlutuantes>
 
       {!redeId || !planoId ? (
         <div className="rounded-2xl border border-dashed border-gray-200 dark:border-white/10 flex flex-col items-center justify-center text-center gap-2 py-16 px-6">
@@ -143,28 +147,14 @@ export default function AbaDePara({ showToast }) {
           <button onClick={carregar} className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-[12.5px] font-medium text-white hover:bg-red-700">Tentar de novo</button>
         </div>
       ) : (
-        <div className="rounded-2xl border border-gray-200 bg-white dark:border-white/10 dark:bg-slate-900 overflow-hidden">
-          {/* sub-abas */}
-          <div className="flex items-center gap-1 px-3 border-b border-gray-100 dark:border-white/10">
-            {[
-              { key: 'mapa', label: 'Mapa direto', icon: ListChecks },
-              { key: 'passagem', label: `Contas de passagem${passagem.size ? ` (${passagem.size})` : ''}`, icon: Network },
-              { key: 'regras', label: `Regras${regras.length ? ` (${regras.length})` : ''}`, icon: GitBranch },
-              { key: 'historicos', label: `Históricos${historicos.length ? ` (${historicos.length})` : ''}`, icon: Type },
-              { key: 'exclusoes', label: `Exclusões${exclusoes.length ? ` (${exclusoes.length})` : ''}`, icon: Ban },
-            ].map(s => {
-              const Icon = s.icon; const ativo = sub === s.key;
-              return (
-                <button key={s.key} onClick={() => setSub(s.key)}
-                  className={`flex items-center gap-1.5 px-3 py-2.5 text-[12.5px] font-medium border-b-2 transition-colors ${
-                    ativo ? 'border-blue-600 text-blue-700 dark:text-blue-300' : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-200'
-                  }`}>
-                  <Icon className="h-4 w-4" /> {s.label}
-                </button>
-              );
-            })}
-          </div>
-
+        <AbasPagina rotulo="De/Para" ativa={sub} onTrocar={setSub} margem="" classePainel="overflow-hidden" alturaTotal={false}
+          abas={[
+            { id: 'mapa', rotulo: 'Mapa direto', Icon: ListChecks },
+            { id: 'passagem', rotulo: 'Contas de passagem', Icon: Network, contador: passagem.size },
+            { id: 'regras', rotulo: 'Regras', Icon: GitBranch, contador: regras.length },
+            { id: 'historicos', rotulo: 'Históricos', Icon: Type, contador: historicos.length },
+            { id: 'exclusoes', rotulo: 'Exclusões', Icon: Ban, contador: exclusoes.length },
+          ]}>
           {sub === 'mapa' && (
             <MapaDireto gerenciais={gerenciais} contabeis={contabeis} contabilPorCodigo={contabilPorCodigo}
               mapa={mapa} passagem={passagem} onDefinir={definirMapa} />
@@ -184,7 +174,7 @@ export default function AbaDePara({ showToast }) {
             <Exclusoes redeId={redeId} planoId={planoId} gerenciais={gerenciais}
               exclusoes={exclusoes} onMudou={carregar} showToast={showToast} />
           )}
-        </div>
+        </AbasPagina>
       )}
     </div>
   );

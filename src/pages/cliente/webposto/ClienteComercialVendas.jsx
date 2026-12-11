@@ -10,6 +10,8 @@ import {
   LineChart as LineChartIcon,
 } from 'lucide-react';
 import PageHeader from '../../../components/ui/PageHeader';
+import FiltrosFlutuantes from '../../../components/ui/FiltrosFlutuantes';
+import AbasPagina from '../../../components/ui/AbasPagina';
 import { useClienteSession } from '../../../hooks/useAuth';
 import * as mapService from '../../../services/mapeamentoService';
 import * as qualityApi from '../../../services/qualityApiService';
@@ -455,6 +457,7 @@ export default function ClienteComercialVendas() {
     <div>
       <PageHeader title="Vendas"
         description={session?.chaveApi?.nome || 'Itens vendidos no período'}>
+        <FiltrosFlutuantes><div className="flex flex-wrap items-center gap-2 sm:gap-3">
         <SeletorMesAno mes={mes} ano={ano} onChange={(m, a) => { setMes(m); setAno(a); }} />
         <label className="hidden md:inline-flex items-center gap-1.5 h-9 px-2 cursor-pointer select-none"
           title="Limita o período a ontem (exclui o dia corrente, ainda em aberto)">
@@ -473,78 +476,64 @@ export default function ClienteComercialVendas() {
             )}
           />
         )}
+        </div></FiltrosFlutuantes>
         <IndicadorAtualizacao pagina={paginaCacheAplicada} chaveApiId={chaveApiIdAtiva} />
       </PageHeader>
 
       {/* Tabs */}
-      <div className="bg-white rounded-xl border border-gray-100 mb-4 overflow-hidden">
-        <div className="flex items-center gap-1 px-2 border-b border-gray-100 overflow-x-auto">
-          {abas.map(a => {
-            const Icone = a.icon;
-            const ativo = tab === a.key;
-            return (
-              <button key={a.key} onClick={() => setTab(a.key)}
-                className={`flex items-center gap-2 px-4 py-2.5 text-[12.5px] font-medium border-b-2 transition-colors whitespace-nowrap ${
-                  ativo ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-500 hover:text-gray-800 hover:bg-gray-50/60'
-                }`}>
-                <Icone className="h-4 w-4" />
-                {a.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {erro && (
-        <div className="bg-red-50 border border-red-200 rounded-xl p-4 mb-4 flex items-start gap-3 text-sm text-red-800">
-          <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
-          {erro}
-        </div>
-      )}
-
-      {loadingDados ? (
-        // Skeleton em todo carregamento bloqueante (1ª carga, troca de mês,
-        // troca de empresa, "Atualizar"). Refresh silencioso mantém os dados.
-        <SkeletonComercial />
-      ) : arvore.length === 0 ? (
-        <div className="bg-white rounded-xl border border-gray-100 p-12 text-center">
-          <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 mb-3">
-            <ShoppingCart className="h-6 w-6 text-blue-600" />
+      <AbasPagina rotulo="Vendas" ativa={tab} onTrocar={setTab}
+        abas={abas.map(a => ({ id: a.key, rotulo: a.label, Icon: a.icon }))}>
+        {erro && (
+          <div className="bg-red-50 border border-red-200 rounded-xl p-4 mb-4 flex items-start gap-3 text-sm text-red-800">
+            <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
+            {erro}
           </div>
-          <p className="text-sm font-medium text-gray-900">Nenhuma venda no período</p>
-          <p className="text-xs text-gray-500 mt-1">
-            {formatDataBR(dataDe)} a {formatDataBR(dataAteEfetivo)} · {empresasSel.length} empresa(s) selecionada(s)
-          </p>
-        </div>
-      ) : (
-        <>
-          {tab === 'geral'        && <AbaVisaoGeral arvore={arvore} totaisAtual={totaisAtual} totaisAA={totaisAA} podeFiltrarEmpresa={podeFiltrarEmpresa} projetar={projetar} seriesMargem={seriesMargem} seriesLoading={loadingSeries} />}
-          {tab === 'combustivel'  && (
-            <AbaCombustiveis arvore={arvore} totaisAtual={totaisAtual} totaisAA={totaisAA} totaisMA={totaisMA}
-              dadosRaw={dadosRaw} produtosMap={produtosMap} gruposMap={gruposMap}
-              projetar={projetar} series={seriesMargem?.combustivel} seriesLoading={loadingSeries}
-              chaveApiId={empresasSel[0]?.chave_api_id}
-              empresasCodigos={empresasSel.map(e => Number(e.empresa_codigo))}
-              dataDe={dataDeAplicada} dataAte={dataAteAplicada} />
-          )}
-          {tab === 'automotivos'  && (
-            <AbaAutoConv categoriaKey="automotivos" arvore={arvore} totaisAtual={totaisAtual} totaisAA={totaisAA}
-              dadosRaw={dadosRaw} produtosMap={produtosMap} gruposMap={gruposMap} projetar={projetar}
-              cor="blue" series={seriesMargem?.automotivos} seriesLoading={loadingSeries}
-              chaveApiId={empresasSel[0]?.chave_api_id}
-              empresasCodigos={empresasSel.map(e => Number(e.empresa_codigo))}
-              dataDe={dataDeAplicada} dataAte={dataAteAplicada} />
-          )}
-          {tab === 'conveniencia' && (
-            <AbaAutoConv categoriaKey="conveniencia" arvore={arvore} totaisAtual={totaisAtual} totaisAA={totaisAA}
-              dadosRaw={dadosRaw} produtosMap={produtosMap} gruposMap={gruposMap} projetar={projetar}
-              cor="emerald" series={seriesMargem?.conveniencia} seriesLoading={loadingSeries}
-              chaveApiId={empresasSel[0]?.chave_api_id}
-              empresasCodigos={empresasSel.map(e => Number(e.empresa_codigo))}
-              dataDe={dataDeAplicada} dataAte={dataAteAplicada} />
-          )}
-        </>
-      )}
+        )}
+
+        {loadingDados ? (
+          // Skeleton em todo carregamento bloqueante (1ª carga, troca de mês,
+          // troca de empresa, "Atualizar"). Refresh silencioso mantém os dados.
+          <SkeletonComercial />
+        ) : arvore.length === 0 ? (
+          <div className="bg-white rounded-xl border border-gray-100 p-12 text-center">
+            <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 mb-3">
+              <ShoppingCart className="h-6 w-6 text-blue-600" />
+            </div>
+            <p className="text-sm font-medium text-gray-900">Nenhuma venda no período</p>
+            <p className="text-xs text-gray-500 mt-1">
+              {formatDataBR(dataDe)} a {formatDataBR(dataAteEfetivo)} · {empresasSel.length} empresa(s) selecionada(s)
+            </p>
+          </div>
+        ) : (
+          <>
+            {tab === 'geral'        && <AbaVisaoGeral arvore={arvore} totaisAtual={totaisAtual} totaisAA={totaisAA} podeFiltrarEmpresa={podeFiltrarEmpresa} projetar={projetar} seriesMargem={seriesMargem} seriesLoading={loadingSeries} />}
+            {tab === 'combustivel'  && (
+              <AbaCombustiveis arvore={arvore} totaisAtual={totaisAtual} totaisAA={totaisAA} totaisMA={totaisMA}
+                dadosRaw={dadosRaw} produtosMap={produtosMap} gruposMap={gruposMap}
+                projetar={projetar} series={seriesMargem?.combustivel} seriesLoading={loadingSeries}
+                chaveApiId={empresasSel[0]?.chave_api_id}
+                empresasCodigos={empresasSel.map(e => Number(e.empresa_codigo))}
+                dataDe={dataDeAplicada} dataAte={dataAteAplicada} />
+            )}
+            {tab === 'automotivos'  && (
+              <AbaAutoConv categoriaKey="automotivos" arvore={arvore} totaisAtual={totaisAtual} totaisAA={totaisAA}
+                dadosRaw={dadosRaw} produtosMap={produtosMap} gruposMap={gruposMap} projetar={projetar}
+                cor="blue" series={seriesMargem?.automotivos} seriesLoading={loadingSeries}
+                chaveApiId={empresasSel[0]?.chave_api_id}
+                empresasCodigos={empresasSel.map(e => Number(e.empresa_codigo))}
+                dataDe={dataDeAplicada} dataAte={dataAteAplicada} />
+            )}
+            {tab === 'conveniencia' && (
+              <AbaAutoConv categoriaKey="conveniencia" arvore={arvore} totaisAtual={totaisAtual} totaisAA={totaisAA}
+                dadosRaw={dadosRaw} produtosMap={produtosMap} gruposMap={gruposMap} projetar={projetar}
+                cor="emerald" series={seriesMargem?.conveniencia} seriesLoading={loadingSeries}
+                chaveApiId={empresasSel[0]?.chave_api_id}
+                empresasCodigos={empresasSel.map(e => Number(e.empresa_codigo))}
+                dataDe={dataDeAplicada} dataAte={dataAteAplicada} />
+            )}
+          </>
+        )}
+      </AbasPagina>
     </div>
   );
 }
@@ -821,21 +810,8 @@ function AbaCombustiveis({ arvore, totaisAtual, totaisAA, produtosMap, gruposMap
         projetar={projetar} />
 
       {/* Sub-abas */}
-      <div className="bg-white rounded-2xl border border-gray-200/60 shadow-sm overflow-hidden">
-        <div className="flex items-center gap-1 px-2 border-b border-gray-100 overflow-x-auto bg-amber-50/40">
-          {SUB_ABAS_COMBUSTIVEL.map(s => {
-            const Ic = s.icone;
-            const ativo = subAba === s.key;
-            return (
-              <button key={s.key} onClick={() => setSubAba(s.key)}
-                className={`flex items-center gap-1.5 px-3 py-2.5 text-[12px] font-medium border-b-2 transition-colors whitespace-nowrap ${
-                  ativo ? 'border-amber-600 text-amber-700' : 'border-transparent text-gray-500 hover:text-gray-800'
-                }`}>
-                <Ic className="h-3.5 w-3.5" /> {s.label}
-              </button>
-            );
-          })}
-        </div>
+      <AbasPagina rotulo="Visões de combustíveis" alturaTotal={false} ativa={subAba} onTrocar={setSubAba} margem="" classePainel="overflow-hidden"
+        abas={SUB_ABAS_COMBUSTIVEL.map(s => ({ id: s.key, rotulo: s.label, Icon: s.icone }))}>
         {subAba === 'dia'    && (loadingDiasTotais
           ? <p className="p-8 text-center text-sm text-gray-400">Carregando…</p>
           : arvoreDiaLazy.length > 0
@@ -860,7 +836,7 @@ function AbaCombustiveis({ arvore, totaisAtual, totaisAA, produtosMap, gruposMap
           : heatmap.dados.length > 0
           ? <HeatmapSemanal dados={heatmap.dados} contagemDias={heatmap.contagemDias} />
           : <p className="p-8 text-center text-sm text-gray-400">Sem dados no período.</p>)}
-      </div>
+      </AbasPagina>
     </>
   );
 }
@@ -1154,22 +1130,8 @@ function AbaAutoConv({ categoriaKey, arvore, totaisAtual, totaisAA, produtosMap,
           serie={sTicket} seriesLoading={seriesLoading} />
       </div>
       {/* Sub-abas */}
-      <div className="bg-white rounded-2xl border border-gray-200/60 shadow-sm overflow-hidden">
-        <div className={`flex items-center gap-1 px-2 border-b border-gray-100 overflow-x-auto ${cor === 'emerald' ? 'bg-emerald-50/40' : 'bg-blue-50/40'}`}>
-          {SUB_ABAS_AUTOCONV.map(s => {
-            const Ic = s.icone;
-            const ativo = subAba === s.key;
-            const ringCor = cor === 'emerald' ? 'border-emerald-600 text-emerald-700' : 'border-blue-600 text-blue-700';
-            return (
-              <button key={s.key} onClick={() => setSubAba(s.key)}
-                className={`flex items-center gap-1.5 px-3 py-2.5 text-[12px] font-medium border-b-2 transition-colors whitespace-nowrap ${
-                  ativo ? ringCor : 'border-transparent text-gray-500 hover:text-gray-800'
-                }`}>
-                <Ic className="h-3.5 w-3.5" /> {s.label}
-              </button>
-            );
-          })}
-        </div>
+      <AbasPagina rotulo="Visões da categoria" alturaTotal={false} ativa={subAba} onTrocar={setSubAba} margem="" classePainel="overflow-hidden"
+        abas={SUB_ABAS_AUTOCONV.map(s => ({ id: s.key, rotulo: s.label, Icon: s.icone }))}>
         {subAba === 'dia'   && (loadingDiasTotais
           ? <p className="p-8 text-center text-sm text-gray-400">Carregando…</p>
           : arvoreDiaLazy.length > 0
@@ -1221,7 +1183,7 @@ function AbaAutoConv({ categoriaKey, arvore, totaisAtual, totaisAA, produtosMap,
             periodoDias={carrinhoPeriodoDias} onChangePeriodoDias={setCarrinhoPeriodoDias}
             cor={cor} />
         )}
-      </div>
+      </AbasPagina>
     </>
   );
 }

@@ -9,6 +9,7 @@ import {
   ArrowDownLeft, ArrowUpRight, Search, FileDown, Upload, ShieldCheck,
 } from 'lucide-react';
 import Modal from '../ui/Modal';
+import FiltrosFlutuantes from '../ui/FiltrosFlutuantes';
 import { formatCurrency } from '../../utils/format';
 import * as inter from '../../services/bancoInterService';
 import { isoDataBR } from '../../utils/dataBR';
@@ -216,6 +217,7 @@ export default function BancoInterPainel() {
           </p>
 
           {/* Filtros */}
+          <FiltrosFlutuantes ativos={(filtroOp ? 1 : 0) + (filtroTipo ? 1 : 0) + (busca.trim() ? 1 : 0)}>
           <div className="bg-white rounded-xl border border-gray-200/60 px-3 py-2.5 shadow-sm flex flex-wrap items-end gap-2">
             <Campo rotulo="De">
               <input type="date" value={dataInicial} max={dataFinal} onChange={e => setDataInicial(e.target.value)}
@@ -250,6 +252,7 @@ export default function BancoInterPainel() {
               <FileDown className="h-3.5 w-3.5" /> Excel
             </button>
           </div>
+          </FiltrosFlutuantes>
 
           {/* Extrato */}
           <div className="bg-white rounded-xl border border-gray-200/60 shadow-sm overflow-hidden">

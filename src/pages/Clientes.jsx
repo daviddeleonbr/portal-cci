@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useAdminSession } from '../hooks/useAuth';
 import PageHeader from '../components/ui/PageHeader';
+import AbasPagina from '../components/ui/AbasPagina';
 import StatusBadge from '../components/ui/StatusBadge';
 import Modal from '../components/ui/Modal';
 import ModalEditarRedeHub from '../components/clientes/ModalEditarRedeHub';
@@ -277,8 +278,9 @@ export default function Clientes({ embedded = false }) {
           contas:   <ModalContasCategoriaAutosystem inline open rede={hubRede} onClose={fecharHub} showToast={showToast} />,
         };
 
+  // Dentro de Cadastros (painel de altura fixa no desktop): só a lista de redes rola.
   return (
-    <div>
+    <div className={embedded ? 'lg:flex lg:min-h-0 lg:flex-1 lg:flex-col' : ''}>
       <Toast {...toast} onClose={() => setToast(t => ({ ...t, show: false }))} />
 
       {!embedded && (
@@ -324,7 +326,7 @@ export default function Clientes({ embedded = false }) {
 
       {/* Tabela agrupada por Rede */}
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
-        className="bg-white rounded-xl border border-gray-200/60 overflow-hidden shadow-sm">
+        className={`bg-white rounded-xl border border-gray-200/60 overflow-hidden shadow-sm ${embedded ? 'lg:flex lg:min-h-0 lg:flex-1 lg:flex-col' : ''}`}>
         {loading ? (
           <TableSkeleton rows={6} cols={5} />
         ) : redes.length === 0 ? (
@@ -336,9 +338,9 @@ export default function Clientes({ embedded = false }) {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className={`overflow-x-auto ${embedded ? 'lg:min-h-0 lg:flex-1 lg:overflow-y-auto' : ''}`}>
             <table className="w-full text-sm">
-              <thead>
+              <thead className={embedded ? 'sticky top-0 z-10 bg-white' : ''}>
                 <tr className="border-b border-gray-100 text-xs text-gray-500 uppercase tracking-wide">
                   <th className="text-left px-6 py-3 font-medium">Rede</th>
                   <th className="text-left px-6 py-3 font-medium">Provedor</th>
@@ -2828,73 +2830,46 @@ export function ModalEmpresasAutosystem({ open, rede, clientesExistentes, onClos
       title={`Empresas — ${rede?.nome || ''}`} size="xl" inline={inline}>
       <div className="space-y-4">
         {/* Tabs: importar do servidor vs. cadastro manual */}
-        <div className="inline-flex p-1 rounded-lg bg-gray-100 dark:bg-white/5">
-          <button onClick={() => setModo('importar')}
-            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
-              modo === 'importar'
-                ? 'bg-white dark:bg-white/10 text-blue-700 dark:text-blue-300 shadow-sm'
-                : 'text-gray-600 dark:text-gray-400 hover:text-gray-800'
-            }`}>
-            <Server className="h-3.5 w-3.5" /> Importar do servidor
-          </button>
-          <button onClick={() => setModo('manual')}
-            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
-              modo === 'manual'
-                ? 'bg-white dark:bg-white/10 text-blue-700 dark:text-blue-300 shadow-sm'
-                : 'text-gray-600 dark:text-gray-400 hover:text-gray-800'
-            }`}>
-            <Plus className="h-3.5 w-3.5" /> Adicionar manualmente
-          </button>
-          <button onClick={() => setModo('categorias')}
-            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
-              modo === 'categorias'
-                ? 'bg-white dark:bg-white/10 text-blue-700 dark:text-blue-300 shadow-sm'
-                : 'text-gray-600 dark:text-gray-400 hover:text-gray-800'
-            }`}>
-            <Tags className="h-3.5 w-3.5" /> Categorias
-          </button>
-          <button onClick={() => setModo('cartoes')}
-            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors ${
-              modo === 'cartoes'
-                ? 'bg-white dark:bg-white/10 text-blue-700 dark:text-blue-300 shadow-sm'
-                : 'text-gray-600 dark:text-gray-400 hover:text-gray-800'
-            }`}>
-            <CreditCard className="h-3.5 w-3.5" /> Contas de cartão
-          </button>
-        </div>
-
-        {modo === 'manual' ? (
-          <FormManualEmpresa
-            form={formManual}
-            setForm={setFormManual}
-            cnpjDuplicado={cnpjManualDuplicado}
-            podeSalvar={podeSalvarManual}
-            salvando={salvandoManual}
-            onSalvar={salvarManual}
-            onCancelar={onClose}
-          />
-        ) : modo === 'categorias' ? (
-          <PainelCategoriasEmpresas
-            empresas={empresasImportadas}
-            showToast={showToast}
-            onCategoriaSalva={onCategoriaSalva}
-          />
-        ) : modo === 'cartoes' ? (
-          <AbaContasCartao rede={rede} showToast={showToast} />
-        ) : (
-          <ConteudoImportarServidor
-            loading={loading} erro={erro} empresas={empresas}
-            busca={busca} setBusca={setBusca}
-            empresasFiltradas={empresasFiltradas}
-            cnpjsExistentes={cnpjsExistentes}
-            selecionadas={selecionadas}
-            toggleEmpresa={toggleEmpresa}
-            toggleTodas={toggleTodas}
-            saving={saving}
-            onCancelar={onClose}
-            onSalvar={salvar}
-          />
-        )}
+        <AbasPagina rotulo="Empresas da rede" ativa={modo} onTrocar={setModo} margem="" alturaTotal={false}
+          abas={[
+            { id: 'importar', rotulo: 'Importar do servidor', Icon: Server },
+            { id: 'manual', rotulo: 'Adicionar manualmente', Icon: Plus },
+            { id: 'categorias', rotulo: 'Categorias', Icon: Tags },
+            { id: 'cartoes', rotulo: 'Contas de cartão', Icon: CreditCard },
+          ]}>
+          {modo === 'manual' ? (
+            <FormManualEmpresa
+              form={formManual}
+              setForm={setFormManual}
+              cnpjDuplicado={cnpjManualDuplicado}
+              podeSalvar={podeSalvarManual}
+              salvando={salvandoManual}
+              onSalvar={salvarManual}
+              onCancelar={onClose}
+            />
+          ) : modo === 'categorias' ? (
+            <PainelCategoriasEmpresas
+              empresas={empresasImportadas}
+              showToast={showToast}
+              onCategoriaSalva={onCategoriaSalva}
+            />
+          ) : modo === 'cartoes' ? (
+            <AbaContasCartao rede={rede} showToast={showToast} />
+          ) : (
+            <ConteudoImportarServidor
+              loading={loading} erro={erro} empresas={empresas}
+              busca={busca} setBusca={setBusca}
+              empresasFiltradas={empresasFiltradas}
+              cnpjsExistentes={cnpjsExistentes}
+              selecionadas={selecionadas}
+              toggleEmpresa={toggleEmpresa}
+              toggleTodas={toggleTodas}
+              saving={saving}
+              onCancelar={onClose}
+              onSalvar={salvar}
+            />
+          )}
+        </AbasPagina>
       </div>
     </Modal>
   );

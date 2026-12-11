@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Fuel, Loader2, RefreshCw } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
 import SeletorRedeBPO from '../components/ui/SeletorRedeBPO';
+import FiltrosFlutuantes from '../components/ui/FiltrosFlutuantes';
 import InputData from '../components/ui/InputData';
 import PainelLmc from '../components/lmc/PainelLmc';
 import * as clientesService from '../services/clientesService';
@@ -65,7 +66,8 @@ export default function AdminLmc() {
     <div>
       <PageHeader title="LMC" description="Livro de Movimentação de Combustíveis (Webposto): lançamentos, medições e sobras/faltas de estoque" />
 
-      <div className="mb-4 rounded-xl border border-gray-200/60 bg-white p-4 shadow-sm">
+      <FiltrosFlutuantes className="mb-4" ativos={(redeSel ? 1 : 0) + (clienteId ? 1 : 0)}>
+      <div className="rounded-xl border border-gray-200/60 bg-white p-4 shadow-sm">
         <div className="grid grid-cols-1 items-end gap-3 lg:grid-cols-[1fr_1fr_320px_auto]">
           <div>
             <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-gray-500">1. Rede</label>
@@ -98,6 +100,7 @@ export default function AdminLmc() {
         {periodoInvalido && <p className="mt-2 text-xs text-red-600">A data inicial é maior que a final.</p>}
         {erro && <p className="mt-2 text-xs text-red-600">{erro}</p>}
       </div>
+      </FiltrosFlutuantes>
 
       {consulta ? (
         <>

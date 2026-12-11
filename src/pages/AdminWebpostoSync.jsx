@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
 import Toast from '../components/ui/Toast';
+import FiltrosFlutuantes from '../components/ui/FiltrosFlutuantes';
 import { useAdminSession } from '../hooks/useAuth';
 import * as syncService from '../services/webpostoSyncService';
 import * as mapService from '../services/mapeamentoService';
@@ -777,12 +778,14 @@ export default function AdminWebpostoSync() {
         </p>
       </div>
 
-      <div className="relative mb-4">
+      <FiltrosFlutuantes className="mb-4" ativos={busca.trim() ? 1 : 0}>
+      <div className="relative">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
         <input value={busca} onChange={e => setBusca(e.target.value)}
           placeholder="Buscar rede, empresa ou CNPJ..."
           className="w-full rounded-lg border border-gray-200 bg-white pl-10 pr-3 py-2 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100" />
       </div>
+      </FiltrosFlutuantes>
 
       {error && (
         <div className="bg-red-50 border border-red-200 rounded-xl p-3 mb-4 text-sm text-red-800 flex items-start gap-2">

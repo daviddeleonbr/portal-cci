@@ -12,6 +12,7 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import PageHeader from '../components/ui/PageHeader';
 import Toast from '../components/ui/Toast';
+import FiltrosFlutuantes from '../components/ui/FiltrosFlutuantes';
 import Modal from '../components/ui/Modal';
 import * as relatoriosBiService from '../services/relatoriosBiService';
 import * as mapeamentoService from '../services/mapeamentoService';
@@ -123,7 +124,8 @@ export default function CciRelatoriosBi() {
         </button>
       </PageHeader>
 
-      <div className="bg-white rounded-2xl border border-gray-200/60 shadow-sm p-3 mb-4 flex flex-wrap items-center gap-3">
+      <FiltrosFlutuantes className="mb-4" ativos={(busca.trim() ? 1 : 0) + (filtroRede !== 'todas' ? 1 : 0)}>
+      <div className="bg-white rounded-2xl border border-gray-200/60 shadow-sm p-3 flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-2 flex-1 min-w-[220px] max-w-md">
           <Search className="h-4 w-4 text-gray-400" />
           <input
@@ -151,6 +153,7 @@ export default function CciRelatoriosBi() {
           {filtrados.length} relatório{filtrados.length === 1 ? '' : 's'}
         </span>
       </div>
+      </FiltrosFlutuantes>
 
       <div className="bg-white rounded-2xl border border-gray-200/60 shadow-sm overflow-hidden">
         {loading ? (

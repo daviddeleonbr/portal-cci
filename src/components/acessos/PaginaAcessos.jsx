@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Eye, EyeOff, ExternalLink, KeyRound, Loader2, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import Modal from '../ui/Modal';
+import FiltrosFlutuantes from '../ui/FiltrosFlutuantes';
 import { SelectBusca } from '../tarefas/CamposTarefas';
 import * as acessosService from '../../services/acessosService';
 import { useRedesClientes, redeDe } from '../../hooks/useRedesClientes';
@@ -81,7 +82,8 @@ export default function PaginaAcessos({ admin = false, clientes, showToast }) {
 
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-center gap-2">
+      <FiltrosFlutuantes className="mb-4" ativos={(redeF ? 1 : 0) + (empresaF ? 1 : 0) + (categoria ? 1 : 0) + (busca.trim() ? 1 : 0)}>
+      <div className="flex flex-wrap items-center gap-2">
         {admin && (
           <div className="min-w-0 basis-full sm:basis-auto sm:w-60 sm:flex-none">
             <SelectBusca value={redeF} onChange={trocarRede} vazio="Selecione a rede…"
@@ -131,6 +133,7 @@ export default function PaginaAcessos({ admin = false, clientes, showToast }) {
           <Plus className="h-4 w-4" /> Novo acesso
         </button>
       </div>
+      </FiltrosFlutuantes>
 
       {faltaRede ? (
         <div className="rounded-xl border border-gray-200/70 bg-white p-10 text-center">

@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react';
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import PageHeader from '../../../components/ui/PageHeader';
+import FiltrosFlutuantes from '../../../components/ui/FiltrosFlutuantes';
 import InputData from '../../../components/ui/InputData';
 import CardEmpresaAtiva from '../../../components/cliente/CardEmpresaAtiva';
 import PainelLmc from '../../../components/lmc/PainelLmc';
@@ -64,7 +65,8 @@ export default function ClienteLmc() {
         onTrocar={usuario?.permissoes?.includes('trocar_empresa') ? trocarEmpresaAtiva : undefined}
       />
 
-      <div className="mb-4 flex flex-wrap items-end gap-3 rounded-2xl border border-gray-200/60 bg-white p-4 shadow-sm">
+      <FiltrosFlutuantes className="mb-4">
+      <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-gray-200/60 bg-white p-4 shadow-sm">
         <div className="grid w-full grid-cols-[repeat(auto-fit,minmax(8.75rem,1fr))] gap-2 sm:flex sm:w-auto sm:gap-3">
           <div className="min-w-0">
             <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-gray-600">De</label>
@@ -83,6 +85,7 @@ export default function ClienteLmc() {
         </button>
         {periodoInvalido && <p className="w-full text-xs text-red-600">A data inicial é maior que a final.</p>}
       </div>
+      </FiltrosFlutuantes>
 
       {erroChave ? (
         <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{erroChave}</div>

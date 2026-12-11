@@ -33,6 +33,7 @@ import {
 import * as qualityApi from '../../services/qualityApiService';
 import { formatCurrency } from '../../utils/format';
 import * as lmcRealService from '../../services/lmcRealService';
+import AbasPagina from '../ui/AbasPagina';
 import Modal from '../ui/Modal';
 import GraficoTanquesLmc from './GraficoTanquesLmc';
 import HistoricoLmc from './HistoricoLmc';
@@ -347,161 +348,161 @@ export default function PainelLmc({
 
   return (
     <div className="space-y-4">
-      {/* Webposto (oficial) × Gerencial (escritural real) */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <div role="tablist" aria-label="Visão do LMC" className="grid grid-cols-2 rounded-xl bg-gray-100 p-1 sm:inline-grid">
-          {[['oficial', 'Webposto', ShieldCheck], ['real', 'Gerencial', ClipboardEdit]].map(([k, rot, Ic]) => (
-            <button key={k} type="button" role="tab" aria-selected={visao === k} onClick={() => setVisao(k)}
-              disabled={k === 'real' && !clienteId}
-              className={`inline-flex h-10 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-medium disabled:opacity-40 ${
-                visao === k ? 'bg-white font-semibold text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-800'}`}>
-              <Ic className="h-4 w-4" aria-hidden="true" /> {rot}
-            </button>
-          ))}
-        </div>
-        <p className="text-[12px] text-gray-600 sm:ml-2">
-          {visao === 'oficial'
-            ? <>O LMC como está no Webposto — o que vale para o fisco.</>
-            : <>Só os dias com escritural real lançado são calculados · medição do Webposto · <strong>não altera o LMC do Webposto</strong>
-              {contagemLancados && <> · {contagemLancados.lancados} de {contagemLancados.total} lançamento(s) (combustível × dia)</>}.</>}
-        </p>
-        {visao === 'real' && (
-          <div className="grid grid-cols-2 gap-2 sm:ml-auto sm:flex">
-            <button type="button" onClick={() => setHistorico({})}
-              className={`inline-flex h-11 sm:h-10 items-center justify-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-sm font-medium text-gray-800 hover:bg-gray-50 ${podeEditarReal ? '' : 'col-span-2'}`}>
-              <History className="h-4 w-4" aria-hidden="true" /> Histórico
-            </button>
-            {podeEditarReal && (
-              <button type="button" onClick={() => setLancamentoData(datasDoPeriodo.find(d => !fechados.has(d)) || datasDoPeriodo[0] || null)} disabled={!datasDoPeriodo.length}
-                className="inline-flex h-11 sm:h-10 items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50">
-                <ClipboardEdit className="h-4 w-4" aria-hidden="true" /> Lançar medições
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-      {visao === 'real' && erroAjustes && (
-        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-900">
-          Não foi possível carregar os lançamentos do LMC gerencial: {erroAjustes}. Os dias ficam em branco até carregar.
-        </p>
-      )}
-
-      {/* Aviso geral + ações: ver os dias, PDF, Excel, WhatsApp */}
-      <div className={`flex flex-col gap-3 rounded-xl border p-3 sm:p-4 lg:flex-row lg:items-center ${totalAlertas ? 'border-red-200 bg-red-50' : 'border-blue-200 bg-blue-50'}`}>
-        <div className="flex min-w-0 flex-1 items-start gap-3">
-          {totalAlertas
-            ? <AlertTriangle className="mt-0.5 h-5 w-5 flex-shrink-0 text-red-700" aria-hidden="true" />
-            : <CheckCircle2 className="mt-0.5 h-5 w-5 flex-shrink-0 text-blue-700" aria-hidden="true" />}
-          <p className={`text-sm ${totalAlertas ? 'text-red-900' : 'text-blue-900'}`}>
-            {totalAlertas
-              ? <><strong>{totalAlertas} dia(s)</strong> com perda ou sobra acima de 0,6% do estoque disponível — limite em que a ANP pede justificativa.</>
-              : <>Nenhum dia com perda ou sobra acima de 0,6% do estoque disponível no período.</>}
-          </p>
-        </div>
-        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center lg:flex-shrink-0">
-          {totalAlertas > 0 && (
-            <button type="button" onClick={() => setListaAlertasAberta(true)}
-              className="col-span-2 inline-flex h-11 sm:h-9 items-center justify-center gap-1.5 rounded-lg bg-red-700 px-3.5 text-sm font-semibold text-white hover:bg-red-800">
-              <Eye className="h-4 w-4" aria-hidden="true" /> Ver os {totalAlertas} dias
-            </button>
-          )}
-          <BotaoAcao onClick={baixarPdf} gerando={gerando === 'pdf'} icone={FileDown} rot="PDF" titulo="Baixar relatório em PDF" />
-          <BotaoAcao onClick={baixarExcel} gerando={gerando === 'excel'} icone={FileSpreadsheet} rot="Excel" titulo="Baixar planilha Excel" />
-          <BotaoAcao onClick={copiarParaWhatsapp} gerando={gerando === 'whats'} icone={copiado ? Check : MessageCircle}
-            rot={copiado ? 'Copiado! Cole na conversa' : 'Copiar p/ WhatsApp'} feito={copiado}
-            titulo="Copia o resumo formatado para colar numa conversa do WhatsApp" cls="col-span-2 sm:col-span-1" />
-        </div>
-      </div>
-
-      {/* Resumo por combustível (toque = escolher) */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {produtos.map(p => {
-          const on = p.chave === ativo;
-          const pctPeriodo = p.saida > 0 ? p.perdaSobra / p.saida : null;
-          return (
-            <button key={p.chave} type="button" onClick={() => setProdutoSel(p.chave)} aria-pressed={on}
-              className={`rounded-2xl border bg-white p-4 text-left shadow-sm transition-colors ${on ? 'border-blue-700 ring-1 ring-blue-700' : 'border-gray-200/70 hover:border-gray-300'}`}>
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2">
-                  <span className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg ${on ? 'bg-blue-700 text-white' : 'bg-blue-50 text-blue-700'}`}>
-                    <Fuel className="h-[18px] w-[18px]" aria-hidden="true" />
-                  </span>
-                  <p className="min-w-0 truncate text-sm font-semibold text-gray-900">{nomeProduto(p.codigos)}</p>
-                </div>
-                {p.alertas > 0 && (
-                  <span className="inline-flex flex-shrink-0 items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-800">
-                    <AlertTriangle className="h-3 w-3" aria-hidden="true" /> {p.alertas}
-                  </span>
+      {/* Webposto (oficial) × Gerencial (escritural real); explicação e ações na mesma linha */}
+      <AbasPagina rotulo="Visão do LMC" ativa={visao} onTrocar={setVisao} margem=""
+        abas={[
+          { id: 'oficial', rotulo: 'Webposto', Icon: ShieldCheck },
+          { id: 'real', rotulo: 'Gerencial', Icon: ClipboardEdit, desabilitada: !clienteId },
+        ]}
+        direita={(
+          <>
+            <p className="text-[12px] text-gray-600">
+              {visao === 'oficial'
+                ? <>O LMC como está no Webposto — o que vale para o fisco.</>
+                : <>Só os dias com escritural real lançado são calculados · medição do Webposto · <strong>não altera o LMC do Webposto</strong>
+                  {contagemLancados && <> · {contagemLancados.lancados} de {contagemLancados.total} lançamento(s) (combustível × dia)</>}.</>}
+            </p>
+            {visao === 'real' && (
+              <div className="grid grid-cols-2 gap-2 sm:ml-auto sm:flex">
+                <button type="button" onClick={() => setHistorico({})}
+                  className={`inline-flex h-11 sm:h-10 items-center justify-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-sm font-medium text-gray-800 hover:bg-gray-50 ${podeEditarReal ? '' : 'col-span-2'}`}>
+                  <History className="h-4 w-4" aria-hidden="true" /> Histórico
+                </button>
+                {podeEditarReal && (
+                  <button type="button" onClick={() => setLancamentoData(datasDoPeriodo.find(d => !fechados.has(d)) || datasDoPeriodo[0] || null)} disabled={!datasDoPeriodo.length}
+                    className="inline-flex h-11 sm:h-10 items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50">
+                    <ClipboardEdit className="h-4 w-4" aria-hidden="true" /> Lançar medições
+                  </button>
                 )}
               </div>
-              <dl className="mt-3 grid grid-cols-3 gap-2 text-[11px]">
-                <div><dt className="text-gray-600">Entradas</dt><dd className="mt-0.5 text-[13px] font-semibold tabular-nums text-gray-900">{fmtL(p.entrada)}</dd></div>
-                <div><dt className="text-gray-600">Vendas</dt><dd className="mt-0.5 text-[13px] font-semibold tabular-nums text-gray-900">{fmtL(p.saida)}</dd></div>
-                <div><dt className="text-gray-600">Perda/sobra</dt>
-                  <dd className={`mt-0.5 text-[13px] font-semibold tabular-nums ${corPerda(p.perdaSobra)}`}>{fmtLs(p.perdaSobra)}</dd></div>
-              </dl>
-              <p className="mt-2 text-[11px] text-gray-600">
-                {pctPeriodo != null && <>{fmtPct(pctPeriodo)} das vendas · </>}
-                Estoque em {fmtData(p.ultimo?.data)}: <strong className="tabular-nums text-gray-800">{fmtL(p.ultimo?.fechamento ?? p.ultimo?.escritural)}</strong>
+            )}
+          </>
+        )}>
+        <div className="space-y-4">
+          {visao === 'real' && erroAjustes && (
+            <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-900">
+              Não foi possível carregar os lançamentos do LMC gerencial: {erroAjustes}. Os dias ficam em branco até carregar.
+            </p>
+          )}
+
+          {/* Aviso geral + ações: ver os dias, PDF, Excel, WhatsApp */}
+          <div className={`flex flex-col gap-3 rounded-xl border p-3 sm:p-4 lg:flex-row lg:items-center ${totalAlertas ? 'border-red-200 bg-red-50' : 'border-blue-200 bg-blue-50'}`}>
+            <div className="flex min-w-0 flex-1 items-start gap-3">
+              {totalAlertas
+                ? <AlertTriangle className="mt-0.5 h-5 w-5 flex-shrink-0 text-red-700" aria-hidden="true" />
+                : <CheckCircle2 className="mt-0.5 h-5 w-5 flex-shrink-0 text-blue-700" aria-hidden="true" />}
+              <p className={`text-sm ${totalAlertas ? 'text-red-900' : 'text-blue-900'}`}>
+                {totalAlertas
+                  ? <><strong>{totalAlertas} dia(s)</strong> com perda ou sobra acima de 0,6% do estoque disponível — limite em que a ANP pede justificativa.</>
+                  : <>Nenhum dia com perda ou sobra acima de 0,6% do estoque disponível no período.</>}
               </p>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Gráfico: sobras e faltas por tanque, dia a dia (todos os dias do combustível — o filtro da tabela não se aplica) */}
-      <GraficoTanquesLmc dias={diasDoProduto} />
-
-      {/* Livro diário do combustível escolhido */}
-      <div className="overflow-hidden rounded-2xl border border-gray-200/60 bg-white shadow-sm">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-gray-100 px-4 py-3">
-          <h3 className="flex min-w-0 items-center gap-2 text-sm font-semibold text-gray-900">
-            <Droplets className="h-4 w-4 flex-shrink-0 text-blue-700" aria-hidden="true" />
-            <span className="truncate">Livro diário · {nomeProduto(produtos.find(p => p.chave === ativo)?.codigos || [])}</span>
-          </h3>
-          <label className="ml-auto inline-flex min-h-[40px] cursor-pointer items-center gap-2 text-[13px] text-gray-700">
-            <input type="checkbox" checked={soAlertas} onChange={e => setSoAlertas(e.target.checked)} className="h-4 w-4 rounded border-gray-300" />
-            Só acima de 0,6%
-          </label>
-        </div>
-
-        {dias.length === 0 ? (
-          <p className="px-4 py-10 text-center text-sm text-gray-600">Nenhum dia acima da tolerância para este combustível.</p>
-        ) : (<>
-          {/* CELULAR: cards por dia */}
-          <ul className="md:hidden space-y-2.5 bg-gray-50 p-2.5">
-            {dias.map(l => <CardDia key={l.id} l={l} onAbrir={() => setDiaAbertoId(l.id)} />)}
-          </ul>
-          {/* DESKTOP: tabela */}
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full min-w-[920px] text-sm">
-              <thead className="border-b border-gray-100 bg-gray-50 text-right text-[10px] uppercase tracking-wider text-gray-500">
-                <tr>
-                  <th className="px-4 py-2.5 text-left">Data</th>
-                  <th className="px-3 py-2.5">Abertura</th>
-                  <th className="px-3 py-2.5">Entrada</th>
-                  <th className="px-3 py-2.5">Disponível</th>
-                  <th className="px-3 py-2.5">Saída</th>
-                  <th className="px-3 py-2.5">Escritural</th>
-                  <th className="px-3 py-2.5">Fechamento</th>
-                  <th className="px-3 py-2.5">Perda/sobra</th>
-                  <th className="px-3 py-2.5">%</th>
-                  <th className="px-4 py-2.5 text-left">Situação</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {dias.map(l => <LinhaDia key={l.id} l={l} onAbrir={() => setDiaAbertoId(l.id)} />)}
-              </tbody>
-            </table>
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center lg:flex-shrink-0">
+              {totalAlertas > 0 && (
+                <button type="button" onClick={() => setListaAlertasAberta(true)}
+                  className="col-span-2 inline-flex h-11 sm:h-9 items-center justify-center gap-1.5 rounded-lg bg-red-700 px-3.5 text-sm font-semibold text-white hover:bg-red-800">
+                  <Eye className="h-4 w-4" aria-hidden="true" /> Ver os {totalAlertas} dias
+                </button>
+              )}
+              <BotaoAcao onClick={baixarPdf} gerando={gerando === 'pdf'} icone={FileDown} rot="PDF" titulo="Baixar relatório em PDF" />
+              <BotaoAcao onClick={baixarExcel} gerando={gerando === 'excel'} icone={FileSpreadsheet} rot="Excel" titulo="Baixar planilha Excel" />
+              <BotaoAcao onClick={copiarParaWhatsapp} gerando={gerando === 'whats'} icone={copiado ? Check : MessageCircle}
+                rot={copiado ? 'Copiado! Cole na conversa' : 'Copiar p/ WhatsApp'} feito={copiado}
+                titulo="Copia o resumo formatado para colar numa conversa do WhatsApp" cls="col-span-2 sm:col-span-1" />
+            </div>
           </div>
-        </>)}
-      </div>
-      <p className="text-[11px] text-gray-600">
-        {visao === 'real'
-          ? 'LMC gerencial: perda/sobra = fechamento medido (Webposto) − escritural real lançado. Dias sem lançamento ficam em branco. Negativo é falta; positivo é sobra.'
-          : 'Perda/sobra = fechamento medido − estoque escritural (disponível − saída). Negativo é falta; positivo é sobra.'}
-        Destaque quando passa de 0,6% do estoque disponível do dia.
-      </p>
+
+          {/* Resumo por combustível (toque = escolher) */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {produtos.map(p => {
+              const on = p.chave === ativo;
+              const pctPeriodo = p.saida > 0 ? p.perdaSobra / p.saida : null;
+              return (
+                <button key={p.chave} type="button" onClick={() => setProdutoSel(p.chave)} aria-pressed={on}
+                  className={`rounded-2xl border bg-white p-4 text-left shadow-sm transition-colors ${on ? 'border-blue-700 ring-1 ring-blue-700' : 'border-gray-200/70 hover:border-gray-300'}`}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg ${on ? 'bg-blue-700 text-white' : 'bg-blue-50 text-blue-700'}`}>
+                        <Fuel className="h-[18px] w-[18px]" aria-hidden="true" />
+                      </span>
+                      <p className="min-w-0 truncate text-sm font-semibold text-gray-900">{nomeProduto(p.codigos)}</p>
+                    </div>
+                    {p.alertas > 0 && (
+                      <span className="inline-flex flex-shrink-0 items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-800">
+                        <AlertTriangle className="h-3 w-3" aria-hidden="true" /> {p.alertas}
+                      </span>
+                    )}
+                  </div>
+                  <dl className="mt-3 grid grid-cols-3 gap-2 text-[11px]">
+                    <div><dt className="text-gray-600">Entradas</dt><dd className="mt-0.5 text-[13px] font-semibold tabular-nums text-gray-900">{fmtL(p.entrada)}</dd></div>
+                    <div><dt className="text-gray-600">Vendas</dt><dd className="mt-0.5 text-[13px] font-semibold tabular-nums text-gray-900">{fmtL(p.saida)}</dd></div>
+                    <div><dt className="text-gray-600">Perda/sobra</dt>
+                      <dd className={`mt-0.5 text-[13px] font-semibold tabular-nums ${corPerda(p.perdaSobra)}`}>{fmtLs(p.perdaSobra)}</dd></div>
+                  </dl>
+                  <p className="mt-2 text-[11px] text-gray-600">
+                    {pctPeriodo != null && <>{fmtPct(pctPeriodo)} das vendas · </>}
+                    Estoque em {fmtData(p.ultimo?.data)}: <strong className="tabular-nums text-gray-800">{fmtL(p.ultimo?.fechamento ?? p.ultimo?.escritural)}</strong>
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Gráfico: sobras e faltas por tanque, dia a dia (todos os dias do combustível — o filtro da tabela não se aplica) */}
+          <GraficoTanquesLmc dias={diasDoProduto} />
+
+          {/* Livro diário do combustível escolhido */}
+          <div className="overflow-hidden rounded-2xl border border-gray-200/60 bg-white shadow-sm">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-gray-100 px-4 py-3">
+              <h3 className="flex min-w-0 items-center gap-2 text-sm font-semibold text-gray-900">
+                <Droplets className="h-4 w-4 flex-shrink-0 text-blue-700" aria-hidden="true" />
+                <span className="truncate">Livro diário · {nomeProduto(produtos.find(p => p.chave === ativo)?.codigos || [])}</span>
+              </h3>
+              <label className="ml-auto inline-flex min-h-[40px] cursor-pointer items-center gap-2 text-[13px] text-gray-700">
+                <input type="checkbox" checked={soAlertas} onChange={e => setSoAlertas(e.target.checked)} className="h-4 w-4 rounded border-gray-300" />
+                Só acima de 0,6%
+              </label>
+            </div>
+
+            {dias.length === 0 ? (
+              <p className="px-4 py-10 text-center text-sm text-gray-600">Nenhum dia acima da tolerância para este combustível.</p>
+            ) : (<>
+              {/* CELULAR: cards por dia */}
+              <ul className="md:hidden space-y-2.5 bg-gray-50 p-2.5">
+                {dias.map(l => <CardDia key={l.id} l={l} onAbrir={() => setDiaAbertoId(l.id)} />)}
+              </ul>
+              {/* DESKTOP: tabela */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full min-w-[920px] text-sm">
+                  <thead className="border-b border-gray-100 bg-gray-50 text-right text-[10px] uppercase tracking-wider text-gray-500">
+                    <tr>
+                      <th className="px-4 py-2.5 text-left">Data</th>
+                      <th className="px-3 py-2.5">Abertura</th>
+                      <th className="px-3 py-2.5">Entrada</th>
+                      <th className="px-3 py-2.5">Disponível</th>
+                      <th className="px-3 py-2.5">Saída</th>
+                      <th className="px-3 py-2.5">Escritural</th>
+                      <th className="px-3 py-2.5">Fechamento</th>
+                      <th className="px-3 py-2.5">Perda/sobra</th>
+                      <th className="px-3 py-2.5">%</th>
+                      <th className="px-4 py-2.5 text-left">Situação</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {dias.map(l => <LinhaDia key={l.id} l={l} onAbrir={() => setDiaAbertoId(l.id)} />)}
+                  </tbody>
+                </table>
+              </div>
+            </>)}
+          </div>
+          <p className="text-[11px] text-gray-600">
+            {visao === 'real'
+              ? 'LMC gerencial: perda/sobra = fechamento medido (Webposto) − escritural real lançado. Dias sem lançamento ficam em branco. Negativo é falta; positivo é sobra.'
+              : 'Perda/sobra = fechamento medido − estoque escritural (disponível − saída). Negativo é falta; positivo é sobra.'}
+            Destaque quando passa de 0,6% do estoque disponível do dia.
+          </p>
+        </div>
+      </AbasPagina>
       <ModalDiasAlerta aberto={listaAlertasAberta} linhas={linhas} nomeDe={(l) => nomeProduto(l.produtos)}
         onFechar={() => setListaAlertasAberta(false)} onAbrirDia={abrirDiaDaLista}
         acoes={<>

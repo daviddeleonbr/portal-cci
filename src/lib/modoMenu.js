@@ -52,6 +52,7 @@ export function useModoMenu(portal) {
 //   submenu → container do submenu dentro da barra
 //   chevron → setinha dos itens com submenu
 //   margem  → recuo do conteúdo da página
+//   moldura → borda esquerda do painel do conteúdo (MolduraConteudo), com um respiro da barra
 export function classesModoMenu(modo) {
   switch (modo) {
     case 'expandido':
@@ -62,6 +63,7 @@ export function classesModoMenu(modo) {
         submenu: '',
         chevron: '',
         margem: 'lg:ml-[260px]',
+        moldura: 'lg:left-[268px]',
       };
     case 'recolhido':
     case 'opcoes':
@@ -72,6 +74,7 @@ export function classesModoMenu(modo) {
         submenu: 'lg:hidden',
         chevron: 'lg:opacity-0',
         margem: 'lg:ml-16',
+        moldura: 'lg:left-[4.5rem]',
       };
     default: // hover
       return {
@@ -81,6 +84,7 @@ export function classesModoMenu(modo) {
         submenu: 'lg:hidden lg:group-hover:block',
         chevron: 'lg:opacity-0 lg:group-hover:opacity-100',
         margem: 'lg:ml-16',
+        moldura: 'lg:left-[4.5rem]',
       };
   }
 }

@@ -20,6 +20,8 @@ import Toast from '../components/ui/Toast';
 import { useAdminSession } from '../hooks/useAuth';
 import { nivelAdmin } from '../services/usuariosSistemaService';
 import PageHeader from '../components/ui/PageHeader';
+import AbasPagina from '../components/ui/AbasPagina';
+import FiltrosFlutuantes from '../components/ui/FiltrosFlutuantes';
 import * as nfService from '../services/notaManifestacaoService';
 import * as mapService from '../services/mapeamentoService';
 import * as autosystemService from '../services/autosystemService';
@@ -62,11 +64,6 @@ const TABS = [
   { key: 'sem_erp',       label: 'Sem entrada no ERP',     cor: 'orange',  dot: 'bg-orange-500',  ts: 'Lançada em',      campoTs: 'lancada_em',
     dica: 'Marcadas como lançadas pela CCI, mas a sincronização não achou a entrada no ERP' },
 ];
-// Classes completas (o Tailwind não enxerga classe montada por interpolação).
-const TAB_ATIVA = {
-  amber: 'border-amber-600 text-amber-700', blue: 'border-blue-600 text-blue-700', indigo: 'border-indigo-600 text-indigo-700',
-  emerald: 'border-emerald-600 text-emerald-700', rose: 'border-rose-600 text-rose-700', orange: 'border-orange-600 text-orange-700',
-};
 
 // Situações da manifestação NFe (campo `situacao_manifestacao`).
 const SITUACAO_MANIF = {
@@ -536,200 +533,187 @@ export default function AdminNfManifestacao() {
       </div>
 
       {/* Abas */}
-      <div className="bg-white dark:bg-slate-900 rounded-xl border border-gray-100 dark:border-white/10 mb-4 overflow-hidden">
-        <div className="flex items-center gap-1 px-2 border-b border-gray-100 overflow-x-auto">
-          {TABS.map(t => {
-            const ativo = tab === t.key;
-            return (
-              <button key={t.key} onClick={() => setTab(t.key)} title={t.dica}
-                className={`flex items-center gap-2 px-4 py-3 text-[12.5px] font-medium border-b-2 transition-colors whitespace-nowrap ${
-                  ativo ? TAB_ATIVA[t.cor] : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-50/60 dark:hover:bg-white/[0.04]'
-                }`}>
-                <span className={`h-2 w-2 rounded-full ${t.dot}`} />
-                {t.label}
-                <span className="text-[10.5px] text-gray-400 dark:text-gray-500">· {contagens[t.key] || 0}</span>
-              </button>
-            );
-          })}
+      <AbasPagina rotulo="Situação das notas" ativa={tab} onTrocar={setTab}
+        abas={TABS.map(t => ({ id: t.key, rotulo: t.label, titulo: t.dica, contador: contagens[t.key] }))}>
+        {/* Busca + filtro de situação NFe */}
+        <FiltrosFlutuantes className="mb-4" ativos={(busca.trim() ? 1 : 0) + (tab !== 'cobrar' && filtroSituacao !== 'todas' ? 1 : 0)}>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+            <input type="text" value={busca} onChange={e => setBusca(e.target.value)}
+              placeholder="Buscar por rede, empresa, fornecedor, CNPJ, nº da nota, chave ou quem está lançando..."
+              className="w-full rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 pl-10 pr-4 py-2.5 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/40" />
+          </div>
+          {tab === 'cobrar' ? (
+            <div className="inline-flex items-center gap-1.5 h-[42px] px-3 rounded-lg bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 text-xs font-medium text-amber-800 dark:text-amber-300 sm:min-w-[220px]">
+              <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+              Apenas "Sem manifestação"
+            </div>
+          ) : (
+            <select value={filtroSituacao} onChange={e => setFiltroSituacao(e.target.value)}
+              className="h-[42px] rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 px-3 text-sm font-medium text-gray-700 dark:text-gray-200 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/40 sm:min-w-[220px]">
+              <option value="todas">Todas as situações NFe</option>
+              <option value="0">0 · Sem manifestação</option>
+              <option value="1">1 · Confirmação da operação</option>
+            </select>
+          )}
         </div>
-      </div>
+        </FiltrosFlutuantes>
 
-      {/* Busca + filtro de situação NFe */}
-      <div className="flex flex-col sm:flex-row gap-2 mb-4">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-          <input type="text" value={busca} onChange={e => setBusca(e.target.value)}
-            placeholder="Buscar por rede, empresa, fornecedor, CNPJ, nº da nota, chave ou quem está lançando..."
-            className="w-full rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 pl-10 pr-4 py-2.5 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/40" />
-        </div>
-        {tab === 'cobrar' ? (
-          <div className="inline-flex items-center gap-1.5 h-[42px] px-3 rounded-lg bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 text-xs font-medium text-amber-800 dark:text-amber-300 sm:min-w-[220px]">
-            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-            Apenas "Sem manifestação"
+        {error && (
+          <div className="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-xl p-4 mb-4 text-sm text-red-800 dark:text-red-300 flex items-start gap-3">
+            <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
+            <p>{error}</p>
+          </div>
+        )}
+
+        {loading ? (
+          <div className="bg-white dark:bg-slate-900 rounded-xl border border-gray-100 dark:border-white/10 p-12 flex items-center justify-center gap-3 text-gray-500">
+            <Loader2 className="h-5 w-5 animate-spin text-blue-600" />
+            <span className="text-sm">Carregando...</span>
           </div>
         ) : (
-          <select value={filtroSituacao} onChange={e => setFiltroSituacao(e.target.value)}
-            className="h-[42px] rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 px-3 text-sm font-medium text-gray-700 dark:text-gray-200 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/40 sm:min-w-[220px]">
-            <option value="todas">Todas as situações NFe</option>
-            <option value="0">0 · Sem manifestação</option>
-            <option value="1">1 · Confirmação da operação</option>
-          </select>
-        )}
-      </div>
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-gray-200/60 dark:border-white/10 shadow-sm overflow-hidden">
+            {grupos.length > 0 && (
+              <div className="flex justify-end px-3 pt-2">
+                <button onClick={alternarTodos} className="text-[11.5px] font-medium text-blue-600 dark:text-blue-400 hover:underline">
+                  {todosAbertos ? 'Recolher todas' : 'Expandir todas'}
+                </button>
+              </div>
+            )}
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm min-w-[1000px]">
+                <thead className="bg-gray-50/80 dark:bg-white/[0.03] border-b border-gray-100 dark:border-white/10">
+                  <tr className="text-left text-[10px] font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                    <th className="px-4 py-2.5">{tabAtual.ts}</th>
+                    <th className="px-3 py-2.5">Fornecedor</th>
+                    <th className="px-3 py-2.5">Nº NF</th>
+                    <th className="px-3 py-2.5">Emissão</th>
+                    <th className="px-3 py-2.5">Situação NFe</th>
+                    <th className="px-3 py-2.5 text-center">Prod.</th>
+                    <th className="px-3 py-2.5 text-center">Anexos</th>
+                    <th className="px-3 py-2.5 text-right">Valor</th>
+                    <th className="px-2 py-2.5" />
+                  </tr>
+                </thead>
+                {grupos.length === 0 && (
+                  <tbody>
+                    <tr><td colSpan={9} className="px-4 py-10 text-center text-sm text-gray-500 dark:text-gray-400">Nenhuma nota nesta aba.</td></tr>
+                  </tbody>
+                )}
+                {grupos.map(g => {
+                  const expandido = expandidos.has(g.empresa.id);
+                  return (
+                    <tbody key={g.empresa.id} className="divide-y divide-gray-100 dark:divide-white/10 border-b border-gray-100 dark:border-white/10">
+                      <tr onClick={() => toggleEmpresa(g.empresa.id)}
+                        className="bg-gray-50/70 dark:bg-white/[0.04] hover:bg-gray-100/70 dark:hover:bg-white/[0.06] cursor-pointer transition-colors">
+                        <td colSpan={9} className="px-3 py-2.5">
+                          <div className="flex items-center gap-2">
+                            {expandido ? <ChevronDown className="h-4 w-4 text-gray-400 flex-shrink-0" /> : <ChevronRight className="h-4 w-4 text-gray-400 flex-shrink-0" />}
+                            <Building2 className="h-4 w-4 text-blue-500 dark:text-blue-400 flex-shrink-0" />
+                            {!redeSel && g.rede && <span className="text-[11px] text-gray-500 dark:text-gray-400 truncate max-w-[180px]">{g.rede} ›</span>}
+                            <span className="text-[13px] font-semibold text-gray-900 dark:text-gray-100 truncate max-w-[280px]" title={g.empresa.nome}>{g.empresa.nome || '—'}</span>
+                            {g.empresa.cnpj && <span className="text-[10.5px] text-gray-400 dark:text-gray-500 font-mono hidden sm:inline">{g.empresa.cnpj}</span>}
+                            <span className="ml-auto flex items-center gap-3 text-[11px] text-gray-500 dark:text-gray-400">
+                              <span>{g.notas.length} {g.notas.length === 1 ? 'nota' : 'notas'}</span>
+                              <span className="font-mono tabular-nums font-semibold text-gray-700 dark:text-gray-300">{formatCurrency(g.total)}</span>
+                            </span>
+                          </div>
+                        </td>
+                      </tr>
 
-      {error && (
-        <div className="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-xl p-4 mb-4 text-sm text-red-800 dark:text-red-300 flex items-start gap-3">
-          <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
-          <p>{error}</p>
-        </div>
-      )}
+                      {expandido && (g.notas.length === 0 ? (
+                        <tr>
+                          <td colSpan={9} className="px-3 py-3 pl-12 text-[12px] text-gray-400 dark:text-gray-500 italic">
+                            Nenhuma nota nesta categoria.
+                          </td>
+                        </tr>
+                      ) : g.notas.map(n => (
+                        <tr key={n.id}
+                          onClick={() => navigate(`/admin/fiscal/manifestacao/${n.id}`)}
+                          className="hover:bg-blue-50/30 dark:hover:bg-blue-500/[0.07] cursor-pointer transition-colors">
+                          <td className="px-4 py-3 pl-12 font-mono tabular-nums text-[12px] text-gray-700 dark:text-gray-300 whitespace-nowrap">
+                            {fmtDataHora(n[tabAtual.campoTs])}
+                            {n.status_portal === 'lancada' && n.lancada_origem === 'erp' && (
+                              <span className="block font-sans text-[10px] text-emerald-700 dark:text-emerald-400"
+                                title="A sincronização encontrou a entrada desta nota no ERP">
+                                pelo ERP · {CONFERENCIA_CURTA[n.lancada_conferencia] || '—'}
+                              </span>
+                            )}
+                            {n.status_portal === 'enviada' && n.lancamento_iniciado_por_nome && (
+                              <span className="flex items-center gap-1 font-sans text-[10px] text-indigo-700 dark:text-indigo-300">
+                                <UserCheck className="h-3 w-3" /> {n.lancamento_iniciado_por_nome}
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-3 py-3">
+                            <p className="text-[12.5px] text-gray-800 dark:text-gray-200 truncate max-w-[220px]" title={n.razao_social_fornecedor}>{n.razao_social_fornecedor || '—'}</p>
+                            <p className="text-[10.5px] text-gray-400 dark:text-gray-500 font-mono">{n.cnpj_fornecedor || '—'}</p>
+                          </td>
+                          <td className="px-3 py-3">
+                            {(() => {
+                              const num = numeroNotaDaChave(n.chave_documento);
+                              const ser = serieDaChave(n.chave_documento);
+                              return (
+                                <>
+                                  <p className="font-mono tabular-nums text-[12.5px] font-semibold text-gray-900 dark:text-gray-100">
+                                    {num != null ? formatNumeroNota(num) : '—'}
+                                  </p>
+                                  <p className="text-[10px] text-gray-400 dark:text-gray-500 font-mono">
+                                    {ser != null ? `série ${ser}` : '—'}
+                                  </p>
+                                </>
+                              );
+                            })()}
+                          </td>
+                          <td className="px-3 py-3 font-mono tabular-nums text-[12px] text-gray-700 dark:text-gray-300">{fmtData(n.data_emissao)}</td>
+                          <td className="px-3 py-3">
+                            {(() => {
+                              const sit = pillSituacao(n.situacao_manifestacao);
+                              return (
+                                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-medium whitespace-nowrap ${sit.bg} ${sit.text}`}>
+                                  <span className={`h-1.5 w-1.5 rounded-full ${sit.dot}`} />
+                                  {sit.label}
+                                </span>
+                              );
+                            })()}
+                          </td>
+                          <td className="px-3 py-3 text-center font-mono tabular-nums text-[12px] text-gray-700 dark:text-gray-300">
+                            {n.qtdProdutos}
+                            {n.itens_informados != null && <span className="text-gray-400">/{n.itens_informados}</span>}
+                          </td>
+                          <td className="px-3 py-3 text-center text-[11px] text-gray-700 dark:text-gray-300">
+                            <span className="inline-flex items-center gap-1">
+                              <Paperclip className="h-3 w-3 text-gray-400" />
+                              NF {n.qtdNotaFiscal} · Bol {n.qtdBoleto}
+                            </span>
+                          </td>
+                          <td className="px-3 py-3 text-right font-mono tabular-nums text-[12.5px] font-semibold text-gray-900 dark:text-gray-100">{formatCurrency(n.valor)}</td>
+                          <td className="px-2 py-3">
+                            <ChevronRight className="h-4 w-4 text-gray-300 dark:text-gray-600" />
+                          </td>
+                        </tr>
+                      )))}
+                    </tbody>
+                  );
+                })}
+                <tfoot className="bg-gray-50/60 dark:bg-white/[0.03] border-t-2 border-gray-200 dark:border-white/10">
+                  <tr className="font-semibold">
+                    <td colSpan={7} className="px-4 py-2 text-[11.5px] text-gray-700 dark:text-gray-300">
+                      {grupos.length} {grupos.length === 1 ? 'empresa' : 'empresas'} · {filtradas.length} {filtradas.length === 1 ? 'nota' : 'notas'}
+                    </td>
+                    <td className="px-3 py-2 text-right font-mono tabular-nums text-[12.5px] text-gray-900 dark:text-gray-100">{formatCurrency(totalValor)}</td>
+                    <td />
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+        )}
+      </AbasPagina>
 
       <ModalCertificados open={verCertificados} onClose={() => setVerCertificados(false)} podeEditar={ehN3} onToast={setToast} />
       {toast && <Toast tipo={toast.tipo} mensagem={toast.mensagem} onClose={() => setToast(null)} />}
-
-      {loading ? (
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-gray-100 dark:border-white/10 p-12 flex items-center justify-center gap-3 text-gray-500">
-          <Loader2 className="h-5 w-5 animate-spin text-blue-600" />
-          <span className="text-sm">Carregando...</span>
-        </div>
-      ) : (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-gray-200/60 dark:border-white/10 shadow-sm overflow-hidden">
-          {grupos.length > 0 && (
-            <div className="flex justify-end px-3 pt-2">
-              <button onClick={alternarTodos} className="text-[11.5px] font-medium text-blue-600 dark:text-blue-400 hover:underline">
-                {todosAbertos ? 'Recolher todas' : 'Expandir todas'}
-              </button>
-            </div>
-          )}
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm min-w-[1000px]">
-              <thead className="bg-gray-50/80 dark:bg-white/[0.03] border-b border-gray-100 dark:border-white/10">
-                <tr className="text-left text-[10px] font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                  <th className="px-4 py-2.5">{tabAtual.ts}</th>
-                  <th className="px-3 py-2.5">Fornecedor</th>
-                  <th className="px-3 py-2.5">Nº NF</th>
-                  <th className="px-3 py-2.5">Emissão</th>
-                  <th className="px-3 py-2.5">Situação NFe</th>
-                  <th className="px-3 py-2.5 text-center">Prod.</th>
-                  <th className="px-3 py-2.5 text-center">Anexos</th>
-                  <th className="px-3 py-2.5 text-right">Valor</th>
-                  <th className="px-2 py-2.5" />
-                </tr>
-              </thead>
-              {grupos.length === 0 && (
-                <tbody>
-                  <tr><td colSpan={9} className="px-4 py-10 text-center text-sm text-gray-500 dark:text-gray-400">Nenhuma nota nesta aba.</td></tr>
-                </tbody>
-              )}
-              {grupos.map(g => {
-                const expandido = expandidos.has(g.empresa.id);
-                return (
-                  <tbody key={g.empresa.id} className="divide-y divide-gray-100 dark:divide-white/10 border-b border-gray-100 dark:border-white/10">
-                    <tr onClick={() => toggleEmpresa(g.empresa.id)}
-                      className="bg-gray-50/70 dark:bg-white/[0.04] hover:bg-gray-100/70 dark:hover:bg-white/[0.06] cursor-pointer transition-colors">
-                      <td colSpan={9} className="px-3 py-2.5">
-                        <div className="flex items-center gap-2">
-                          {expandido ? <ChevronDown className="h-4 w-4 text-gray-400 flex-shrink-0" /> : <ChevronRight className="h-4 w-4 text-gray-400 flex-shrink-0" />}
-                          <Building2 className="h-4 w-4 text-blue-500 dark:text-blue-400 flex-shrink-0" />
-                          {!redeSel && g.rede && <span className="text-[11px] text-gray-500 dark:text-gray-400 truncate max-w-[180px]">{g.rede} ›</span>}
-                          <span className="text-[13px] font-semibold text-gray-900 dark:text-gray-100 truncate max-w-[280px]" title={g.empresa.nome}>{g.empresa.nome || '—'}</span>
-                          {g.empresa.cnpj && <span className="text-[10.5px] text-gray-400 dark:text-gray-500 font-mono hidden sm:inline">{g.empresa.cnpj}</span>}
-                          <span className="ml-auto flex items-center gap-3 text-[11px] text-gray-500 dark:text-gray-400">
-                            <span>{g.notas.length} {g.notas.length === 1 ? 'nota' : 'notas'}</span>
-                            <span className="font-mono tabular-nums font-semibold text-gray-700 dark:text-gray-300">{formatCurrency(g.total)}</span>
-                          </span>
-                        </div>
-                      </td>
-                    </tr>
-
-                    {expandido && (g.notas.length === 0 ? (
-                      <tr>
-                        <td colSpan={9} className="px-3 py-3 pl-12 text-[12px] text-gray-400 dark:text-gray-500 italic">
-                          Nenhuma nota nesta categoria.
-                        </td>
-                      </tr>
-                    ) : g.notas.map(n => (
-                      <tr key={n.id}
-                        onClick={() => navigate(`/admin/fiscal/manifestacao/${n.id}`)}
-                        className="hover:bg-blue-50/30 dark:hover:bg-blue-500/[0.07] cursor-pointer transition-colors">
-                        <td className="px-4 py-3 pl-12 font-mono tabular-nums text-[12px] text-gray-700 dark:text-gray-300 whitespace-nowrap">
-                          {fmtDataHora(n[tabAtual.campoTs])}
-                          {n.status_portal === 'lancada' && n.lancada_origem === 'erp' && (
-                            <span className="block font-sans text-[10px] text-emerald-700 dark:text-emerald-400"
-                              title="A sincronização encontrou a entrada desta nota no ERP">
-                              pelo ERP · {CONFERENCIA_CURTA[n.lancada_conferencia] || '—'}
-                            </span>
-                          )}
-                          {n.status_portal === 'enviada' && n.lancamento_iniciado_por_nome && (
-                            <span className="flex items-center gap-1 font-sans text-[10px] text-indigo-700 dark:text-indigo-300">
-                              <UserCheck className="h-3 w-3" /> {n.lancamento_iniciado_por_nome}
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-3 py-3">
-                          <p className="text-[12.5px] text-gray-800 dark:text-gray-200 truncate max-w-[220px]" title={n.razao_social_fornecedor}>{n.razao_social_fornecedor || '—'}</p>
-                          <p className="text-[10.5px] text-gray-400 dark:text-gray-500 font-mono">{n.cnpj_fornecedor || '—'}</p>
-                        </td>
-                        <td className="px-3 py-3">
-                          {(() => {
-                            const num = numeroNotaDaChave(n.chave_documento);
-                            const ser = serieDaChave(n.chave_documento);
-                            return (
-                              <>
-                                <p className="font-mono tabular-nums text-[12.5px] font-semibold text-gray-900 dark:text-gray-100">
-                                  {num != null ? formatNumeroNota(num) : '—'}
-                                </p>
-                                <p className="text-[10px] text-gray-400 dark:text-gray-500 font-mono">
-                                  {ser != null ? `série ${ser}` : '—'}
-                                </p>
-                              </>
-                            );
-                          })()}
-                        </td>
-                        <td className="px-3 py-3 font-mono tabular-nums text-[12px] text-gray-700 dark:text-gray-300">{fmtData(n.data_emissao)}</td>
-                        <td className="px-3 py-3">
-                          {(() => {
-                            const sit = pillSituacao(n.situacao_manifestacao);
-                            return (
-                              <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-medium whitespace-nowrap ${sit.bg} ${sit.text}`}>
-                                <span className={`h-1.5 w-1.5 rounded-full ${sit.dot}`} />
-                                {sit.label}
-                              </span>
-                            );
-                          })()}
-                        </td>
-                        <td className="px-3 py-3 text-center font-mono tabular-nums text-[12px] text-gray-700 dark:text-gray-300">
-                          {n.qtdProdutos}
-                          {n.itens_informados != null && <span className="text-gray-400">/{n.itens_informados}</span>}
-                        </td>
-                        <td className="px-3 py-3 text-center text-[11px] text-gray-700 dark:text-gray-300">
-                          <span className="inline-flex items-center gap-1">
-                            <Paperclip className="h-3 w-3 text-gray-400" />
-                            NF {n.qtdNotaFiscal} · Bol {n.qtdBoleto}
-                          </span>
-                        </td>
-                        <td className="px-3 py-3 text-right font-mono tabular-nums text-[12.5px] font-semibold text-gray-900 dark:text-gray-100">{formatCurrency(n.valor)}</td>
-                        <td className="px-2 py-3">
-                          <ChevronRight className="h-4 w-4 text-gray-300 dark:text-gray-600" />
-                        </td>
-                      </tr>
-                    )))}
-                  </tbody>
-                );
-              })}
-              <tfoot className="bg-gray-50/60 dark:bg-white/[0.03] border-t-2 border-gray-200 dark:border-white/10">
-                <tr className="font-semibold">
-                  <td colSpan={7} className="px-4 py-2 text-[11.5px] text-gray-700 dark:text-gray-300">
-                    {grupos.length} {grupos.length === 1 ? 'empresa' : 'empresas'} · {filtradas.length} {filtradas.length === 1 ? 'nota' : 'notas'}
-                  </td>
-                  <td className="px-3 py-2 text-right font-mono tabular-nums text-[12.5px] text-gray-900 dark:text-gray-100">{formatCurrency(totalValor)}</td>
-                  <td />
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

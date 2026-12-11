@@ -7,6 +7,7 @@ import * as conciliacaoService from '../services/caixaAdmConciliacaoService';
 import { getAdminSession, getClienteSession } from '../lib/auth';
 import { buscarChaveApi } from '../hooks/useChaveApi';
 import PageHeader from '../components/ui/PageHeader';
+import AbasPagina from '../components/ui/AbasPagina';
 import VidroLiquido from '../components/ui/VidroLiquido';
 import Modal from '../components/ui/Modal';
 import * as clientesService from '../services/clientesService';
@@ -644,7 +645,7 @@ export default function BpoCaixaAdministrativo({ portal = 'admin' }) {
           ao rolar; a faixa de cima tem a cor do fundo da página e cobre o que passa por
           baixo entre o header e a barra. O vidro fica numa camada de FUNDO (absolute):
           ele tem overflow hidden, e por cima cortaria os menus da rede e das contas. */}
-      <div className="sticky top-16 z-20 mb-4 -mt-4 pt-4 sm:-mt-6 sm:pt-6 lg:-mt-8 lg:pt-8">
+      <div className="sticky top-16 z-20 mb-4 -mt-4 pt-4 sm:-mt-6 sm:pt-6 lg:-mt-6 lg:pt-6">
         <div aria-hidden="true" className="absolute inset-x-0 top-0 h-4 sm:h-6 lg:h-8 bg-[#f8fafc] dark:bg-[#0b1220]" />
         <div className="relative">
         <VidroLiquido raio={16} aria-hidden="true" style={{ position: 'absolute', inset: 0 }} />
@@ -737,192 +738,189 @@ export default function BpoCaixaAdministrativo({ portal = 'admin' }) {
         </div>
       ) : (
         <>
-        <div role="tablist" aria-label="Visão" className="mb-4 inline-flex gap-1 rounded-xl bg-gray-100 p-1">
-          {[{ k: 'extrato', label: 'Extrato', icone: (cls) => <Wallet className={cls} /> },
-            { k: 'conciliacoes', label: 'Conciliações por depósito', icone: (cls) => <Layers className={cls} /> }].map(({ k, label, icone }) => (
-            <button key={k} type="button" role="tab" aria-selected={visao === k} onClick={() => setVisao(k)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[13px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
-                visao === k ? 'bg-white font-semibold text-gray-900 shadow-sm ring-1 ring-black/5' : 'font-medium text-gray-500 hover:text-gray-800'}`}>
-              {icone(`h-4 w-4 ${visao === k ? 'text-blue-600' : ''}`)} {label}
-            </button>
-          ))}
-        </div>
-        <div className="mb-4 ml-3 inline-flex flex-wrap items-center gap-2 align-top">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">Sangrias</span>
-          <div role="radiogroup" aria-label="Exibir sangrias" className="inline-flex gap-1 rounded-lg bg-gray-100 p-0.5">
-            {[{ k: 'sangria', label: 'Por sangria' }, { k: 'turno', label: 'Agrupadas por turno' }].map(({ k, label }) => (
-              <button key={k} type="button" role="radio" aria-checked={modoSangria === k}
-                onClick={() => { if (modoSangria !== k) { setModoSangria(k); limparSelecao(); } }}
-                title={k === 'turno' ? 'Uma linha por turno; ao conciliar, o turno entra inteiro' : 'Uma linha por sangria; ao conciliar, cada sangria entra separada'}
-                className={`rounded-md px-3 py-1 text-[12px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
-                  modoSangria === k ? 'bg-white font-semibold text-gray-900 shadow-sm ring-1 ring-black/5' : 'font-medium text-gray-500 hover:text-gray-800'}`}>
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-        {visao === 'conciliacoes' ? (
-          <RelatorioConciliacoes blocos={relatorioConciliacoes} mostrarEmpresa={variasEmpresasRel} de={dataInicial} ate={dataFinal} modoEntradas={modoSangria} />
-        ) : (
-        <div className="space-y-5">
-          {blocosExtrato.map(b => (
-            // Card com altura da janela (abaixo da barra de filtros fixa; 15rem = header + padding
-            // + barra + margens, p/ a página não rolar com uma conta só): fica parado e só as
-            // linhas rolam por dentro; cabeçalho das colunas e "Total do período" ficam presos.
-            <div key={b.chave} className="bg-white rounded-2xl border border-gray-200/60 shadow-sm overflow-hidden flex flex-col max-h-[calc(100dvh-15rem)]">
-              <div className="shrink-0 px-5 py-3 border-b border-gray-100 flex flex-wrap items-center gap-x-3 gap-y-1">
-                <Wallet className="h-4 w-4 text-blue-500" />
-                <h3 className="text-sm font-semibold text-gray-800">{b.contaNome}</h3>
-                {variasEmpresas && (
-                  <span className="inline-flex items-center gap-1 text-[11px] text-gray-500">
-                    <Building2 className="h-3 w-3" /> {b.empresaNome}
-                  </span>
-                )}
-                <span className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
-                  {resumoConciliacao.get(b.chave)?.conc > 0 && (
-                    <span className="inline-flex items-center gap-1 text-emerald-700" title="Entradas do período já conciliadas com saídas">
-                      <CheckCircle2 className="h-3 w-3" /> Entradas conciliadas {formatCurrency(resumoConciliacao.get(b.chave).conc)}
-                    </span>
-                  )}
-                  {resumoConciliacao.get(b.chave)?.pend > 0 && (
-                    <span className="text-amber-600" title="Entradas do período ainda sem saída conciliada">
-                      A conciliar {formatCurrency(resumoConciliacao.get(b.chave).pend)}
-                    </span>
-                  )}
-                  <span className="text-gray-400">{b.linhas.length} lançamento{b.linhas.length !== 1 ? 's' : ''}</span>
-                </span>
-              </div>
-              <div className="min-h-0 flex-1 overflow-auto overscroll-contain">
-                <table className="w-full text-sm">
-                  <thead className="sticky top-0 z-10">
-                    <tr className="bg-gray-50 border-b border-gray-100 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
-                      <th className="text-left px-5 py-2.5 w-[110px]">Data</th>
-                      <th className="text-center px-2 py-2.5 w-[90px]" title="Marque entradas e saídas e clique em Conciliar valores">Conciliado</th>
-                      <th className="text-left px-3 py-2.5">Histórico</th>
-                      <th className="text-left px-3 py-2.5">Conta</th>
-                      <th className="text-right px-3 py-2.5 w-[140px]">Entrada</th>
-                      <th className="text-right px-3 py-2.5 w-[140px]">Saída</th>
-                      <th className="text-right px-5 py-2.5 w-[150px]">Saldo</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-50">
-                    <tr className="bg-blue-50/30">
-                      <td className="px-5 py-2 text-[12px] text-gray-500 font-mono">{formatDataBR(dataInicial)}</td>
-                      <td className="px-3 py-2 text-[12px] font-semibold text-gray-700" colSpan={5}>
-                        Saldo anterior
-                        {b.semSaldoApi && <span className="ml-2 font-normal text-amber-600" title="A API não informou o saldo desta conta no período; o saldo composto parte de zero.">(sem saldo informado pela API — considerado 0)</span>}
-                      </td>
-                      <td className={`px-5 py-2 text-right font-mono tabular-nums text-[12.5px] font-semibold ${b.saldoAnterior < 0 ? 'text-red-600' : 'text-gray-800'}`}>{formatCurrency(b.saldoAnterior)}</td>
-                    </tr>
-                    {b.dias.map(d => (
-                      <React.Fragment key={d.data}>
-                        <tr className="bg-gray-50 border-t border-gray-200">
-                          <td className="px-5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-600" colSpan={7}>
-                            <span className="inline-flex items-center gap-1.5"><Calendar className="h-3 w-3 text-gray-400" />{formatDataBR(d.data)} · {DIAS_SEMANA_NOME[new Date(`${d.data}T00:00:00`).getDay()] || ''}</span>
-                          </td>
-                        </tr>
-                        {d.linhas.map(l => {
-                          const conc = concLinha(l);
-                          const parcial = conc ? null : turnoParcial(l);
-                          const marcada = selecao.bloco === b.chave && selecao.chaves.includes(l.chaveItem);
-                          const destacada = !!conc && conc.id === destaque;
-                          // Linha conciliada: o clique destaca (ou tira o destaque) da conciliação
-                          // inteira em amarelo; o modal abre pelo ✓ ou pelo ícone de relatório da saída.
-                          // Linha comum: o clique abre o modal, como antes.
-                          return (
-                          <tr key={l.id}
-                            onClick={() => (conc ? setDestaque(d => (d === conc.id ? null : conc.id)) : setDetalheMov(l))}
-                            title={conc ? (destacada ? 'Clique para tirar o destaque' : 'Clique para destacar a conciliação') : undefined}
-                            className={`cursor-pointer ${destacada
-                              ? 'bg-[rgba(253,230,138,0.55)] hover:bg-[rgba(253,230,138,0.75)] dark:bg-[rgba(245,158,11,0.2)] dark:hover:bg-[rgba(245,158,11,0.28)] shadow-[inset_3px_0_0_#f59e0b]'
-                              : marcada ? 'bg-blue-50/70 hover:bg-blue-50' : 'hover:bg-gray-50/70'}`}>
-                            <td className="px-5 py-2 text-[12px] text-gray-600 font-mono whitespace-nowrap">{formatDataBR(l.data)}</td>
-                            <td className="px-2 py-2 text-center" onClick={e => e.stopPropagation()}>
-                              {conc ? (
-                                <button type="button" onClick={() => { setDestaque(conc.id); setDetalheMov(l); }}
-                                  title={`Conciliado${conc.criado_por_nome ? ` por ${conc.criado_por_nome}` : ''} em ${new Date(conc.criado_em).toLocaleDateString('pt-BR')} — clique para ver`}
-                                  className="inline-flex h-6 w-6 items-center justify-center rounded-full text-emerald-600 hover:bg-emerald-50">
-                                  <CheckCircle2 className="h-4 w-4" />
-                                </button>
-                              ) : parcial ? (
-                                <span title={`${parcial.feitas} de ${parcial.total} sangrias deste turno já conciliadas — veja por sangria`}
-                                  className="inline-flex items-center rounded-full bg-amber-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-amber-700">
-                                  {parcial.feitas}/{parcial.total}
-                                </span>
-                              ) : l.chaveItem ? (
-                                <input type="checkbox" checked={marcada} onChange={() => alternarSelecao(b.chave, l)}
-                                  aria-label={`Marcar ${l.tipo === 'credito' ? 'entrada' : 'saída'} de ${formatCurrency(l.valor)} para conciliar`}
-                                  className="h-4 w-4 cursor-pointer rounded border-gray-300 accent-blue-600" />
-                              ) : null}
-                            </td>
-                            <td className="px-3 py-2 text-[12.5px] text-gray-800">
-                              <span className="line-clamp-2">{l.descricao}</span>
-                              {l.sangria && (
-                                <span className="block text-[11px] text-gray-500">
-                                  Sangria {l.sangria.indice}/{l.sangria.total}
-                                  {l.sangria.hora && <> · {l.sangria.data && l.sangria.data !== l.data ? `${formatDataBR(l.sangria.data).slice(0, 5)} ` : ''}{l.sangria.hora}</>}
-                                  {l.sangria.funcionarioNome && <> · {l.sangria.funcionarioNome}</>}
-                                  {l.sangria.coo && <> · COO {l.sangria.coo}</>}
-                                  {l.sangria.observacao && <> · Obs.: {l.sangria.observacao}</>}
-                                </span>
-                              )}
-                              {l.turno && (
-                                <span className="block text-[11px] text-gray-500">
-                                  Turno · {l.turno.sangrias.length} sangria{l.turno.sangrias.length !== 1 ? 's' : ''}
-                                  {(() => { const nomes = [...new Set(l.turno.sangrias.map(x => x.sangria?.funcionarioNome).filter(Boolean))]; return nomes.length ? <> · {nomes.join(', ')}</> : null; })()}
-                                </span>
-                              )}
-                              {l.sangriasNaoConferem && (
-                                <span className="block text-[11px] text-amber-600" title="As sangrias do caixa não somam o valor transferido; por isso a linha mostra o total do turno.">
-                                  Sangrias do caixa somam {formatCurrency(l.sangriasNaoConferem.soma)} ({l.sangriasNaoConferem.qtd}) — mostrando o total
-                                </span>
-                              )}
-                              {l.documento && <span className="text-[10.5px] text-gray-400 font-mono">Doc. {l.documento}</span>}
-                            </td>
-                            <td className="px-3 py-2 text-[12px] text-gray-600">{l.planoNome}</td>
-                            <td className="px-3 py-2 text-right font-mono tabular-nums text-[12.5px] text-emerald-700">{l.tipo === 'credito' ? formatCurrency(l.valor) : ''}</td>
-                            <td className="px-3 py-2 text-right font-mono tabular-nums text-[12.5px] text-red-600 whitespace-nowrap">
-                              {l.tipo === 'debito' && (
-                                <span className="inline-flex items-center justify-end gap-1.5 font-mono tabular-nums">
-                                  {conc && (
-                                    <button type="button" onClick={e => { e.stopPropagation(); setDestaque(conc.id); setDetalheMov(l); }}
-                                      title="Ver as entradas desta saída" aria-label={`Ver as entradas conciliadas com a saída de ${formatCurrency(l.valor)}`}
-                                      className="inline-flex h-6 w-6 items-center justify-center rounded-md text-amber-600 hover:bg-amber-100 dark:text-amber-400 dark:hover:bg-amber-500/20">
-                                      <FileText className="h-3.5 w-3.5" />
-                                    </button>
-                                  )}
-                                  {formatCurrency(l.valor)}
-                                </span>
-                              )}
-                            </td>
-                            <td className={`px-5 py-2 text-right font-mono tabular-nums text-[12.5px] ${l.saldo < 0 ? 'text-red-600' : 'text-gray-800'}`}>{formatCurrency(l.saldo)}</td>
-                          </tr>
-                          );
-                        })}
-                        {/* bg-blue-50/40 não tem conversão no tema escuro do index.css: dark explícito */}
-                        <tr className="bg-blue-50/40 dark:bg-[rgba(47,135,127,0.16)] dark:border-y dark:border-white/5 text-[12px] font-semibold">
-                          <td className="px-5 py-2 text-gray-700" colSpan={4}>Total do dia {formatDataBR(d.data)}</td>
-                          <td className="px-3 py-2 text-right font-mono tabular-nums text-emerald-700">{d.entradas ? formatCurrency(d.entradas) : '—'}</td>
-                          <td className="px-3 py-2 text-right font-mono tabular-nums text-red-600">{d.saidas ? formatCurrency(d.saidas) : '—'}</td>
-                          <td className={`px-5 py-2 text-right font-mono tabular-nums ${d.saldo < 0 ? 'text-red-600' : 'text-gray-900'}`} title="Saldo no fim do dia">{formatCurrency(d.saldo)}</td>
-                        </tr>
-                      </React.Fragment>
-                    ))}
-                  </tbody>
-                  <tfoot className="sticky bottom-0 z-10">
-                    <tr className="border-t border-gray-200 bg-gray-50 text-[12.5px] font-semibold shadow-[0_-1px_0_rgba(0,0,0,0.06)]">
-                      <td className="px-5 py-2.5 text-gray-700" colSpan={4}>Total do período</td>
-                      <td className="px-3 py-2.5 text-right font-mono tabular-nums text-emerald-700">{formatCurrency(b.entradas)}</td>
-                      <td className="px-3 py-2.5 text-right font-mono tabular-nums text-red-600">{formatCurrency(b.saidas)}</td>
-                      <td className={`px-5 py-2.5 text-right font-mono tabular-nums ${b.saldoFinal < 0 ? 'text-red-600' : 'text-gray-900'}`}>{formatCurrency(b.saldoFinal)}</td>
-                    </tr>
-                  </tfoot>
-                </table>
+        {/* Visões em abas; o modo das sangrias fica na mesma linha, à direita */}
+        <AbasPagina rotulo="Visão" ativa={visao} onTrocar={setVisao}
+          abas={[{ id: 'extrato', rotulo: 'Extrato', Icon: Wallet },
+            { id: 'conciliacoes', rotulo: 'Conciliações por depósito', Icon: Layers }]}
+          direita={(
+            <div className="inline-flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">Sangrias</span>
+              <div role="radiogroup" aria-label="Exibir sangrias" className="inline-flex gap-1 rounded-lg bg-gray-100 p-0.5">
+                {[{ k: 'sangria', label: 'Por sangria' }, { k: 'turno', label: 'Agrupadas por turno' }].map(({ k, label }) => (
+                  <button key={k} type="button" role="radio" aria-checked={modoSangria === k}
+                    onClick={() => { if (modoSangria !== k) { setModoSangria(k); limparSelecao(); } }}
+                    title={k === 'turno' ? 'Uma linha por turno; ao conciliar, o turno entra inteiro' : 'Uma linha por sangria; ao conciliar, cada sangria entra separada'}
+                    className={`rounded-md px-3 py-1 text-[12px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+                      modoSangria === k ? 'bg-white font-semibold text-gray-900 shadow-sm ring-1 ring-black/5' : 'font-medium text-gray-500 hover:text-gray-800'}`}>
+                    {label}
+                  </button>
+                ))}
               </div>
             </div>
-          ))}
-        </div>
-        )}
+          )}>
+          {visao === 'conciliacoes' ? (
+            <RelatorioConciliacoes blocos={relatorioConciliacoes} mostrarEmpresa={variasEmpresasRel} de={dataInicial} ate={dataFinal} modoEntradas={modoSangria} />
+          ) : (
+          <div className="space-y-5">
+            {blocosExtrato.map(b => (
+              // Card com altura da janela (abaixo da barra de filtros fixa; 15rem = header + padding
+              // + barra + margens, p/ a página não rolar com uma conta só): fica parado e só as
+              // linhas rolam por dentro; cabeçalho das colunas e "Total do período" ficam presos.
+              <div key={b.chave} className="bg-white rounded-2xl border border-gray-200/60 shadow-sm overflow-hidden flex flex-col max-h-[calc(100dvh-15rem)]">
+                <div className="shrink-0 px-5 py-3 border-b border-gray-100 flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <Wallet className="h-4 w-4 text-blue-500" />
+                  <h3 className="text-sm font-semibold text-gray-800">{b.contaNome}</h3>
+                  {variasEmpresas && (
+                    <span className="inline-flex items-center gap-1 text-[11px] text-gray-500">
+                      <Building2 className="h-3 w-3" /> {b.empresaNome}
+                    </span>
+                  )}
+                  <span className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+                    {resumoConciliacao.get(b.chave)?.conc > 0 && (
+                      <span className="inline-flex items-center gap-1 text-emerald-700" title="Entradas do período já conciliadas com saídas">
+                        <CheckCircle2 className="h-3 w-3" /> Entradas conciliadas {formatCurrency(resumoConciliacao.get(b.chave).conc)}
+                      </span>
+                    )}
+                    {resumoConciliacao.get(b.chave)?.pend > 0 && (
+                      <span className="text-amber-600" title="Entradas do período ainda sem saída conciliada">
+                        A conciliar {formatCurrency(resumoConciliacao.get(b.chave).pend)}
+                      </span>
+                    )}
+                    <span className="text-gray-400">{b.linhas.length} lançamento{b.linhas.length !== 1 ? 's' : ''}</span>
+                  </span>
+                </div>
+                <div className="min-h-0 flex-1 overflow-auto overscroll-contain">
+                  <table className="w-full text-sm">
+                    <thead className="sticky top-0 z-10">
+                      <tr className="bg-gray-50 border-b border-gray-100 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
+                        <th className="text-left px-5 py-2.5 w-[110px]">Data</th>
+                        <th className="text-center px-2 py-2.5 w-[90px]" title="Marque entradas e saídas e clique em Conciliar valores">Conciliado</th>
+                        <th className="text-left px-3 py-2.5">Histórico</th>
+                        <th className="text-left px-3 py-2.5">Conta</th>
+                        <th className="text-right px-3 py-2.5 w-[140px]">Entrada</th>
+                        <th className="text-right px-3 py-2.5 w-[140px]">Saída</th>
+                        <th className="text-right px-5 py-2.5 w-[150px]">Saldo</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-50">
+                      <tr className="bg-blue-50/30">
+                        <td className="px-5 py-2 text-[12px] text-gray-500 font-mono">{formatDataBR(dataInicial)}</td>
+                        <td className="px-3 py-2 text-[12px] font-semibold text-gray-700" colSpan={5}>
+                          Saldo anterior
+                          {b.semSaldoApi && <span className="ml-2 font-normal text-amber-600" title="A API não informou o saldo desta conta no período; o saldo composto parte de zero.">(sem saldo informado pela API — considerado 0)</span>}
+                        </td>
+                        <td className={`px-5 py-2 text-right font-mono tabular-nums text-[12.5px] font-semibold ${b.saldoAnterior < 0 ? 'text-red-600' : 'text-gray-800'}`}>{formatCurrency(b.saldoAnterior)}</td>
+                      </tr>
+                      {b.dias.map(d => (
+                        <React.Fragment key={d.data}>
+                          <tr className="bg-gray-50 border-t border-gray-200">
+                            <td className="px-5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-600" colSpan={7}>
+                              <span className="inline-flex items-center gap-1.5"><Calendar className="h-3 w-3 text-gray-400" />{formatDataBR(d.data)} · {DIAS_SEMANA_NOME[new Date(`${d.data}T00:00:00`).getDay()] || ''}</span>
+                            </td>
+                          </tr>
+                          {d.linhas.map(l => {
+                            const conc = concLinha(l);
+                            const parcial = conc ? null : turnoParcial(l);
+                            const marcada = selecao.bloco === b.chave && selecao.chaves.includes(l.chaveItem);
+                            const destacada = !!conc && conc.id === destaque;
+                            // Linha conciliada: o clique destaca (ou tira o destaque) da conciliação
+                            // inteira em amarelo; o modal abre pelo ✓ ou pelo ícone de relatório da saída.
+                            // Linha comum: o clique abre o modal, como antes.
+                            return (
+                            <tr key={l.id}
+                              onClick={() => (conc ? setDestaque(d => (d === conc.id ? null : conc.id)) : setDetalheMov(l))}
+                              title={conc ? (destacada ? 'Clique para tirar o destaque' : 'Clique para destacar a conciliação') : undefined}
+                              className={`cursor-pointer ${destacada
+                                ? 'bg-[rgba(253,230,138,0.55)] hover:bg-[rgba(253,230,138,0.75)] dark:bg-[rgba(245,158,11,0.2)] dark:hover:bg-[rgba(245,158,11,0.28)] shadow-[inset_3px_0_0_#f59e0b]'
+                                : marcada ? 'bg-blue-50/70 hover:bg-blue-50' : 'hover:bg-gray-50/70'}`}>
+                              <td className="px-5 py-2 text-[12px] text-gray-600 font-mono whitespace-nowrap">{formatDataBR(l.data)}</td>
+                              <td className="px-2 py-2 text-center" onClick={e => e.stopPropagation()}>
+                                {conc ? (
+                                  <button type="button" onClick={() => { setDestaque(conc.id); setDetalheMov(l); }}
+                                    title={`Conciliado${conc.criado_por_nome ? ` por ${conc.criado_por_nome}` : ''} em ${new Date(conc.criado_em).toLocaleDateString('pt-BR')} — clique para ver`}
+                                    className="inline-flex h-6 w-6 items-center justify-center rounded-full text-emerald-600 hover:bg-emerald-50">
+                                    <CheckCircle2 className="h-4 w-4" />
+                                  </button>
+                                ) : parcial ? (
+                                  <span title={`${parcial.feitas} de ${parcial.total} sangrias deste turno já conciliadas — veja por sangria`}
+                                    className="inline-flex items-center rounded-full bg-amber-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-amber-700">
+                                    {parcial.feitas}/{parcial.total}
+                                  </span>
+                                ) : l.chaveItem ? (
+                                  <input type="checkbox" checked={marcada} onChange={() => alternarSelecao(b.chave, l)}
+                                    aria-label={`Marcar ${l.tipo === 'credito' ? 'entrada' : 'saída'} de ${formatCurrency(l.valor)} para conciliar`}
+                                    className="h-4 w-4 cursor-pointer rounded border-gray-300 accent-blue-600" />
+                                ) : null}
+                              </td>
+                              <td className="px-3 py-2 text-[12.5px] text-gray-800">
+                                <span className="line-clamp-2">{l.descricao}</span>
+                                {l.sangria && (
+                                  <span className="block text-[11px] text-gray-500">
+                                    Sangria {l.sangria.indice}/{l.sangria.total}
+                                    {l.sangria.hora && <> · {l.sangria.data && l.sangria.data !== l.data ? `${formatDataBR(l.sangria.data).slice(0, 5)} ` : ''}{l.sangria.hora}</>}
+                                    {l.sangria.funcionarioNome && <> · {l.sangria.funcionarioNome}</>}
+                                    {l.sangria.coo && <> · COO {l.sangria.coo}</>}
+                                    {l.sangria.observacao && <> · Obs.: {l.sangria.observacao}</>}
+                                  </span>
+                                )}
+                                {l.turno && (
+                                  <span className="block text-[11px] text-gray-500">
+                                    Turno · {l.turno.sangrias.length} sangria{l.turno.sangrias.length !== 1 ? 's' : ''}
+                                    {(() => { const nomes = [...new Set(l.turno.sangrias.map(x => x.sangria?.funcionarioNome).filter(Boolean))]; return nomes.length ? <> · {nomes.join(', ')}</> : null; })()}
+                                  </span>
+                                )}
+                                {l.sangriasNaoConferem && (
+                                  <span className="block text-[11px] text-amber-600" title="As sangrias do caixa não somam o valor transferido; por isso a linha mostra o total do turno.">
+                                    Sangrias do caixa somam {formatCurrency(l.sangriasNaoConferem.soma)} ({l.sangriasNaoConferem.qtd}) — mostrando o total
+                                  </span>
+                                )}
+                                {l.documento && <span className="text-[10.5px] text-gray-400 font-mono">Doc. {l.documento}</span>}
+                              </td>
+                              <td className="px-3 py-2 text-[12px] text-gray-600">{l.planoNome}</td>
+                              <td className="px-3 py-2 text-right font-mono tabular-nums text-[12.5px] text-emerald-700">{l.tipo === 'credito' ? formatCurrency(l.valor) : ''}</td>
+                              <td className="px-3 py-2 text-right font-mono tabular-nums text-[12.5px] text-red-600 whitespace-nowrap">
+                                {l.tipo === 'debito' && (
+                                  <span className="inline-flex items-center justify-end gap-1.5 font-mono tabular-nums">
+                                    {conc && (
+                                      <button type="button" onClick={e => { e.stopPropagation(); setDestaque(conc.id); setDetalheMov(l); }}
+                                        title="Ver as entradas desta saída" aria-label={`Ver as entradas conciliadas com a saída de ${formatCurrency(l.valor)}`}
+                                        className="inline-flex h-6 w-6 items-center justify-center rounded-md text-amber-600 hover:bg-amber-100 dark:text-amber-400 dark:hover:bg-amber-500/20">
+                                        <FileText className="h-3.5 w-3.5" />
+                                      </button>
+                                    )}
+                                    {formatCurrency(l.valor)}
+                                  </span>
+                                )}
+                              </td>
+                              <td className={`px-5 py-2 text-right font-mono tabular-nums text-[12.5px] ${l.saldo < 0 ? 'text-red-600' : 'text-gray-800'}`}>{formatCurrency(l.saldo)}</td>
+                            </tr>
+                            );
+                          })}
+                          {/* bg-blue-50/40 não tem conversão no tema escuro do index.css: dark explícito */}
+                          <tr className="bg-blue-50/40 dark:bg-[rgba(47,135,127,0.16)] dark:border-y dark:border-white/5 text-[12px] font-semibold">
+                            <td className="px-5 py-2 text-gray-700" colSpan={4}>Total do dia {formatDataBR(d.data)}</td>
+                            <td className="px-3 py-2 text-right font-mono tabular-nums text-emerald-700">{d.entradas ? formatCurrency(d.entradas) : '—'}</td>
+                            <td className="px-3 py-2 text-right font-mono tabular-nums text-red-600">{d.saidas ? formatCurrency(d.saidas) : '—'}</td>
+                            <td className={`px-5 py-2 text-right font-mono tabular-nums ${d.saldo < 0 ? 'text-red-600' : 'text-gray-900'}`} title="Saldo no fim do dia">{formatCurrency(d.saldo)}</td>
+                          </tr>
+                        </React.Fragment>
+                      ))}
+                    </tbody>
+                    <tfoot className="sticky bottom-0 z-10">
+                      <tr className="border-t border-gray-200 bg-gray-50 text-[12.5px] font-semibold shadow-[0_-1px_0_rgba(0,0,0,0.06)]">
+                        <td className="px-5 py-2.5 text-gray-700" colSpan={4}>Total do período</td>
+                        <td className="px-3 py-2.5 text-right font-mono tabular-nums text-emerald-700">{formatCurrency(b.entradas)}</td>
+                        <td className="px-3 py-2.5 text-right font-mono tabular-nums text-red-600">{formatCurrency(b.saidas)}</td>
+                        <td className={`px-5 py-2.5 text-right font-mono tabular-nums ${b.saldoFinal < 0 ? 'text-red-600' : 'text-gray-900'}`}>{formatCurrency(b.saldoFinal)}</td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              </div>
+            ))}
+          </div>
+          )}
+        </AbasPagina>
         </>
       )}
 

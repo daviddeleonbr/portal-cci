@@ -13,6 +13,7 @@ import {
 import {
   pad, ymd, fmtDataHora, ehTabelaCaixa, camposDetalhe, camposAlterados, tituloCaixa, CAMPOS_INCLUSAO, buscarAlteracoesCaixasWebposto,
 } from '../../services/alteracoesCaixasWebpostoService';
+import FiltrosFlutuantes from '../ui/FiltrosFlutuantes';
 
 const ontem = () => { const d = new Date(); d.setDate(d.getDate() - 1); return ymd(d); };
 const OPERACAO = {
@@ -164,6 +165,7 @@ export default function AlteracoesCaixasWebposto({ chave, empresas = [], labelEm
 
   return (
     <div className="space-y-4">
+      <FiltrosFlutuantes>
       <div className="flex flex-wrap items-end gap-3">
         <div>
           <label className={lbl}>Dia do caixa</label>
@@ -183,6 +185,7 @@ export default function AlteracoesCaixasWebposto({ chave, empresas = [], labelEm
           Buscar
         </button>
       </div>
+      </FiltrosFlutuantes>
 
       {semUsuario && (
         <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import PageHeader from '../../../components/ui/PageHeader';
+import FiltrosFlutuantes from '../../../components/ui/FiltrosFlutuantes';
 import { useClienteSession } from '../../../hooks/useAuth';
 import * as mapService from '../../../services/mapeamentoService';
 import * as qualityApi from '../../../services/qualityApiService';
@@ -643,6 +644,7 @@ export default function ClienteDashboard() {
           <Calendar className="h-3 w-3" /> Mês corrente
         </span>
         {empresasDisponiveis.length > 1 && (
+          <FiltrosFlutuantes rotulo="Empresas">
           <EmpresaMultiSelect
             clientesRede={empresasDisponiveis}
             selecionadas={empresasSelIds}
@@ -655,6 +657,7 @@ export default function ClienteDashboard() {
               prev.size === empresasDisponiveis.length ? new Set() : new Set(empresasDisponiveis.map(c => c.id))
             )}
           />
+          </FiltrosFlutuantes>
         )}
         <IndicadorAtualizacao pagina={chavePaginaDash} chaveApiId={chaveApiIdAtiva} />
       </PageHeader>

@@ -1,7 +1,8 @@
 @import "tailwindcss";
 
 /* Habilita dark mode via classe (.dark no html) no Tailwind v4 */
-@custom-variant dark (&:where(.dark, .dark *));
+/* `dark:` não vale dentro de .folha-clara (documentos que são folha branca) */
+@custom-variant dark (&:where(.dark, .dark *):not(:where(.folha-clara, .folha-clara *)));
 
 @font-face {
   font-family: 'Geist';
@@ -157,10 +158,44 @@ input, select, textarea, button {
 /* Fundo geral do app + vignette (usa CSS custom para alternar com dark) */
 .app-bg { background-color: #f8fafc; }
 .app-vignette { background: linear-gradient(to bottom, transparent, transparent, rgba(255,255,255,0.4)); }
-html.dark .app-bg { background-color: #0b1220; }
-html.dark .app-vignette { background: linear-gradient(to bottom, transparent, transparent, rgba(11, 18, 32, 0.55)); }
+html.dark .app-bg:not(:where(.folha-clara, .folha-clara *)) { background-color: #0b1220; }
+html.dark .app-vignette:not(:where(.folha-clara, .folha-clara *)) { background: linear-gradient(to bottom, transparent, transparent, rgba(11, 18, 32, 0.55)); }
 /* Portal do cliente: cinza claro liso (slate-100) — os cards brancos destacam do fundo */
 html:not(.dark) .app-bg-cliente { background-color: #f1f5f9; }
+
+/* Folha clara: documento que é uma folha branca (contrato, relatórios para
+   imprimir) fica claro mesmo no tema escuro — as regras `html.dark …` deste
+   arquivo e a variante `dark:` ignoram tudo dentro de .folha-clara. */
+.folha-clara { color-scheme: light; color: #111827; }
+
+/* Moldura do conteúdo (MolduraConteudo.jsx): a sombra pinta, com a cor do
+   menu/cabeçalho (bg-white → #1e293b no escuro), tudo fora do painel. */
+.moldura-conteudo { box-shadow: 0 0 0 100vmax #ffffff; border-color: rgba(226, 232, 240, 0.9); }
+html.dark .moldura-conteudo:not(:where(.folha-clara, .folha-clara *)) { box-shadow: 0 0 0 100vmax #1e293b; border-color: rgba(51, 65, 85, 0.6); }
+
+/* Abas padrão (AbasPagina, com painel): curvas côncavas na base da aba ativa,
+   ligando-a ao painel. Cada canto é um quadradinho com o canto arredondado e uma
+   sombra na cor do painel que preenche o lado de fora da curva; a borda segue a
+   curva e emenda na borda da aba e na do painel (-1px p/ coincidir as linhas).
+   Fundo/borda iguais ao FUNDO e às bordas do AbasPagina.jsx. */
+.aba-pasta-ativa { --aba-fundo: #ffffff; --aba-borda: rgba(229, 231, 235, 0.8); }
+html.dark .aba-pasta-ativa:not(:where(.folha-clara, .folha-clara *)) { --aba-fundo: #172133; --aba-borda: rgba(51, 65, 85, 0.7); }
+.aba-pasta-ativa::before, .aba-pasta-ativa::after {
+  content: ''; position: absolute; bottom: 0; width: 10px; height: 10px; pointer-events: none;
+  border-bottom: 1px solid var(--aba-borda);
+}
+.aba-pasta-ativa::before {
+  left: -10px; border-right: 1px solid var(--aba-borda); border-bottom-right-radius: 10px;
+  box-shadow: 5px 5px 0 5px var(--aba-fundo);
+  margin-left: 1px;
+}
+.aba-pasta-ativa::after {
+  right: -10px; border-left: 1px solid var(--aba-borda); border-bottom-left-radius: 10px;
+  box-shadow: -5px 5px 0 5px var(--aba-fundo);
+  margin-right: 1px;
+}
+/* 1ª aba: o canto do painel embaixo dela é reto — sem curva à esquerda */
+.aba-pasta-ativa:first-child::before { display: none; }
 
 /* Navegação das sidebars (admin/cliente): rola sem mostrar a barra — senão, com a
    sidebar recolhida (64px), a barra come a lateral direita e desalinha os ícones.
@@ -208,130 +243,130 @@ html.dark body {
 /* ─── Backgrounds ───────────────────────────────── */
 /* Cards no dark ficam FLAT (sem degradê vertical). O gradiente vazava por trás
    de linhas translúcidas (ex.: tabela DRE) criando tom desigual. */
-html.dark .bg-white { background-color: #1e293b !important; background-image: none !important; }
+html.dark .bg-white:not(:where(.folha-clara, .folha-clara *)) { background-color: #1e293b !important; background-image: none !important; }
 /* variantes de bg-white com opacidade (bg-white/60, bg-white/80, etc.) */
-html.dark .bg-white\/40, html.dark .bg-white\/50, html.dark .bg-white\/60, html.dark .bg-white\/70, html.dark .bg-white\/80, html.dark .bg-white\/90, html.dark .bg-white\/95 {
+html.dark .bg-white\/40:not(:where(.folha-clara, .folha-clara *)), html.dark .bg-white\/50:not(:where(.folha-clara, .folha-clara *)), html.dark .bg-white\/60:not(:where(.folha-clara, .folha-clara *)), html.dark .bg-white\/70:not(:where(.folha-clara, .folha-clara *)), html.dark .bg-white\/80:not(:where(.folha-clara, .folha-clara *)), html.dark .bg-white\/90:not(:where(.folha-clara, .folha-clara *)), html.dark .bg-white\/95:not(:where(.folha-clara, .folha-clara *)) {
   background-color: rgba(30, 41, 59, 0.85) !important;
   background-image: none !important;
 }
-html.dark input.bg-white, html.dark select.bg-white, html.dark textarea.bg-white, html.dark button.bg-white {
+html.dark input.bg-white:not(:where(.folha-clara, .folha-clara *)), html.dark select.bg-white:not(:where(.folha-clara, .folha-clara *)), html.dark textarea.bg-white:not(:where(.folha-clara, .folha-clara *)), html.dark button.bg-white:not(:where(.folha-clara, .folha-clara *)) {
   background-color: #0f172a !important;
   background-image: none !important;
   color: #e2e8f0;
 }
-html.dark .bg-gray-50, html.dark .bg-slate-50 { background-color: #0f172a !important; }
-html.dark .bg-gray-100, html.dark .bg-slate-100 { background-color: #1e293b !important; }
-html.dark .bg-gray-200 { background-color: #334155 !important; }
-html.dark .bg-gray-900 { background-color: #f1f5f9 !important; color: #0f172a !important; }
+html.dark .bg-gray-50:not(:where(.folha-clara, .folha-clara *)), html.dark .bg-slate-50:not(:where(.folha-clara, .folha-clara *)) { background-color: #0f172a !important; }
+html.dark .bg-gray-100:not(:where(.folha-clara, .folha-clara *)), html.dark .bg-slate-100:not(:where(.folha-clara, .folha-clara *)) { background-color: #1e293b !important; }
+html.dark .bg-gray-200:not(:where(.folha-clara, .folha-clara *)) { background-color: #334155 !important; }
+html.dark .bg-gray-900:not(:where(.folha-clara, .folha-clara *)) { background-color: #f1f5f9 !important; color: #0f172a !important; }
 
-html.dark .bg-gray-50\/30, html.dark .bg-gray-50\/40, html.dark .bg-gray-50\/50, html.dark .bg-gray-50\/60, html.dark .bg-gray-50\/80 { background-color: rgba(15, 23, 42, 0.55) !important; }
-html.dark .bg-gray-100\/50, html.dark .bg-gray-100\/60, html.dark .bg-gray-100\/80 { background-color: rgba(30, 41, 59, 0.7) !important; }
-html.dark .hover\:bg-gray-50:hover, html.dark .hover\:bg-gray-50\/50:hover, html.dark .hover\:bg-gray-50\/30:hover { background-color: rgba(51, 65, 85, 0.35) !important; }
-html.dark .hover\:bg-gray-100:hover, html.dark .hover\:bg-gray-100\/60:hover { background-color: rgba(51, 65, 85, 0.5) !important; }
+html.dark .bg-gray-50\/30:not(:where(.folha-clara, .folha-clara *)), html.dark .bg-gray-50\/40:not(:where(.folha-clara, .folha-clara *)), html.dark .bg-gray-50\/50:not(:where(.folha-clara, .folha-clara *)), html.dark .bg-gray-50\/60:not(:where(.folha-clara, .folha-clara *)), html.dark .bg-gray-50\/80:not(:where(.folha-clara, .folha-clara *)) { background-color: rgba(15, 23, 42, 0.55) !important; }
+html.dark .bg-gray-100\/50:not(:where(.folha-clara, .folha-clara *)), html.dark .bg-gray-100\/60:not(:where(.folha-clara, .folha-clara *)), html.dark .bg-gray-100\/80:not(:where(.folha-clara, .folha-clara *)) { background-color: rgba(30, 41, 59, 0.7) !important; }
+html.dark .hover\:bg-gray-50:hover:not(:where(.folha-clara, .folha-clara *)), html.dark .hover\:bg-gray-50\/50:hover:not(:where(.folha-clara, .folha-clara *)), html.dark .hover\:bg-gray-50\/30:hover:not(:where(.folha-clara, .folha-clara *)) { background-color: rgba(51, 65, 85, 0.35) !important; }
+html.dark .hover\:bg-gray-100:hover:not(:where(.folha-clara, .folha-clara *)), html.dark .hover\:bg-gray-100\/60:hover:not(:where(.folha-clara, .folha-clara *)) { background-color: rgba(51, 65, 85, 0.5) !important; }
 
 /* Cores sutis (blue-50, emerald-50, etc.) ficam com opacidade menor para nao ofuscar */
-html.dark .bg-blue-50,     html.dark .bg-blue-50\/30,     html.dark .bg-blue-50\/50,     html.dark .bg-blue-50\/60     { background-color: rgba(47, 135, 127, 0.12) !important; color: #8cbfb9 !important; }
-html.dark .bg-emerald-50,  html.dark .bg-emerald-50\/30,  html.dark .bg-emerald-50\/40,  html.dark .bg-emerald-50\/50  { background-color: rgba(47, 135, 127, 0.13) !important; color: #8cbfb9 !important; }
-html.dark .bg-red-50,      html.dark .bg-red-50\/30,      html.dark .bg-red-50\/40,      html.dark .bg-red-50\/50      { background-color: rgba(239, 68, 68, 0.13) !important; color: #fca5a5 !important; }
-html.dark .bg-amber-50,    html.dark .bg-amber-50\/30,    html.dark .bg-amber-50\/40,    html.dark .bg-amber-50\/50    { background-color: rgba(245, 158, 11, 0.13) !important; color: #fcd34d !important; }
-html.dark .bg-orange-50,   html.dark .bg-orange-50\/30,   html.dark .bg-orange-50\/40,   html.dark .bg-orange-50\/50   { background-color: rgba(249, 115, 22, 0.13) !important; color: #fdba74 !important; }
-html.dark .bg-violet-50,   html.dark .bg-violet-50\/30,   html.dark .bg-violet-50\/40,   html.dark .bg-violet-50\/50,
-html.dark .bg-purple-50,   html.dark .bg-purple-50\/30,   html.dark .bg-purple-50\/40,   html.dark .bg-purple-50\/50   { background-color: rgba(139, 92, 246, 0.13) !important; color: #c4b5fd !important; }
-html.dark .bg-cyan-50,     html.dark .bg-cyan-50\/30,     html.dark .bg-cyan-50\/40,     html.dark .bg-cyan-50\/50     { background-color: rgba(6, 182, 212, 0.13) !important; color: #67e8f9 !important; }
-html.dark .bg-indigo-50,   html.dark .bg-indigo-50\/30,   html.dark .bg-indigo-50\/40,   html.dark .bg-indigo-50\/50   { background-color: rgba(99, 102, 241, 0.13) !important; color: #a5b4fc !important; }
-html.dark .bg-slate-50\/50 { background-color: rgba(30, 41, 59, 0.5) !important; }
+html.dark .bg-blue-50:not(:where(.folha-clara, .folha-clara *)),     html.dark .bg-blue-50\/30:not(:where(.folha-clara, .folha-clara *)),     html.dark .bg-blue-50\/50:not(:where(.folha-clara, .folha-clara *)),     html.dark .bg-blue-50\/60:not(:where(.folha-clara, .folha-clara *))     { background-color: rgba(47, 135, 127, 0.12) !important; color: #8cbfb9 !important; }
+html.dark .bg-emerald-50:not(:where(.folha-clara, .folha-clara *)),  html.dark .bg-emerald-50\/30:not(:where(.folha-clara, .folha-clara *)),  html.dark .bg-emerald-50\/40:not(:where(.folha-clara, .folha-clara *)),  html.dark .bg-emerald-50\/50:not(:where(.folha-clara, .folha-clara *))  { background-color: rgba(47, 135, 127, 0.13) !important; color: #8cbfb9 !important; }
+html.dark .bg-red-50:not(:where(.folha-clara, .folha-clara *)),      html.dark .bg-red-50\/30:not(:where(.folha-clara, .folha-clara *)),      html.dark .bg-red-50\/40:not(:where(.folha-clara, .folha-clara *)),      html.dark .bg-red-50\/50:not(:where(.folha-clara, .folha-clara *))      { background-color: rgba(239, 68, 68, 0.13) !important; color: #fca5a5 !important; }
+html.dark .bg-amber-50:not(:where(.folha-clara, .folha-clara *)),    html.dark .bg-amber-50\/30:not(:where(.folha-clara, .folha-clara *)),    html.dark .bg-amber-50\/40:not(:where(.folha-clara, .folha-clara *)),    html.dark .bg-amber-50\/50:not(:where(.folha-clara, .folha-clara *))    { background-color: rgba(245, 158, 11, 0.13) !important; color: #fcd34d !important; }
+html.dark .bg-orange-50:not(:where(.folha-clara, .folha-clara *)),   html.dark .bg-orange-50\/30:not(:where(.folha-clara, .folha-clara *)),   html.dark .bg-orange-50\/40:not(:where(.folha-clara, .folha-clara *)),   html.dark .bg-orange-50\/50:not(:where(.folha-clara, .folha-clara *))   { background-color: rgba(249, 115, 22, 0.13) !important; color: #fdba74 !important; }
+html.dark .bg-violet-50:not(:where(.folha-clara, .folha-clara *)),   html.dark .bg-violet-50\/30:not(:where(.folha-clara, .folha-clara *)),   html.dark .bg-violet-50\/40:not(:where(.folha-clara, .folha-clara *)),   html.dark .bg-violet-50\/50:not(:where(.folha-clara, .folha-clara *)),
+html.dark .bg-purple-50:not(:where(.folha-clara, .folha-clara *)),   html.dark .bg-purple-50\/30:not(:where(.folha-clara, .folha-clara *)),   html.dark .bg-purple-50\/40:not(:where(.folha-clara, .folha-clara *)),   html.dark .bg-purple-50\/50:not(:where(.folha-clara, .folha-clara *))   { background-color: rgba(139, 92, 246, 0.13) !important; color: #c4b5fd !important; }
+html.dark .bg-cyan-50:not(:where(.folha-clara, .folha-clara *)),     html.dark .bg-cyan-50\/30:not(:where(.folha-clara, .folha-clara *)),     html.dark .bg-cyan-50\/40:not(:where(.folha-clara, .folha-clara *)),     html.dark .bg-cyan-50\/50:not(:where(.folha-clara, .folha-clara *))     { background-color: rgba(6, 182, 212, 0.13) !important; color: #67e8f9 !important; }
+html.dark .bg-indigo-50:not(:where(.folha-clara, .folha-clara *)),   html.dark .bg-indigo-50\/30:not(:where(.folha-clara, .folha-clara *)),   html.dark .bg-indigo-50\/40:not(:where(.folha-clara, .folha-clara *)),   html.dark .bg-indigo-50\/50:not(:where(.folha-clara, .folha-clara *))   { background-color: rgba(99, 102, 241, 0.13) !important; color: #a5b4fc !important; }
+html.dark .bg-slate-50\/50:not(:where(.folha-clara, .folha-clara *)) { background-color: rgba(30, 41, 59, 0.5) !important; }
 
 /* ─── Borders ───────────────────────────────────── */
-html.dark .border-gray-50, html.dark .border-gray-100, html.dark .border-gray-150 { border-color: #263244 !important; }
-html.dark .border-gray-200, html.dark .border-gray-300 { border-color: #334155 !important; }
-html.dark .border-gray-200\/50, html.dark .border-gray-200\/60, html.dark .border-gray-200\/70 { border-color: rgba(51, 65, 85, 0.6) !important; }
-html.dark .border-gray-100\/60 { border-color: rgba(38, 50, 68, 0.6) !important; }
+html.dark .border-gray-50:not(:where(.folha-clara, .folha-clara *)), html.dark .border-gray-100:not(:where(.folha-clara, .folha-clara *)), html.dark .border-gray-150:not(:where(.folha-clara, .folha-clara *)) { border-color: #263244 !important; }
+html.dark .border-gray-200:not(:where(.folha-clara, .folha-clara *)), html.dark .border-gray-300:not(:where(.folha-clara, .folha-clara *)) { border-color: #334155 !important; }
+html.dark .border-gray-200\/50:not(:where(.folha-clara, .folha-clara *)), html.dark .border-gray-200\/60:not(:where(.folha-clara, .folha-clara *)), html.dark .border-gray-200\/70:not(:where(.folha-clara, .folha-clara *)) { border-color: rgba(51, 65, 85, 0.6) !important; }
+html.dark .border-gray-100\/60:not(:where(.folha-clara, .folha-clara *)) { border-color: rgba(38, 50, 68, 0.6) !important; }
 /* Tailwind v4 aplica o divisor como border-bottom em `> :not(:last-child)`
    (todas as linhas menos a ÚLTIMA). O seletor v3 `> * + *` deixava a 1ª linha
    de fora → o bottom dela ficava com a cor clara original. */
-html.dark .divide-gray-50 > :not(:last-child), html.dark .divide-gray-100 > :not(:last-child),
-html.dark .divide-gray-50 > * + *, html.dark .divide-gray-100 > * + * { border-color: #263244 !important; }
-html.dark .divide-gray-200 > :not(:last-child), html.dark .divide-gray-200 > * + *,
-html.dark .divide-slate-100 > :not(:last-child), html.dark .divide-slate-200 > :not(:last-child) { border-color: #334155 !important; }
+html.dark .divide-gray-50 > :not(:last-child):not(:where(.folha-clara, .folha-clara *)), html.dark .divide-gray-100 > :not(:last-child):not(:where(.folha-clara, .folha-clara *)),
+html.dark .divide-gray-50 > * + *:not(:where(.folha-clara, .folha-clara *)), html.dark .divide-gray-100 > * + *:not(:where(.folha-clara, .folha-clara *)) { border-color: #263244 !important; }
+html.dark .divide-gray-200 > :not(:last-child):not(:where(.folha-clara, .folha-clara *)), html.dark .divide-gray-200 > * + *:not(:where(.folha-clara, .folha-clara *)),
+html.dark .divide-slate-100 > :not(:last-child):not(:where(.folha-clara, .folha-clara *)), html.dark .divide-slate-200 > :not(:last-child):not(:where(.folha-clara, .folha-clara *)) { border-color: #334155 !important; }
 
-html.dark .border-blue-100    { border-color: rgba(47, 135, 127, 0.3) !important; }
-html.dark .border-blue-200, html.dark .border-blue-200\/60 { border-color: rgba(47, 135, 127, 0.45) !important; }
-html.dark .border-blue-500    { border-color: #2f877f !important; }
-html.dark .border-emerald-100 { border-color: rgba(47, 135, 127, 0.3) !important; }
-html.dark .border-emerald-200, html.dark .border-emerald-200\/60 { border-color: rgba(47, 135, 127, 0.45) !important; }
-html.dark .border-red-100     { border-color: rgba(239, 68, 68, 0.3) !important; }
-html.dark .border-red-200     { border-color: rgba(239, 68, 68, 0.45) !important; }
-html.dark .border-amber-100   { border-color: rgba(245, 158, 11, 0.3) !important; }
-html.dark .border-amber-200   { border-color: rgba(245, 158, 11, 0.45) !important; }
-html.dark .border-orange-100  { border-color: rgba(249, 115, 22, 0.3) !important; }
-html.dark .border-orange-200  { border-color: rgba(249, 115, 22, 0.45) !important; }
-html.dark .border-violet-100, html.dark .border-purple-100  { border-color: rgba(139, 92, 246, 0.3) !important; }
-html.dark .border-violet-200, html.dark .border-purple-200  { border-color: rgba(139, 92, 246, 0.45) !important; }
+html.dark .border-blue-100:not(:where(.folha-clara, .folha-clara *))    { border-color: rgba(47, 135, 127, 0.3) !important; }
+html.dark .border-blue-200:not(:where(.folha-clara, .folha-clara *)), html.dark .border-blue-200\/60:not(:where(.folha-clara, .folha-clara *)) { border-color: rgba(47, 135, 127, 0.45) !important; }
+html.dark .border-blue-500:not(:where(.folha-clara, .folha-clara *))    { border-color: #2f877f !important; }
+html.dark .border-emerald-100:not(:where(.folha-clara, .folha-clara *)) { border-color: rgba(47, 135, 127, 0.3) !important; }
+html.dark .border-emerald-200:not(:where(.folha-clara, .folha-clara *)), html.dark .border-emerald-200\/60:not(:where(.folha-clara, .folha-clara *)) { border-color: rgba(47, 135, 127, 0.45) !important; }
+html.dark .border-red-100:not(:where(.folha-clara, .folha-clara *))     { border-color: rgba(239, 68, 68, 0.3) !important; }
+html.dark .border-red-200:not(:where(.folha-clara, .folha-clara *))     { border-color: rgba(239, 68, 68, 0.45) !important; }
+html.dark .border-amber-100:not(:where(.folha-clara, .folha-clara *))   { border-color: rgba(245, 158, 11, 0.3) !important; }
+html.dark .border-amber-200:not(:where(.folha-clara, .folha-clara *))   { border-color: rgba(245, 158, 11, 0.45) !important; }
+html.dark .border-orange-100:not(:where(.folha-clara, .folha-clara *))  { border-color: rgba(249, 115, 22, 0.3) !important; }
+html.dark .border-orange-200:not(:where(.folha-clara, .folha-clara *))  { border-color: rgba(249, 115, 22, 0.45) !important; }
+html.dark .border-violet-100:not(:where(.folha-clara, .folha-clara *)), html.dark .border-purple-100:not(:where(.folha-clara, .folha-clara *))  { border-color: rgba(139, 92, 246, 0.3) !important; }
+html.dark .border-violet-200:not(:where(.folha-clara, .folha-clara *)), html.dark .border-purple-200:not(:where(.folha-clara, .folha-clara *))  { border-color: rgba(139, 92, 246, 0.45) !important; }
 
 /* ─── Textos (gray-*) ───────────────────────────── */
-html.dark .text-gray-900 { color: #f1f5f9 !important; }
-html.dark .text-gray-800 { color: #e2e8f0 !important; }
-html.dark .text-gray-700 { color: #cbd5e1 !important; }
-html.dark .text-gray-600 { color: #94a3b8 !important; }
-html.dark .text-gray-500 { color: #94a3b8 !important; }
-html.dark .text-gray-400 { color: #64748b !important; }
-html.dark .text-gray-300 { color: #475569 !important; }
-html.dark .text-gray-200 { color: #334155 !important; }
-html.dark .text-slate-900 { color: #f1f5f9 !important; }
-html.dark .text-slate-800 { color: #e2e8f0 !important; }
-html.dark .text-slate-700 { color: #cbd5e1 !important; }
-html.dark .text-slate-500 { color: #94a3b8 !important; }
-html.dark .text-black { color: #e2e8f0 !important; }
+html.dark .text-gray-900:not(:where(.folha-clara, .folha-clara *)) { color: #f1f5f9 !important; }
+html.dark .text-gray-800:not(:where(.folha-clara, .folha-clara *)) { color: #e2e8f0 !important; }
+html.dark .text-gray-700:not(:where(.folha-clara, .folha-clara *)) { color: #cbd5e1 !important; }
+html.dark .text-gray-600:not(:where(.folha-clara, .folha-clara *)) { color: #94a3b8 !important; }
+html.dark .text-gray-500:not(:where(.folha-clara, .folha-clara *)) { color: #94a3b8 !important; }
+html.dark .text-gray-400:not(:where(.folha-clara, .folha-clara *)) { color: #64748b !important; }
+html.dark .text-gray-300:not(:where(.folha-clara, .folha-clara *)) { color: #475569 !important; }
+html.dark .text-gray-200:not(:where(.folha-clara, .folha-clara *)) { color: #334155 !important; }
+html.dark .text-slate-900:not(:where(.folha-clara, .folha-clara *)) { color: #f1f5f9 !important; }
+html.dark .text-slate-800:not(:where(.folha-clara, .folha-clara *)) { color: #e2e8f0 !important; }
+html.dark .text-slate-700:not(:where(.folha-clara, .folha-clara *)) { color: #cbd5e1 !important; }
+html.dark .text-slate-500:not(:where(.folha-clara, .folha-clara *)) { color: #94a3b8 !important; }
+html.dark .text-black:not(:where(.folha-clara, .folha-clara *)) { color: #e2e8f0 !important; }
 
 /* Textos coloridos ficam um pouco mais claros (legibilidade em fundo escuro) */
-html.dark .text-blue-600, html.dark .text-blue-700 { color: #8cbfb9 !important; }
-html.dark .text-emerald-600, html.dark .text-emerald-700, html.dark .text-emerald-800 { color: #8cbfb9 !important; }
-html.dark .text-red-500, html.dark .text-red-600, html.dark .text-red-700 { color: #fca5a5 !important; }
-html.dark .text-amber-600, html.dark .text-amber-700, html.dark .text-amber-800 { color: #fcd34d !important; }
-html.dark .text-orange-500, html.dark .text-orange-600, html.dark .text-orange-700 { color: #fdba74 !important; }
-html.dark .text-violet-600, html.dark .text-violet-700, html.dark .text-violet-800, html.dark .text-purple-600, html.dark .text-purple-700 { color: #c4b5fd !important; }
-html.dark .text-cyan-600, html.dark .text-cyan-700 { color: #67e8f9 !important; }
-html.dark .text-indigo-600, html.dark .text-indigo-700 { color: #a5b4fc !important; }
+html.dark .text-blue-600:not(:where(.folha-clara, .folha-clara *)), html.dark .text-blue-700:not(:where(.folha-clara, .folha-clara *)) { color: #8cbfb9 !important; }
+html.dark .text-emerald-600:not(:where(.folha-clara, .folha-clara *)), html.dark .text-emerald-700:not(:where(.folha-clara, .folha-clara *)), html.dark .text-emerald-800:not(:where(.folha-clara, .folha-clara *)) { color: #8cbfb9 !important; }
+html.dark .text-red-500:not(:where(.folha-clara, .folha-clara *)), html.dark .text-red-600:not(:where(.folha-clara, .folha-clara *)), html.dark .text-red-700:not(:where(.folha-clara, .folha-clara *)) { color: #fca5a5 !important; }
+html.dark .text-amber-600:not(:where(.folha-clara, .folha-clara *)), html.dark .text-amber-700:not(:where(.folha-clara, .folha-clara *)), html.dark .text-amber-800:not(:where(.folha-clara, .folha-clara *)) { color: #fcd34d !important; }
+html.dark .text-orange-500:not(:where(.folha-clara, .folha-clara *)), html.dark .text-orange-600:not(:where(.folha-clara, .folha-clara *)), html.dark .text-orange-700:not(:where(.folha-clara, .folha-clara *)) { color: #fdba74 !important; }
+html.dark .text-violet-600:not(:where(.folha-clara, .folha-clara *)), html.dark .text-violet-700:not(:where(.folha-clara, .folha-clara *)), html.dark .text-violet-800:not(:where(.folha-clara, .folha-clara *)), html.dark .text-purple-600:not(:where(.folha-clara, .folha-clara *)), html.dark .text-purple-700:not(:where(.folha-clara, .folha-clara *)) { color: #c4b5fd !important; }
+html.dark .text-cyan-600:not(:where(.folha-clara, .folha-clara *)), html.dark .text-cyan-700:not(:where(.folha-clara, .folha-clara *)) { color: #67e8f9 !important; }
+html.dark .text-indigo-600:not(:where(.folha-clara, .folha-clara *)), html.dark .text-indigo-700:not(:where(.folha-clara, .folha-clara *)) { color: #a5b4fc !important; }
 
 /* ─── Shadows ─────────────────────────────────── */
-html.dark .shadow-sm { box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.3) !important; }
-html.dark .shadow { box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.4), 0 1px 2px -1px rgba(0, 0, 0, 0.3) !important; }
-html.dark .shadow-md { box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.4), 0 2px 4px -2px rgba(0, 0, 0, 0.35) !important; }
-html.dark .shadow-lg { box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5), 0 4px 6px -4px rgba(0, 0, 0, 0.4) !important; }
-html.dark .shadow-xl { box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.55), 0 8px 10px -6px rgba(0, 0, 0, 0.45) !important; }
-html.dark .shadow-xs { box-shadow: 0 1px 1px 0 rgba(0, 0, 0, 0.3) !important; }
+html.dark .shadow-sm:not(:where(.folha-clara, .folha-clara *)) { box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.3) !important; }
+html.dark .shadow:not(:where(.folha-clara, .folha-clara *)) { box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.4), 0 1px 2px -1px rgba(0, 0, 0, 0.3) !important; }
+html.dark .shadow-md:not(:where(.folha-clara, .folha-clara *)) { box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.4), 0 2px 4px -2px rgba(0, 0, 0, 0.35) !important; }
+html.dark .shadow-lg:not(:where(.folha-clara, .folha-clara *)) { box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5), 0 4px 6px -4px rgba(0, 0, 0, 0.4) !important; }
+html.dark .shadow-xl:not(:where(.folha-clara, .folha-clara *)) { box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.55), 0 8px 10px -6px rgba(0, 0, 0, 0.45) !important; }
+html.dark .shadow-xs:not(:where(.folha-clara, .folha-clara *)) { box-shadow: 0 1px 1px 0 rgba(0, 0, 0, 0.3) !important; }
 
 /* ─── Scrollbar ─────────────────────────────────── */
 html.dark ::-webkit-scrollbar-thumb { background: #334155; }
 html.dark ::-webkit-scrollbar-thumb:hover { background: #475569; }
 
 /* ─── Inputs de texto / selects ──────────────────── */
-html.dark input, html.dark select, html.dark textarea {
+html.dark input:not(:where(.folha-clara, .folha-clara *)), html.dark select:not(:where(.folha-clara, .folha-clara *)), html.dark textarea:not(:where(.folha-clara, .folha-clara *)) {
   color: #e2e8f0;
 }
-html.dark input::placeholder, html.dark textarea::placeholder { color: #64748b; }
+html.dark input:not(:where(.folha-clara, .folha-clara *))::placeholder, html.dark textarea:not(:where(.folha-clara, .folha-clara *))::placeholder { color: #64748b; }
 
 /* ─── Tabelas (zebra + headers) ──────────────────── */
-html.dark table { color: #e2e8f0; }
+html.dark table:not(:where(.folha-clara, .folha-clara *)) { color: #e2e8f0; }
 
 /* ─── Gradients "from-white to-*" (vignettes e overlays) ── */
-html.dark .from-white { --tw-gradient-from: rgba(11, 18, 32, 0) !important; }
-html.dark .to-white\/40 { --tw-gradient-to: rgba(11, 18, 32, 0.55) !important; }
+html.dark .from-white:not(:where(.folha-clara, .folha-clara *)) { --tw-gradient-from: rgba(11, 18, 32, 0) !important; }
+html.dark .to-white\/40:not(:where(.folha-clara, .folha-clara *)) { --tw-gradient-to: rgba(11, 18, 32, 0.55) !important; }
 
 /* ─── Ring / outline (foco de inputs) ──────────────── */
-html.dark .ring-blue-100 { --tw-ring-color: rgba(47, 135, 127, 0.3) !important; }
-html.dark .ring-emerald-100 { --tw-ring-color: rgba(47, 135, 127, 0.3) !important; }
-html.dark .ring-red-100 { --tw-ring-color: rgba(239, 68, 68, 0.3) !important; }
-html.dark .ring-amber-100, html.dark .ring-orange-100 { --tw-ring-color: rgba(245, 158, 11, 0.3) !important; }
-html.dark .ring-gray-100 { --tw-ring-color: rgba(71, 85, 105, 0.4) !important; }
+html.dark .ring-blue-100:not(:where(.folha-clara, .folha-clara *)) { --tw-ring-color: rgba(47, 135, 127, 0.3) !important; }
+html.dark .ring-emerald-100:not(:where(.folha-clara, .folha-clara *)) { --tw-ring-color: rgba(47, 135, 127, 0.3) !important; }
+html.dark .ring-red-100:not(:where(.folha-clara, .folha-clara *)) { --tw-ring-color: rgba(239, 68, 68, 0.3) !important; }
+html.dark .ring-amber-100:not(:where(.folha-clara, .folha-clara *)), html.dark .ring-orange-100:not(:where(.folha-clara, .folha-clara *)) { --tw-ring-color: rgba(245, 158, 11, 0.3) !important; }
+html.dark .ring-gray-100:not(:where(.folha-clara, .folha-clara *)) { --tw-ring-color: rgba(71, 85, 105, 0.4) !important; }
 
 /* ─── Selection / highlight ─────────────────────── */
 html.dark ::selection { background-color: rgba(47, 135, 127, 0.35); color: #f1f5f9; }
 
 /* ─── Degrade sutil em rounded-md / rounded tambem ── */
-html.dark .bg-white.rounded,
-html.dark .bg-white.rounded-md,
-html.dark .bg-white.rounded-lg {
+html.dark .bg-white.rounded:not(:where(.folha-clara, .folha-clara *)),
+html.dark .bg-white.rounded-md:not(:where(.folha-clara, .folha-clara *)),
+html.dark .bg-white.rounded-lg:not(:where(.folha-clara, .folha-clara *)) {
   background-color: #1e293b !important;
   background-image: none !important;
 }
@@ -342,145 +377,145 @@ html.dark .bg-white.rounded-lg {
  * ════════════════════════════════════════════════════════════ */
 
 /* ─── Tints coloridos -100 (badges de status, barras de dados) ─── */
-html.dark .bg-blue-100    { background-color: rgba(47, 135, 127, 0.24) !important; }
-html.dark .bg-emerald-100 { background-color: rgba(47, 135, 127, 0.24) !important; }
-html.dark .bg-green-100   { background-color: rgba(34, 197, 94, 0.24) !important; }
-html.dark .bg-red-100     { background-color: rgba(239, 68, 68, 0.22) !important; }
-html.dark .bg-rose-100    { background-color: rgba(244, 63, 94, 0.22) !important; }
-html.dark .bg-amber-100, html.dark .bg-amber-100\/60, html.dark .bg-amber-100\/70 { background-color: rgba(245, 158, 11, 0.22) !important; }
-html.dark .bg-orange-100  { background-color: rgba(249, 115, 22, 0.22) !important; }
-html.dark .bg-yellow-100  { background-color: rgba(234, 179, 8, 0.22) !important; }
-html.dark .bg-violet-100  { background-color: rgba(139, 92, 246, 0.26) !important; }
-html.dark .bg-purple-100  { background-color: rgba(168, 85, 247, 0.22) !important; }
-html.dark .bg-indigo-100  { background-color: rgba(99, 102, 241, 0.24) !important; }
-html.dark .bg-cyan-100    { background-color: rgba(6, 182, 212, 0.22) !important; }
-html.dark .bg-sky-100     { background-color: rgba(14, 165, 233, 0.22) !important; }
-html.dark .bg-teal-100    { background-color: rgba(47, 135, 127, 0.24) !important; }
+html.dark .bg-blue-100:not(:where(.folha-clara, .folha-clara *))    { background-color: rgba(47, 135, 127, 0.24) !important; }
+html.dark .bg-emerald-100:not(:where(.folha-clara, .folha-clara *)) { background-color: rgba(47, 135, 127, 0.24) !important; }
+html.dark .bg-green-100:not(:where(.folha-clara, .folha-clara *))   { background-color: rgba(34, 197, 94, 0.24) !important; }
+html.dark .bg-red-100:not(:where(.folha-clara, .folha-clara *))     { background-color: rgba(239, 68, 68, 0.22) !important; }
+html.dark .bg-rose-100:not(:where(.folha-clara, .folha-clara *))    { background-color: rgba(244, 63, 94, 0.22) !important; }
+html.dark .bg-amber-100:not(:where(.folha-clara, .folha-clara *)), html.dark .bg-amber-100\/60:not(:where(.folha-clara, .folha-clara *)), html.dark .bg-amber-100\/70:not(:where(.folha-clara, .folha-clara *)) { background-color: rgba(245, 158, 11, 0.22) !important; }
+html.dark .bg-orange-100:not(:where(.folha-clara, .folha-clara *))  { background-color: rgba(249, 115, 22, 0.22) !important; }
+html.dark .bg-yellow-100:not(:where(.folha-clara, .folha-clara *))  { background-color: rgba(234, 179, 8, 0.22) !important; }
+html.dark .bg-violet-100:not(:where(.folha-clara, .folha-clara *))  { background-color: rgba(139, 92, 246, 0.26) !important; }
+html.dark .bg-purple-100:not(:where(.folha-clara, .folha-clara *))  { background-color: rgba(168, 85, 247, 0.22) !important; }
+html.dark .bg-indigo-100:not(:where(.folha-clara, .folha-clara *))  { background-color: rgba(99, 102, 241, 0.24) !important; }
+html.dark .bg-cyan-100:not(:where(.folha-clara, .folha-clara *))    { background-color: rgba(6, 182, 212, 0.22) !important; }
+html.dark .bg-sky-100:not(:where(.folha-clara, .folha-clara *))     { background-color: rgba(14, 165, 233, 0.22) !important; }
+html.dark .bg-teal-100:not(:where(.folha-clara, .folha-clara *))    { background-color: rgba(47, 135, 127, 0.24) !important; }
 
 /* ─── Famílias que faltavam: rose / sky / teal / green / yellow ─── */
-html.dark .bg-rose-50,   html.dark .bg-rose-50\/30,   html.dark .bg-rose-50\/40,   html.dark .bg-rose-50\/50   { background-color: rgba(244, 63, 94, 0.13) !important; color: #fda4af !important; }
-html.dark .bg-sky-50,    html.dark .bg-sky-50\/30,    html.dark .bg-sky-50\/40,    html.dark .bg-sky-50\/50    { background-color: rgba(14, 165, 233, 0.13) !important; color: #7dd3fc !important; }
-html.dark .bg-teal-50,   html.dark .bg-teal-50\/40,   html.dark .bg-teal-50\/60    { background-color: rgba(47, 135, 127, 0.12) !important; color: #8cbfb9 !important; }
-html.dark .bg-green-50,  html.dark .bg-green-50\/30,  html.dark .bg-green-50\/50   { background-color: rgba(34, 197, 94, 0.13) !important; color: #86efac !important; }
-html.dark .bg-yellow-50, html.dark .bg-yellow-50\/40, html.dark .bg-yellow-50\/50  { background-color: rgba(234, 179, 8, 0.13) !important; color: #fde047 !important; }
+html.dark .bg-rose-50:not(:where(.folha-clara, .folha-clara *)),   html.dark .bg-rose-50\/30:not(:where(.folha-clara, .folha-clara *)),   html.dark .bg-rose-50\/40:not(:where(.folha-clara, .folha-clara *)),   html.dark .bg-rose-50\/50:not(:where(.folha-clara, .folha-clara *))   { background-color: rgba(244, 63, 94, 0.13) !important; color: #fda4af !important; }
+html.dark .bg-sky-50:not(:where(.folha-clara, .folha-clara *)),    html.dark .bg-sky-50\/30:not(:where(.folha-clara, .folha-clara *)),    html.dark .bg-sky-50\/40:not(:where(.folha-clara, .folha-clara *)),    html.dark .bg-sky-50\/50:not(:where(.folha-clara, .folha-clara *))    { background-color: rgba(14, 165, 233, 0.13) !important; color: #7dd3fc !important; }
+html.dark .bg-teal-50:not(:where(.folha-clara, .folha-clara *)),   html.dark .bg-teal-50\/40:not(:where(.folha-clara, .folha-clara *)),   html.dark .bg-teal-50\/60:not(:where(.folha-clara, .folha-clara *))    { background-color: rgba(47, 135, 127, 0.12) !important; color: #8cbfb9 !important; }
+html.dark .bg-green-50:not(:where(.folha-clara, .folha-clara *)),  html.dark .bg-green-50\/30:not(:where(.folha-clara, .folha-clara *)),  html.dark .bg-green-50\/50:not(:where(.folha-clara, .folha-clara *))   { background-color: rgba(34, 197, 94, 0.13) !important; color: #86efac !important; }
+html.dark .bg-yellow-50:not(:where(.folha-clara, .folha-clara *)), html.dark .bg-yellow-50\/40:not(:where(.folha-clara, .folha-clara *)), html.dark .bg-yellow-50\/50:not(:where(.folha-clara, .folha-clara *))  { background-color: rgba(234, 179, 8, 0.13) !important; color: #fde047 !important; }
 
-html.dark .text-rose-500, html.dark .text-rose-600, html.dark .text-rose-700, html.dark .text-rose-800 { color: #fda4af !important; }
-html.dark .text-sky-500,  html.dark .text-sky-600,  html.dark .text-sky-700  { color: #7dd3fc !important; }
-html.dark .text-teal-600, html.dark .text-teal-700  { color: #8cbfb9 !important; }
-html.dark .text-green-600, html.dark .text-green-700 { color: #86efac !important; }
-html.dark .text-yellow-600, html.dark .text-yellow-700 { color: #fde047 !important; }
+html.dark .text-rose-500:not(:where(.folha-clara, .folha-clara *)), html.dark .text-rose-600:not(:where(.folha-clara, .folha-clara *)), html.dark .text-rose-700:not(:where(.folha-clara, .folha-clara *)), html.dark .text-rose-800:not(:where(.folha-clara, .folha-clara *)) { color: #fda4af !important; }
+html.dark .text-sky-500:not(:where(.folha-clara, .folha-clara *)),  html.dark .text-sky-600:not(:where(.folha-clara, .folha-clara *)),  html.dark .text-sky-700:not(:where(.folha-clara, .folha-clara *))  { color: #7dd3fc !important; }
+html.dark .text-teal-600:not(:where(.folha-clara, .folha-clara *)), html.dark .text-teal-700:not(:where(.folha-clara, .folha-clara *))  { color: #8cbfb9 !important; }
+html.dark .text-green-600:not(:where(.folha-clara, .folha-clara *)), html.dark .text-green-700:not(:where(.folha-clara, .folha-clara *)) { color: #86efac !important; }
+html.dark .text-yellow-600:not(:where(.folha-clara, .folha-clara *)), html.dark .text-yellow-700:not(:where(.folha-clara, .folha-clara *)) { color: #fde047 !important; }
 
-html.dark .border-rose-100, html.dark .border-rose-200, html.dark .border-rose-300 { border-color: rgba(244, 63, 94, 0.4) !important; }
-html.dark .border-sky-100,  html.dark .border-sky-200   { border-color: rgba(14, 165, 233, 0.4) !important; }
-html.dark .border-teal-100, html.dark .border-teal-200  { border-color: rgba(47, 135, 127, 0.35) !important; }
-html.dark .border-green-100, html.dark .border-green-200 { border-color: rgba(34, 197, 94, 0.4) !important; }
-html.dark .border-indigo-100, html.dark .border-indigo-200 { border-color: rgba(99, 102, 241, 0.4) !important; }
-html.dark .border-cyan-100, html.dark .border-cyan-200 { border-color: rgba(6, 182, 212, 0.4) !important; }
+html.dark .border-rose-100:not(:where(.folha-clara, .folha-clara *)), html.dark .border-rose-200:not(:where(.folha-clara, .folha-clara *)), html.dark .border-rose-300:not(:where(.folha-clara, .folha-clara *)) { border-color: rgba(244, 63, 94, 0.4) !important; }
+html.dark .border-sky-100:not(:where(.folha-clara, .folha-clara *)),  html.dark .border-sky-200:not(:where(.folha-clara, .folha-clara *))   { border-color: rgba(14, 165, 233, 0.4) !important; }
+html.dark .border-teal-100:not(:where(.folha-clara, .folha-clara *)), html.dark .border-teal-200:not(:where(.folha-clara, .folha-clara *))  { border-color: rgba(47, 135, 127, 0.35) !important; }
+html.dark .border-green-100:not(:where(.folha-clara, .folha-clara *)), html.dark .border-green-200:not(:where(.folha-clara, .folha-clara *)) { border-color: rgba(34, 197, 94, 0.4) !important; }
+html.dark .border-indigo-100:not(:where(.folha-clara, .folha-clara *)), html.dark .border-indigo-200:not(:where(.folha-clara, .folha-clara *)) { border-color: rgba(99, 102, 241, 0.4) !important; }
+html.dark .border-cyan-100:not(:where(.folha-clara, .folha-clara *)), html.dark .border-cyan-200:not(:where(.folha-clara, .folha-clara *)) { border-color: rgba(6, 182, 212, 0.4) !important; }
 
 /* ─── Bordas coloridas sólidas (estados ativos/foco) ─── */
-html.dark .border-blue-400, html.dark .border-blue-500, html.dark .border-blue-600,
-html.dark .focus\:border-blue-400:focus, html.dark .focus\:border-blue-500:focus { border-color: #5a9f98 !important; }
-html.dark .border-emerald-400, html.dark .border-emerald-500 { border-color: #5a9f98 !important; }
-html.dark .border-amber-300, html.dark .border-amber-400 { border-color: #fbbf24 !important; }
-html.dark .border-red-300, html.dark .border-red-400, html.dark .border-rose-400 { border-color: #fb7185 !important; }
+html.dark .border-blue-400:not(:where(.folha-clara, .folha-clara *)), html.dark .border-blue-500:not(:where(.folha-clara, .folha-clara *)), html.dark .border-blue-600:not(:where(.folha-clara, .folha-clara *)),
+html.dark .focus\:border-blue-400:focus:not(:where(.folha-clara, .folha-clara *)), html.dark .focus\:border-blue-500:focus:not(:where(.folha-clara, .folha-clara *)) { border-color: #5a9f98 !important; }
+html.dark .border-emerald-400:not(:where(.folha-clara, .folha-clara *)), html.dark .border-emerald-500:not(:where(.folha-clara, .folha-clara *)) { border-color: #5a9f98 !important; }
+html.dark .border-amber-300:not(:where(.folha-clara, .folha-clara *)), html.dark .border-amber-400:not(:where(.folha-clara, .folha-clara *)) { border-color: #fbbf24 !important; }
+html.dark .border-red-300:not(:where(.folha-clara, .folha-clara *)), html.dark .border-red-400:not(:where(.folha-clara, .folha-clara *)), html.dark .border-rose-400:not(:where(.folha-clara, .folha-clara *)) { border-color: #fb7185 !important; }
 
 /* ─── Superfícies neutras faltantes ─── */
-html.dark .bg-gray-300 { background-color: #475569 !important; }
-html.dark .bg-gray-400 { background-color: #475569 !important; }
+html.dark .bg-gray-300:not(:where(.folha-clara, .folha-clara *)) { background-color: #475569 !important; }
+html.dark .bg-gray-400:not(:where(.folha-clara, .folha-clara *)) { background-color: #475569 !important; }
 
 /* ─── Hovers ─── */
-html.dark .hover\:bg-white:hover { background-color: rgba(51, 65, 85, 0.4) !important; background-image: none !important; }
-html.dark .hover\:bg-gray-200:hover, html.dark .hover\:bg-gray-200\/70:hover { background-color: rgba(51, 65, 85, 0.6) !important; }
-html.dark .hover\:bg-blue-50:hover, html.dark .hover\:bg-blue-100:hover,
-html.dark .hover\:bg-blue-50\/30:hover, html.dark .hover\:bg-blue-50\/40:hover, html.dark .hover\:bg-blue-50\/50:hover, html.dark .hover\:bg-blue-50\/60:hover { background-color: rgba(47, 135, 127, 0.16) !important; }
-html.dark .hover\:bg-emerald-50:hover, html.dark .hover\:bg-emerald-100:hover,
-html.dark .hover\:bg-emerald-50\/30:hover, html.dark .hover\:bg-emerald-50\/40:hover, html.dark .hover\:bg-emerald-50\/50:hover { background-color: rgba(47, 135, 127, 0.16) !important; }
-html.dark .hover\:bg-red-50:hover, html.dark .hover\:bg-red-100:hover, html.dark .hover\:bg-rose-50:hover,
-html.dark .hover\:bg-red-50\/30:hover, html.dark .hover\:bg-red-50\/40:hover, html.dark .hover\:bg-red-50\/50:hover { background-color: rgba(239, 68, 68, 0.18) !important; }
-html.dark .hover\:bg-amber-50:hover, html.dark .hover\:bg-amber-100\/70:hover,
-html.dark .hover\:bg-amber-50\/30:hover, html.dark .hover\:bg-amber-50\/40:hover, html.dark .hover\:bg-amber-50\/50:hover { background-color: rgba(245, 158, 11, 0.18) !important; }
-html.dark .hover\:bg-violet-50\/30:hover, html.dark .hover\:bg-violet-50\/40:hover, html.dark .hover\:bg-purple-50\/30:hover { background-color: rgba(139, 92, 246, 0.16) !important; }
-html.dark .hover\:bg-indigo-50\/30:hover, html.dark .hover\:bg-indigo-50\/40:hover { background-color: rgba(99, 102, 241, 0.16) !important; }
-html.dark .hover\:border-gray-300:hover, html.dark .hover\:border-gray-400:hover { border-color: #475569 !important; }
-html.dark .hover\:text-gray-800:hover, html.dark .hover\:text-gray-900:hover { color: #e2e8f0 !important; }
-html.dark .hover\:text-blue-600:hover, html.dark .hover\:text-blue-700:hover, html.dark .hover\:text-blue-800:hover { color: #b9d9d5 !important; }
+html.dark .hover\:bg-white:hover:not(:where(.folha-clara, .folha-clara *)) { background-color: rgba(51, 65, 85, 0.4) !important; background-image: none !important; }
+html.dark .hover\:bg-gray-200:hover:not(:where(.folha-clara, .folha-clara *)), html.dark .hover\:bg-gray-200\/70:hover:not(:where(.folha-clara, .folha-clara *)) { background-color: rgba(51, 65, 85, 0.6) !important; }
+html.dark .hover\:bg-blue-50:hover:not(:where(.folha-clara, .folha-clara *)), html.dark .hover\:bg-blue-100:hover:not(:where(.folha-clara, .folha-clara *)),
+html.dark .hover\:bg-blue-50\/30:hover:not(:where(.folha-clara, .folha-clara *)), html.dark .hover\:bg-blue-50\/40:hover:not(:where(.folha-clara, .folha-clara *)), html.dark .hover\:bg-blue-50\/50:hover:not(:where(.folha-clara, .folha-clara *)), html.dark .hover\:bg-blue-50\/60:hover:not(:where(.folha-clara, .folha-clara *)) { background-color: rgba(47, 135, 127, 0.16) !important; }
+html.dark .hover\:bg-emerald-50:hover:not(:where(.folha-clara, .folha-clara *)), html.dark .hover\:bg-emerald-100:hover:not(:where(.folha-clara, .folha-clara *)),
+html.dark .hover\:bg-emerald-50\/30:hover:not(:where(.folha-clara, .folha-clara *)), html.dark .hover\:bg-emerald-50\/40:hover:not(:where(.folha-clara, .folha-clara *)), html.dark .hover\:bg-emerald-50\/50:hover:not(:where(.folha-clara, .folha-clara *)) { background-color: rgba(47, 135, 127, 0.16) !important; }
+html.dark .hover\:bg-red-50:hover:not(:where(.folha-clara, .folha-clara *)), html.dark .hover\:bg-red-100:hover:not(:where(.folha-clara, .folha-clara *)), html.dark .hover\:bg-rose-50:hover:not(:where(.folha-clara, .folha-clara *)),
+html.dark .hover\:bg-red-50\/30:hover:not(:where(.folha-clara, .folha-clara *)), html.dark .hover\:bg-red-50\/40:hover:not(:where(.folha-clara, .folha-clara *)), html.dark .hover\:bg-red-50\/50:hover:not(:where(.folha-clara, .folha-clara *)) { background-color: rgba(239, 68, 68, 0.18) !important; }
+html.dark .hover\:bg-amber-50:hover:not(:where(.folha-clara, .folha-clara *)), html.dark .hover\:bg-amber-100\/70:hover:not(:where(.folha-clara, .folha-clara *)),
+html.dark .hover\:bg-amber-50\/30:hover:not(:where(.folha-clara, .folha-clara *)), html.dark .hover\:bg-amber-50\/40:hover:not(:where(.folha-clara, .folha-clara *)), html.dark .hover\:bg-amber-50\/50:hover:not(:where(.folha-clara, .folha-clara *)) { background-color: rgba(245, 158, 11, 0.18) !important; }
+html.dark .hover\:bg-violet-50\/30:hover:not(:where(.folha-clara, .folha-clara *)), html.dark .hover\:bg-violet-50\/40:hover:not(:where(.folha-clara, .folha-clara *)), html.dark .hover\:bg-purple-50\/30:hover:not(:where(.folha-clara, .folha-clara *)) { background-color: rgba(139, 92, 246, 0.16) !important; }
+html.dark .hover\:bg-indigo-50\/30:hover:not(:where(.folha-clara, .folha-clara *)), html.dark .hover\:bg-indigo-50\/40:hover:not(:where(.folha-clara, .folha-clara *)) { background-color: rgba(99, 102, 241, 0.16) !important; }
+html.dark .hover\:border-gray-300:hover:not(:where(.folha-clara, .folha-clara *)), html.dark .hover\:border-gray-400:hover:not(:where(.folha-clara, .folha-clara *)) { border-color: #475569 !important; }
+html.dark .hover\:text-gray-800:hover:not(:where(.folha-clara, .folha-clara *)), html.dark .hover\:text-gray-900:hover:not(:where(.folha-clara, .folha-clara *)) { color: #e2e8f0 !important; }
+html.dark .hover\:text-blue-600:hover:not(:where(.folha-clara, .folha-clara *)), html.dark .hover\:text-blue-700:hover:not(:where(.folha-clara, .folha-clara *)), html.dark .hover\:text-blue-800:hover:not(:where(.folha-clara, .folha-clara *)) { color: #b9d9d5 !important; }
 
 /* ─── Gradientes utilitários em cards/áreas claras ─── */
-html.dark .to-white          { --tw-gradient-to: #1e293b !important; }
-html.dark .to-gray-50, html.dark .to-gray-50\/30, html.dark .to-gray-50\/40, html.dark .to-gray-50\/50, html.dark .to-gray-50\/60, html.dark .to-gray-50\/80 { --tw-gradient-to: #0f172a !important; }
-html.dark .to-gray-100, html.dark .to-gray-100\/40, html.dark .to-gray-100\/50, html.dark .to-gray-100\/60 { --tw-gradient-to: #1e293b !important; }
-html.dark .from-white\/40, html.dark .from-white\/50, html.dark .from-white\/60 { --tw-gradient-from: rgba(30, 41, 59, 0.5) !important; }
-html.dark .via-white         { --tw-gradient-via: #1e293b !important; }
-html.dark .from-gray-50      { --tw-gradient-from: #0f172a !important; }
-html.dark .from-blue-50\/50, html.dark .from-blue-50 { --tw-gradient-from: rgba(47, 135, 127, 0.12) !important; }
-html.dark .from-emerald-50\/50, html.dark .from-emerald-50 { --tw-gradient-from: rgba(47, 135, 127, 0.12) !important; }
+html.dark .to-white:not(:where(.folha-clara, .folha-clara *))          { --tw-gradient-to: #1e293b !important; }
+html.dark .to-gray-50:not(:where(.folha-clara, .folha-clara *)), html.dark .to-gray-50\/30:not(:where(.folha-clara, .folha-clara *)), html.dark .to-gray-50\/40:not(:where(.folha-clara, .folha-clara *)), html.dark .to-gray-50\/50:not(:where(.folha-clara, .folha-clara *)), html.dark .to-gray-50\/60:not(:where(.folha-clara, .folha-clara *)), html.dark .to-gray-50\/80:not(:where(.folha-clara, .folha-clara *)) { --tw-gradient-to: #0f172a !important; }
+html.dark .to-gray-100:not(:where(.folha-clara, .folha-clara *)), html.dark .to-gray-100\/40:not(:where(.folha-clara, .folha-clara *)), html.dark .to-gray-100\/50:not(:where(.folha-clara, .folha-clara *)), html.dark .to-gray-100\/60:not(:where(.folha-clara, .folha-clara *)) { --tw-gradient-to: #1e293b !important; }
+html.dark .from-white\/40:not(:where(.folha-clara, .folha-clara *)), html.dark .from-white\/50:not(:where(.folha-clara, .folha-clara *)), html.dark .from-white\/60:not(:where(.folha-clara, .folha-clara *)) { --tw-gradient-from: rgba(30, 41, 59, 0.5) !important; }
+html.dark .via-white:not(:where(.folha-clara, .folha-clara *))         { --tw-gradient-via: #1e293b !important; }
+html.dark .from-gray-50:not(:where(.folha-clara, .folha-clara *))      { --tw-gradient-from: #0f172a !important; }
+html.dark .from-blue-50\/50:not(:where(.folha-clara, .folha-clara *)), html.dark .from-blue-50:not(:where(.folha-clara, .folha-clara *)) { --tw-gradient-from: rgba(47, 135, 127, 0.12) !important; }
+html.dark .from-emerald-50\/50:not(:where(.folha-clara, .folha-clara *)), html.dark .from-emerald-50:not(:where(.folha-clara, .folha-clara *)) { --tw-gradient-from: rgba(47, 135, 127, 0.12) !important; }
 
 /* ─── Inputs disabled / readonly (corrige valores apagados) ─── */
-html.dark input:disabled, html.dark textarea:disabled, html.dark select:disabled,
-html.dark input[readonly], html.dark textarea[readonly] {
+html.dark input:disabled:not(:where(.folha-clara, .folha-clara *)), html.dark textarea:disabled:not(:where(.folha-clara, .folha-clara *)), html.dark select:disabled:not(:where(.folha-clara, .folha-clara *)),
+html.dark input[readonly]:not(:where(.folha-clara, .folha-clara *)), html.dark textarea[readonly]:not(:where(.folha-clara, .folha-clara *)) {
   background-color: #0f172a !important;
   color: #cbd5e1 !important;
   -webkit-text-fill-color: #cbd5e1 !important;   /* WebKit apaga o texto de campos disabled sem isto */
   opacity: 1 !important;
 }
-html.dark .disabled\:bg-gray-50:disabled, html.dark .disabled\:bg-gray-100:disabled { background-color: #0f172a !important; }
-html.dark .disabled\:bg-gray-50\/70:disabled { background-color: rgba(15, 23, 42, 0.7) !important; }
-html.dark .disabled\:text-gray-300:disabled, html.dark .disabled\:text-gray-400:disabled { color: #64748b !important; -webkit-text-fill-color: #64748b !important; }
+html.dark .disabled\:bg-gray-50:disabled:not(:where(.folha-clara, .folha-clara *)), html.dark .disabled\:bg-gray-100:disabled:not(:where(.folha-clara, .folha-clara *)) { background-color: #0f172a !important; }
+html.dark .disabled\:bg-gray-50\/70:disabled:not(:where(.folha-clara, .folha-clara *)) { background-color: rgba(15, 23, 42, 0.7) !important; }
+html.dark .disabled\:text-gray-300:disabled:not(:where(.folha-clara, .folha-clara *)), html.dark .disabled\:text-gray-400:disabled:not(:where(.folha-clara, .folha-clara *)) { color: #64748b !important; -webkit-text-fill-color: #64748b !important; }
 /* Placeholder um pouco mais claro p/ legibilidade */
-html.dark input::placeholder, html.dark textarea::placeholder { color: #7c8aa0 !important; }
+html.dark input:not(:where(.folha-clara, .folha-clara *))::placeholder, html.dark textarea:not(:where(.folha-clara, .folha-clara *))::placeholder { color: #7c8aa0 !important; }
 
 /* ─── Dropdown nativo do <select> (a lista de <option> do SO) ─── */
-html.dark select { color-scheme: dark; }
-html.dark option { background-color: #1e293b !important; color: #e2e8f0 !important; }
-html.dark optgroup { background-color: #0f172a !important; color: #94a3b8 !important; }
+html.dark select:not(:where(.folha-clara, .folha-clara *)) { color-scheme: dark; }
+html.dark option:not(:where(.folha-clara, .folha-clara *)) { background-color: #1e293b !important; color: #e2e8f0 !important; }
+html.dark optgroup:not(:where(.folha-clara, .folha-clara *)) { background-color: #0f172a !important; color: #94a3b8 !important; }
 
 /* ─── Recharts (grade / eixos / tooltip / pie) ─── */
-html.dark .recharts-default-tooltip { background-color: #1e293b !important; border-color: #334155 !important; box-shadow: 0 8px 24px rgba(0,0,0,0.45); }
-html.dark .recharts-default-tooltip .recharts-tooltip-label,
-html.dark .recharts-default-tooltip .recharts-tooltip-item { color: #e2e8f0 !important; }
-html.dark .recharts-cartesian-grid line,
-html.dark .recharts-cartesian-axis-line,
-html.dark .recharts-cartesian-axis-tick-line { stroke: #334155 !important; }
-html.dark .recharts-cartesian-axis-tick text, html.dark .recharts-text.recharts-cartesian-axis-tick-value { fill: #94a3b8 !important; }
-html.dark .recharts-label, html.dark .recharts-legend-item-text { color: #cbd5e1 !important; fill: #cbd5e1 !important; }
-html.dark .recharts-pie path, html.dark .recharts-sector { stroke: #1e293b !important; }
-html.dark .recharts-reference-line line { stroke: #475569 !important; }
+html.dark .recharts-default-tooltip:not(:where(.folha-clara, .folha-clara *)) { background-color: #1e293b !important; border-color: #334155 !important; box-shadow: 0 8px 24px rgba(0,0,0,0.45); }
+html.dark .recharts-default-tooltip .recharts-tooltip-label:not(:where(.folha-clara, .folha-clara *)),
+html.dark .recharts-default-tooltip .recharts-tooltip-item:not(:where(.folha-clara, .folha-clara *)) { color: #e2e8f0 !important; }
+html.dark .recharts-cartesian-grid line:not(:where(.folha-clara, .folha-clara *)),
+html.dark .recharts-cartesian-axis-line:not(:where(.folha-clara, .folha-clara *)),
+html.dark .recharts-cartesian-axis-tick-line:not(:where(.folha-clara, .folha-clara *)) { stroke: #334155 !important; }
+html.dark .recharts-cartesian-axis-tick text:not(:where(.folha-clara, .folha-clara *)), html.dark .recharts-text.recharts-cartesian-axis-tick-value:not(:where(.folha-clara, .folha-clara *)) { fill: #94a3b8 !important; }
+html.dark .recharts-label:not(:where(.folha-clara, .folha-clara *)), html.dark .recharts-legend-item-text:not(:where(.folha-clara, .folha-clara *)) { color: #cbd5e1 !important; fill: #cbd5e1 !important; }
+html.dark .recharts-pie path:not(:where(.folha-clara, .folha-clara *)), html.dark .recharts-sector:not(:where(.folha-clara, .folha-clara *)) { stroke: #1e293b !important; }
+html.dark .recharts-reference-line line:not(:where(.folha-clara, .folha-clara *)) { stroke: #475569 !important; }
 
 /* ─── Variantes de opacidade /60../95 que faltavam (cinza + hovers) ─── */
-html.dark .bg-gray-50\/60, html.dark .bg-gray-50\/70, html.dark .bg-gray-50\/90, html.dark .bg-gray-50\/95 { background-color: rgba(15, 23, 42, 0.55) !important; }
-html.dark .bg-gray-100\/40, html.dark .bg-gray-100\/50, html.dark .bg-gray-100\/70, html.dark .bg-gray-100\/90 { background-color: rgba(30, 41, 59, 0.7) !important; }
-html.dark .hover\:bg-gray-50\/40:hover, html.dark .hover\:bg-gray-50\/60:hover, html.dark .hover\:bg-gray-50\/70:hover, html.dark .hover\:bg-gray-50\/80:hover { background-color: rgba(51, 65, 85, 0.35) !important; }
-html.dark .hover\:bg-gray-100\/50:hover, html.dark .hover\:bg-gray-100\/70:hover, html.dark .hover\:bg-gray-100\/80:hover { background-color: rgba(51, 65, 85, 0.5) !important; }
+html.dark .bg-gray-50\/60:not(:where(.folha-clara, .folha-clara *)), html.dark .bg-gray-50\/70:not(:where(.folha-clara, .folha-clara *)), html.dark .bg-gray-50\/90:not(:where(.folha-clara, .folha-clara *)), html.dark .bg-gray-50\/95:not(:where(.folha-clara, .folha-clara *)) { background-color: rgba(15, 23, 42, 0.55) !important; }
+html.dark .bg-gray-100\/40:not(:where(.folha-clara, .folha-clara *)), html.dark .bg-gray-100\/50:not(:where(.folha-clara, .folha-clara *)), html.dark .bg-gray-100\/70:not(:where(.folha-clara, .folha-clara *)), html.dark .bg-gray-100\/90:not(:where(.folha-clara, .folha-clara *)) { background-color: rgba(30, 41, 59, 0.7) !important; }
+html.dark .hover\:bg-gray-50\/40:hover:not(:where(.folha-clara, .folha-clara *)), html.dark .hover\:bg-gray-50\/60:hover:not(:where(.folha-clara, .folha-clara *)), html.dark .hover\:bg-gray-50\/70:hover:not(:where(.folha-clara, .folha-clara *)), html.dark .hover\:bg-gray-50\/80:hover:not(:where(.folha-clara, .folha-clara *)) { background-color: rgba(51, 65, 85, 0.35) !important; }
+html.dark .hover\:bg-gray-100\/50:hover:not(:where(.folha-clara, .folha-clara *)), html.dark .hover\:bg-gray-100\/70:hover:not(:where(.folha-clara, .folha-clara *)), html.dark .hover\:bg-gray-100\/80:hover:not(:where(.folha-clara, .folha-clara *)) { background-color: rgba(51, 65, 85, 0.5) !important; }
 
 /* ─── Tints coloridos -50 nas opacidades /60../90 (cards/faixas) ─── */
-html.dark .bg-blue-50\/70,    html.dark .bg-blue-50\/80,    html.dark .bg-blue-50\/90    { background-color: rgba(47, 135, 127, 0.12) !important; }
-html.dark .bg-emerald-50\/60, html.dark .bg-emerald-50\/70, html.dark .bg-emerald-50\/80, html.dark .bg-emerald-50\/90 { background-color: rgba(47, 135, 127, 0.13) !important; }
-html.dark .bg-green-50\/60,   html.dark .bg-green-50\/70,   html.dark .bg-green-50\/80   { background-color: rgba(34, 197, 94, 0.13) !important; }
-html.dark .bg-red-50\/60,     html.dark .bg-red-50\/70,     html.dark .bg-red-50\/80     { background-color: rgba(239, 68, 68, 0.13) !important; }
-html.dark .bg-rose-50\/60,    html.dark .bg-rose-50\/70,    html.dark .bg-rose-50\/80    { background-color: rgba(244, 63, 94, 0.13) !important; }
-html.dark .bg-amber-50\/60,   html.dark .bg-amber-50\/70,   html.dark .bg-amber-50\/80,   html.dark .bg-amber-50\/90 { background-color: rgba(245, 158, 11, 0.13) !important; }
-html.dark .bg-orange-50\/60,  html.dark .bg-orange-50\/70,  html.dark .bg-orange-50\/80  { background-color: rgba(249, 115, 22, 0.13) !important; }
-html.dark .bg-violet-50\/60,  html.dark .bg-violet-50\/70,  html.dark .bg-violet-50\/80,
-html.dark .bg-purple-50\/60,  html.dark .bg-purple-50\/70,  html.dark .bg-purple-50\/80  { background-color: rgba(139, 92, 246, 0.13) !important; }
-html.dark .bg-indigo-50\/60,  html.dark .bg-indigo-50\/70,  html.dark .bg-indigo-50\/80  { background-color: rgba(99, 102, 241, 0.13) !important; }
-html.dark .bg-sky-50\/60,     html.dark .bg-sky-50\/70,     html.dark .bg-sky-50\/80     { background-color: rgba(14, 165, 233, 0.13) !important; }
-html.dark .bg-cyan-50\/60,    html.dark .bg-cyan-50\/70,    html.dark .bg-cyan-50\/80    { background-color: rgba(6, 182, 212, 0.13) !important; }
+html.dark .bg-blue-50\/70:not(:where(.folha-clara, .folha-clara *)),    html.dark .bg-blue-50\/80:not(:where(.folha-clara, .folha-clara *)),    html.dark .bg-blue-50\/90:not(:where(.folha-clara, .folha-clara *))    { background-color: rgba(47, 135, 127, 0.12) !important; }
+html.dark .bg-emerald-50\/60:not(:where(.folha-clara, .folha-clara *)), html.dark .bg-emerald-50\/70:not(:where(.folha-clara, .folha-clara *)), html.dark .bg-emerald-50\/80:not(:where(.folha-clara, .folha-clara *)), html.dark .bg-emerald-50\/90:not(:where(.folha-clara, .folha-clara *)) { background-color: rgba(47, 135, 127, 0.13) !important; }
+html.dark .bg-green-50\/60:not(:where(.folha-clara, .folha-clara *)),   html.dark .bg-green-50\/70:not(:where(.folha-clara, .folha-clara *)),   html.dark .bg-green-50\/80:not(:where(.folha-clara, .folha-clara *))   { background-color: rgba(34, 197, 94, 0.13) !important; }
+html.dark .bg-red-50\/60:not(:where(.folha-clara, .folha-clara *)),     html.dark .bg-red-50\/70:not(:where(.folha-clara, .folha-clara *)),     html.dark .bg-red-50\/80:not(:where(.folha-clara, .folha-clara *))     { background-color: rgba(239, 68, 68, 0.13) !important; }
+html.dark .bg-rose-50\/60:not(:where(.folha-clara, .folha-clara *)),    html.dark .bg-rose-50\/70:not(:where(.folha-clara, .folha-clara *)),    html.dark .bg-rose-50\/80:not(:where(.folha-clara, .folha-clara *))    { background-color: rgba(244, 63, 94, 0.13) !important; }
+html.dark .bg-amber-50\/60:not(:where(.folha-clara, .folha-clara *)),   html.dark .bg-amber-50\/70:not(:where(.folha-clara, .folha-clara *)),   html.dark .bg-amber-50\/80:not(:where(.folha-clara, .folha-clara *)),   html.dark .bg-amber-50\/90:not(:where(.folha-clara, .folha-clara *)) { background-color: rgba(245, 158, 11, 0.13) !important; }
+html.dark .bg-orange-50\/60:not(:where(.folha-clara, .folha-clara *)),  html.dark .bg-orange-50\/70:not(:where(.folha-clara, .folha-clara *)),  html.dark .bg-orange-50\/80:not(:where(.folha-clara, .folha-clara *))  { background-color: rgba(249, 115, 22, 0.13) !important; }
+html.dark .bg-violet-50\/60:not(:where(.folha-clara, .folha-clara *)),  html.dark .bg-violet-50\/70:not(:where(.folha-clara, .folha-clara *)),  html.dark .bg-violet-50\/80:not(:where(.folha-clara, .folha-clara *)),
+html.dark .bg-purple-50\/60:not(:where(.folha-clara, .folha-clara *)),  html.dark .bg-purple-50\/70:not(:where(.folha-clara, .folha-clara *)),  html.dark .bg-purple-50\/80:not(:where(.folha-clara, .folha-clara *))  { background-color: rgba(139, 92, 246, 0.13) !important; }
+html.dark .bg-indigo-50\/60:not(:where(.folha-clara, .folha-clara *)),  html.dark .bg-indigo-50\/70:not(:where(.folha-clara, .folha-clara *)),  html.dark .bg-indigo-50\/80:not(:where(.folha-clara, .folha-clara *))  { background-color: rgba(99, 102, 241, 0.13) !important; }
+html.dark .bg-sky-50\/60:not(:where(.folha-clara, .folha-clara *)),     html.dark .bg-sky-50\/70:not(:where(.folha-clara, .folha-clara *)),     html.dark .bg-sky-50\/80:not(:where(.folha-clara, .folha-clara *))     { background-color: rgba(14, 165, 233, 0.13) !important; }
+html.dark .bg-cyan-50\/60:not(:where(.folha-clara, .folha-clara *)),    html.dark .bg-cyan-50\/70:not(:where(.folha-clara, .folha-clara *)),    html.dark .bg-cyan-50\/80:not(:where(.folha-clara, .folha-clara *))    { background-color: rgba(6, 182, 212, 0.13) !important; }
 
 /* ─── Stops de gradiente coloridos -50 (cards com bg-gradient-to-*) ─── */
-html.dark .from-blue-50\/40, html.dark .from-blue-50\/60, html.dark .from-blue-50\/70, html.dark .from-blue-50\/80, html.dark .from-blue-50\/90 { --tw-gradient-from: rgba(47, 135, 127, 0.14) !important; }
-html.dark .to-blue-50\/30, html.dark .to-blue-50\/40, html.dark .to-blue-50\/50, html.dark .to-blue-50\/60, html.dark .to-blue-50\/80 { --tw-gradient-to: rgba(47, 135, 127, 0.06) !important; }
-html.dark .from-emerald-50\/40, html.dark .from-emerald-50\/60, html.dark .from-emerald-50\/70, html.dark .from-emerald-50\/80 { --tw-gradient-from: rgba(47, 135, 127, 0.14) !important; }
-html.dark .to-emerald-50\/30, html.dark .to-emerald-50\/40, html.dark .to-emerald-50\/50, html.dark .to-emerald-50\/60 { --tw-gradient-to: rgba(47, 135, 127, 0.06) !important; }
-html.dark .from-amber-50\/40, html.dark .from-amber-50\/60, html.dark .from-amber-50\/80,
-html.dark .from-violet-50\/40, html.dark .from-violet-50\/60, html.dark .from-violet-50\/80,
-html.dark .from-blue-50, html.dark .from-emerald-50, html.dark .from-amber-50, html.dark .from-violet-50, html.dark .from-rose-50, html.dark .from-red-50 { --tw-gradient-from: rgba(148, 163, 184, 0.08) !important; }
-html.dark .to-amber-50\/40, html.dark .to-amber-50\/60, html.dark .to-violet-50\/40, html.dark .to-violet-50\/60,
-html.dark .to-blue-50, html.dark .to-emerald-50, html.dark .to-amber-50, html.dark .to-violet-50, html.dark .to-gray-50\/50 { --tw-gradient-to: rgba(148, 163, 184, 0.04) !important; }
+html.dark .from-blue-50\/40:not(:where(.folha-clara, .folha-clara *)), html.dark .from-blue-50\/60:not(:where(.folha-clara, .folha-clara *)), html.dark .from-blue-50\/70:not(:where(.folha-clara, .folha-clara *)), html.dark .from-blue-50\/80:not(:where(.folha-clara, .folha-clara *)), html.dark .from-blue-50\/90:not(:where(.folha-clara, .folha-clara *)) { --tw-gradient-from: rgba(47, 135, 127, 0.14) !important; }
+html.dark .to-blue-50\/30:not(:where(.folha-clara, .folha-clara *)), html.dark .to-blue-50\/40:not(:where(.folha-clara, .folha-clara *)), html.dark .to-blue-50\/50:not(:where(.folha-clara, .folha-clara *)), html.dark .to-blue-50\/60:not(:where(.folha-clara, .folha-clara *)), html.dark .to-blue-50\/80:not(:where(.folha-clara, .folha-clara *)) { --tw-gradient-to: rgba(47, 135, 127, 0.06) !important; }
+html.dark .from-emerald-50\/40:not(:where(.folha-clara, .folha-clara *)), html.dark .from-emerald-50\/60:not(:where(.folha-clara, .folha-clara *)), html.dark .from-emerald-50\/70:not(:where(.folha-clara, .folha-clara *)), html.dark .from-emerald-50\/80:not(:where(.folha-clara, .folha-clara *)) { --tw-gradient-from: rgba(47, 135, 127, 0.14) !important; }
+html.dark .to-emerald-50\/30:not(:where(.folha-clara, .folha-clara *)), html.dark .to-emerald-50\/40:not(:where(.folha-clara, .folha-clara *)), html.dark .to-emerald-50\/50:not(:where(.folha-clara, .folha-clara *)), html.dark .to-emerald-50\/60:not(:where(.folha-clara, .folha-clara *)) { --tw-gradient-to: rgba(47, 135, 127, 0.06) !important; }
+html.dark .from-amber-50\/40:not(:where(.folha-clara, .folha-clara *)), html.dark .from-amber-50\/60:not(:where(.folha-clara, .folha-clara *)), html.dark .from-amber-50\/80:not(:where(.folha-clara, .folha-clara *)),
+html.dark .from-violet-50\/40:not(:where(.folha-clara, .folha-clara *)), html.dark .from-violet-50\/60:not(:where(.folha-clara, .folha-clara *)), html.dark .from-violet-50\/80:not(:where(.folha-clara, .folha-clara *)),
+html.dark .from-blue-50:not(:where(.folha-clara, .folha-clara *)), html.dark .from-emerald-50:not(:where(.folha-clara, .folha-clara *)), html.dark .from-amber-50:not(:where(.folha-clara, .folha-clara *)), html.dark .from-violet-50:not(:where(.folha-clara, .folha-clara *)), html.dark .from-rose-50:not(:where(.folha-clara, .folha-clara *)), html.dark .from-red-50:not(:where(.folha-clara, .folha-clara *)) { --tw-gradient-from: rgba(148, 163, 184, 0.08) !important; }
+html.dark .to-amber-50\/40:not(:where(.folha-clara, .folha-clara *)), html.dark .to-amber-50\/60:not(:where(.folha-clara, .folha-clara *)), html.dark .to-violet-50\/40:not(:where(.folha-clara, .folha-clara *)), html.dark .to-violet-50\/60:not(:where(.folha-clara, .folha-clara *)),
+html.dark .to-blue-50:not(:where(.folha-clara, .folha-clara *)), html.dark .to-emerald-50:not(:where(.folha-clara, .folha-clara *)), html.dark .to-amber-50:not(:where(.folha-clara, .folha-clara *)), html.dark .to-violet-50:not(:where(.folha-clara, .folha-clara *)), html.dark .to-gray-50\/50:not(:where(.folha-clara, .folha-clara *)) { --tw-gradient-to: rgba(148, 163, 184, 0.04) !important; }
 /* Stops que faltavam (ex.: cabeçalho "Sincronia automática" do Webposto Sync ficava claro) */
-html.dark .from-violet-50\/50 { --tw-gradient-from: rgba(139, 92, 246, 0.12) !important; }
-html.dark .from-gray-50\/50   { --tw-gradient-from: rgba(15, 23, 42, 0.5) !important; }
-html.dark .from-slate-50\/80  { --tw-gradient-from: rgba(15, 23, 42, 0.8) !important; }
-html.dark .to-blue-50\/70, html.dark .to-teal-50\/40 { --tw-gradient-to: rgba(47, 135, 127, 0.06) !important; }
+html.dark .from-violet-50\/50:not(:where(.folha-clara, .folha-clara *)) { --tw-gradient-from: rgba(139, 92, 246, 0.12) !important; }
+html.dark .from-gray-50\/50:not(:where(.folha-clara, .folha-clara *))   { --tw-gradient-from: rgba(15, 23, 42, 0.5) !important; }
+html.dark .from-slate-50\/80:not(:where(.folha-clara, .folha-clara *))  { --tw-gradient-from: rgba(15, 23, 42, 0.8) !important; }
+html.dark .to-blue-50\/70:not(:where(.folha-clara, .folha-clara *)), html.dark .to-teal-50\/40:not(:where(.folha-clara, .folha-clara *)) { --tw-gradient-to: rgba(47, 135, 127, 0.06) !important; }
 
 /* Gráfico de sobras/faltas do LMC (GraficoTanquesLmc). Par divergente validado
    (skill dataviz): claro #2a78d6/#e34948 em #ffffff · escuro #3987e5/#e66767 em #1e293b. */
@@ -492,7 +527,7 @@ html.dark .to-blue-50\/70, html.dark .to-teal-50\/40 { --tw-gradient-to: rgba(47
   --lmc-zero:  #9ca3af;
   --lmc-cursor: rgba(15, 23, 42, 0.04);
 }
-html.dark .grafico-lmc {
+html.dark .grafico-lmc:not(:where(.folha-clara, .folha-clara *)) {
   --lmc-sobra: #3987e5;
   --lmc-falta: #e66767;
   --lmc-grade: #2b3648;
@@ -528,7 +563,7 @@ html.dark .grafico-lmc {
   backdrop-filter: var(--vidro-desfoque);
   box-shadow: var(--vidro-sombra), 0 0 0 0.5px var(--vidro-fio);
 }
-html.dark .vidro-liquido {
+html.dark .vidro-liquido:not(:where(.folha-clara, .folha-clara *)) {
   --vidro-tinta: rgba(17, 26, 44, 0.74);
   --vidro-borda: rgba(30, 41, 59, 0.3);
   --vidro-fio: rgba(0, 0, 0, 0.5);
@@ -596,11 +631,11 @@ html.dark .vidro-liquido {
 /* Windows com "efeitos de transparência" desligados: continua vidro, bem menos translúcido */
 @media (prefers-reduced-transparency: reduce) {
   .vidro-liquido { --vidro-tinta: rgba(255, 255, 255, 0.88); --vidro-borda: rgba(255, 255, 255, 0.55); }
-  html.dark .vidro-liquido { --vidro-tinta: rgba(17, 26, 44, 0.88); --vidro-borda: rgba(30, 41, 59, 0.5); }
+  html.dark .vidro-liquido:not(:where(.folha-clara, .folha-clara *)) { --vidro-tinta: rgba(17, 26, 44, 0.88); --vidro-borda: rgba(30, 41, 59, 0.5); }
 }
 @media (prefers-contrast: more), (forced-colors: active) {
   .vidro-liquido, .vidro-liquido.vidro-refrata { background: #ffffff; -webkit-backdrop-filter: none; backdrop-filter: none; }
-  html.dark .vidro-liquido { background: #111a2c; }
+  html.dark .vidro-liquido:not(:where(.folha-clara, .folha-clara *)) { background: #111a2c; }
 }
 
 /* ─── Acessibilidade: "Tamanho do texto" (hooks/useTamanhoTexto) ───────────────

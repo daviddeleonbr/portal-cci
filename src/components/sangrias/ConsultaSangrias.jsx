@@ -12,6 +12,7 @@ import { Eye, ExternalLink, History, Landmark, Loader2, RefreshCw, RotateCcw, Se
 import * as sangriasService from '../../services/clienteSangriasService';
 import { formatCurrency } from '../../utils/format';
 import InputData from '../ui/InputData';
+import FiltrosFlutuantes from '../ui/FiltrosFlutuantes';
 import SeletorRedeEmpresa, { AvisoSelecao } from '../bpo/SeletorRedeEmpresa';
 import { idsDaSelecao } from '../../utils/selecaoRede';
 
@@ -98,6 +99,7 @@ export default function ConsultaSangrias({ empresas, admin = null }) {
 
   return (
     <div className="space-y-4">
+      <FiltrosFlutuantes ativos={(empresaF ? 1 : 0) + (busca.trim() ? 1 : 0)}>
       <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-gray-200/60 bg-white p-4 shadow-sm">
         {ehAdmin && <SeletorRedeEmpresa empresas={empresas} admin={admin} onTrocar={() => setAberto(null)} />}
         <div>
@@ -150,6 +152,7 @@ export default function ConsultaSangrias({ empresas, admin = null }) {
           <RefreshCw className={`h-4 w-4 ${carregando ? 'animate-spin' : ''}`} /> Atualizar
         </button>
       </div>
+      </FiltrosFlutuantes>
 
       {erro && <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{erro}</p>}
 

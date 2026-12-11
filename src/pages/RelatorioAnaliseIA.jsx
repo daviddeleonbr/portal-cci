@@ -28,6 +28,8 @@ import AnaliseIaView from '../components/ia/AnaliseIaView';
 import RelatorioDissertativo from '../components/ia/RelatorioDissertativo';
 import { NotasItensProvider } from '../components/ia/notasItens';
 import Modal from '../components/ui/Modal';
+import AbasPagina from '../components/ui/AbasPagina';
+import FiltrosFlutuantes from '../components/ui/FiltrosFlutuantes';
 
 const MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 
@@ -625,7 +627,8 @@ export default function RelatorioAnaliseIA({ modoRede = false, origem = 'webpost
       </motion.div>
 
       {/* Seletor de mes + mascaras (sempre visiveis) */}
-      <div className="bg-white rounded-xl border border-gray-200/60 p-4 mb-4 shadow-sm no-print">
+      <FiltrosFlutuantes className="mb-4" ativos={categoriaIA ? 1 : 0}>
+      <div className="bg-white rounded-xl border border-gray-200/60 p-4 shadow-sm no-print">
         <div className={`grid grid-cols-1 gap-3 items-end ${categoriasPresentes.length > 0
           ? 'sm:grid-cols-[auto_1fr_1fr_1fr_auto]' : 'sm:grid-cols-[auto_1fr_1fr_auto]'}`}>
           <div>
@@ -680,123 +683,119 @@ export default function RelatorioAnaliseIA({ modoRede = false, origem = 'webpost
           </p>
         </div>
       </div>
+      </FiltrosFlutuantes>
 
-      {/* Tabs */}
-      <div className="bg-white rounded-xl border border-gray-200/60 shadow-sm overflow-hidden mb-4 no-print">
-        <div className="flex items-center gap-1 px-2 border-b border-gray-100 overflow-x-auto">
-          {ABAS.map(a => {
-            const Icon = a.icon;
-            const active = tab === a.id;
-            const temResultado = a.id === 'dre' ? !!resDre : !!resultados[a.id];
-            const bloqueada = a.id === 'geral' && !podeGerarGeral && !resultados.geral;
-            return (
-              <button key={a.id} onClick={() => setTab(a.id)}
-                className={`flex items-center gap-2 px-4 py-3 text-[13px] font-medium border-b-2 transition-colors whitespace-nowrap ${
-                  active ? 'border-blue-600 text-blue-700'
-                    : 'border-transparent text-gray-500 hover:text-gray-800 hover:bg-gray-50/60'
-                }`}>
-                <Icon className="h-4 w-4" />
+      {/* Tabs — cadeado (Geral sem as 3 análises do mês) e bolinha verde
+          (já gerada) vão no próprio rótulo. */}
+      <AbasPagina rotulo="Análises com IA" ativa={tab} onTrocar={setTab}
+        classePainel="p-3 sm:p-4 print:border-0 print:p-0 print:shadow-none"
+        abas={ABAS.map(a => {
+          const temResultado = a.id === 'dre' ? !!resDre : !!resultados[a.id];
+          const bloqueada = a.id === 'geral' && !podeGerarGeral && !resultados.geral;
+          return {
+            id: a.id, Icon: a.icon,
+            rotulo: (
+              <>
                 {a.label}
                 {bloqueada && <Lock className="h-3 w-3 text-gray-400" />}
                 {temResultado && !bloqueada && (
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" title="Análise gerada neste mês" />
                 )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+              </>
+            ),
+          };
+        })}>
+        {err && (
+          <div className="mb-5 rounded-lg bg-red-50 border border-red-200 p-3 flex items-start gap-2 no-print">
+            <AlertCircle className="h-4 w-4 text-red-500 flex-shrink-0 mt-0.5" />
+            <p className="text-xs text-red-700">{err}</p>
+          </div>
+        )}
 
-      {err && (
-        <div className="mb-5 rounded-lg bg-red-50 border border-red-200 p-3 flex items-start gap-2 no-print">
-          <AlertCircle className="h-4 w-4 text-red-500 flex-shrink-0 mt-0.5" />
-          <p className="text-xs text-red-700">{err}</p>
-        </div>
-      )}
-
-      {/* Conteudo da aba */}
-      {(() => {
-        const periodoLabel = `${MESES[mesRef.mes - 1]}/${mesRef.ano}`;
-        const empresaInfo = {
-          nome: modoRede
-            ? `${labelRede(contextoBase.cliente?.nome, chaveApiId || asRedeId)}${rotuloCategoriaIA ? ` · ${rotuloCategoriaIA}` : ''}`
-            : labelEmpresa(contexto.cliente),
-          cnpj: labelCnpj(contexto.cliente?.cnpj),
-        };
-        const paneProps = {
-          tab, modoRede, empresa: empresaInfo, periodoLabel,
-          nota: notas[tab] || '', onNotaChange, onSalvarNota: salvarNotaAba, notaStatus,
-          notasItens: notasItens[tab] || {},
-          onSalvarNotaItem: (chave, texto, rotulo) => salvarNotaItem(tab, chave, texto, rotulo),
-        };
-        if (tab === 'vendas') return (
-          <PaneAnalise {...paneProps}
-            titulo="Análise de Vendas"
-            descricao="Diagnóstico comercial: mix por categoria e grupo, combustíveis por tipo, produtos em queda/alta, YoY + tendência 6m."
-            carregando={loadingAba === 'vendas'}
-            progresso={progress}
-            resultado={resultados.vendas}
-            onGerar={gerarVendas}
-          />
-        );
-        if (tab === 'dre') return (
-          <PaneAnalise {...paneProps}
-            titulo="Análise da DRE Gerencial"
-            descricao="Margens bruta e liquida, linhas críticas, custos e despesas, comparativo YoY + trimestre + tendência 6m."
-            carregando={loadingAba === 'dre'}
-            progresso={progress}
-            resultado={resDre}
-            onGerar={gerarDRE}
-            aviso={!mascaraDreId ? 'Selecione uma máscara DRE para continuar' : null}
-          />
-        );
-        if (tab === 'fluxo') return (
-          <PaneAnalise {...paneProps}
-            titulo="Análise do Fluxo de Caixa"
-            descricao="Variação de caixa, padrão por grupo, concentracoes de risco, comparativo YoY + trimestre + tendência 6m."
-            carregando={loadingAba === 'fluxo'}
-            progresso={progress}
-            resultado={resultados.fluxo}
-            onGerar={gerarFluxo}
-            aviso={!mascaraFluxoId ? 'Selecione uma máscara de Fluxo para continuar' : null}
-          />
-        );
-        if (tab === 'geral') return (
-          <PaneAnalise {...paneProps}
-            titulo="Diagnóstico Geral — síntese das 3 dimensões"
-            descricao="Conecta Vendas + DRE + Caixa em uma leitura integrada: gargalos, alavancas prioritarias, contradicoes e plano de 90 dias."
-            carregando={loadingAba === 'geral'}
-            progresso={progress}
-            resultado={resultados.geral}
-            onGerar={gerarGeral}
-            aviso={!podeGerarGeral && !resultados.geral
-              ? `Gere antes as 3 analises (Vendas/DRE/Fluxo) para ${MESES[mesRef.mes - 1]}/${mesRef.ano}. Estado atual: ${
-                  [resultados.vendas?.mesKey === mesKey && 'Vendas',
-                   resDre?.mesKey === mesKey && 'DRE',
-                   resultados.fluxo?.mesKey === mesKey && 'Fluxo'].filter(Boolean).join(', ') || 'nenhuma'}`
-              : null}
-          />
-        );
-        if (tab === 'controller') return (
-          <PaneAnalise {...paneProps}
-            titulo="Controller — por que o caixa mudou"
-            descricao="Investiga as causas da variação do caixa: atividades, contas e lançamentos, DRE × caixa, transferências entre empresas, capital de giro e combustíveis. Toda conclusão vem com as evidências e o grau (comprovado, provável, hipótese)."
-            carregando={loadingAba === 'controller'}
-            progresso={progress}
-            resultado={resultados.controller}
-            onGerar={gerarController}
-            aviso={!mascaraFluxoId ? 'Selecione uma máscara de Fluxo para continuar' : null}
-            renderResultado={(res) => (<>
-              <div className="no-print">
-                <RelatorioController insights={res.insights} pacote={res.dados}
-                  onInvestigar={investigarContaController} onPerguntar={perguntarAoController} ocupado={ocupadoController} sugeridas={controllerIA.PERGUNTAS_SUGERIDAS} />
-              </div>
-              <RelatorioControllerImpresso insights={res.insights} pacote={res.dados} empresa={paneProps.empresa} periodo={paneProps.periodoLabel} modoRede={paneProps.modoRede} nota={paneProps.nota} />
-            </>)}
-          />
-        );
-        return null;
-      })()}
+        {/* Conteudo da aba */}
+        {(() => {
+          const periodoLabel = `${MESES[mesRef.mes - 1]}/${mesRef.ano}`;
+          const empresaInfo = {
+            nome: modoRede
+              ? `${labelRede(contextoBase.cliente?.nome, chaveApiId || asRedeId)}${rotuloCategoriaIA ? ` · ${rotuloCategoriaIA}` : ''}`
+              : labelEmpresa(contexto.cliente),
+            cnpj: labelCnpj(contexto.cliente?.cnpj),
+          };
+          const paneProps = {
+            tab, modoRede, empresa: empresaInfo, periodoLabel,
+            nota: notas[tab] || '', onNotaChange, onSalvarNota: salvarNotaAba, notaStatus,
+            notasItens: notasItens[tab] || {},
+            onSalvarNotaItem: (chave, texto, rotulo) => salvarNotaItem(tab, chave, texto, rotulo),
+          };
+          if (tab === 'vendas') return (
+            <PaneAnalise {...paneProps}
+              titulo="Análise de Vendas"
+              descricao="Diagnóstico comercial: mix por categoria e grupo, combustíveis por tipo, produtos em queda/alta, YoY + tendência 6m."
+              carregando={loadingAba === 'vendas'}
+              progresso={progress}
+              resultado={resultados.vendas}
+              onGerar={gerarVendas}
+            />
+          );
+          if (tab === 'dre') return (
+            <PaneAnalise {...paneProps}
+              titulo="Análise da DRE Gerencial"
+              descricao="Margens bruta e liquida, linhas críticas, custos e despesas, comparativo YoY + trimestre + tendência 6m."
+              carregando={loadingAba === 'dre'}
+              progresso={progress}
+              resultado={resDre}
+              onGerar={gerarDRE}
+              aviso={!mascaraDreId ? 'Selecione uma máscara DRE para continuar' : null}
+            />
+          );
+          if (tab === 'fluxo') return (
+            <PaneAnalise {...paneProps}
+              titulo="Análise do Fluxo de Caixa"
+              descricao="Variação de caixa, padrão por grupo, concentracoes de risco, comparativo YoY + trimestre + tendência 6m."
+              carregando={loadingAba === 'fluxo'}
+              progresso={progress}
+              resultado={resultados.fluxo}
+              onGerar={gerarFluxo}
+              aviso={!mascaraFluxoId ? 'Selecione uma máscara de Fluxo para continuar' : null}
+            />
+          );
+          if (tab === 'geral') return (
+            <PaneAnalise {...paneProps}
+              titulo="Diagnóstico Geral — síntese das 3 dimensões"
+              descricao="Conecta Vendas + DRE + Caixa em uma leitura integrada: gargalos, alavancas prioritarias, contradicoes e plano de 90 dias."
+              carregando={loadingAba === 'geral'}
+              progresso={progress}
+              resultado={resultados.geral}
+              onGerar={gerarGeral}
+              aviso={!podeGerarGeral && !resultados.geral
+                ? `Gere antes as 3 analises (Vendas/DRE/Fluxo) para ${MESES[mesRef.mes - 1]}/${mesRef.ano}. Estado atual: ${
+                    [resultados.vendas?.mesKey === mesKey && 'Vendas',
+                     resDre?.mesKey === mesKey && 'DRE',
+                     resultados.fluxo?.mesKey === mesKey && 'Fluxo'].filter(Boolean).join(', ') || 'nenhuma'}`
+                : null}
+            />
+          );
+          if (tab === 'controller') return (
+            <PaneAnalise {...paneProps}
+              titulo="Controller — por que o caixa mudou"
+              descricao="Investiga as causas da variação do caixa: atividades, contas e lançamentos, DRE × caixa, transferências entre empresas, capital de giro e combustíveis. Toda conclusão vem com as evidências e o grau (comprovado, provável, hipótese)."
+              carregando={loadingAba === 'controller'}
+              progresso={progress}
+              resultado={resultados.controller}
+              onGerar={gerarController}
+              aviso={!mascaraFluxoId ? 'Selecione uma máscara de Fluxo para continuar' : null}
+              renderResultado={(res) => (<>
+                <div className="no-print">
+                  <RelatorioController insights={res.insights} pacote={res.dados}
+                    onInvestigar={investigarContaController} onPerguntar={perguntarAoController} ocupado={ocupadoController} sugeridas={controllerIA.PERGUNTAS_SUGERIDAS} />
+                </div>
+                <RelatorioControllerImpresso insights={res.insights} pacote={res.dados} empresa={paneProps.empresa} periodo={paneProps.periodoLabel} modoRede={paneProps.modoRede} nota={paneProps.nota} />
+              </>)}
+            />
+          );
+          return null;
+        })()}
+      </AbasPagina>
 
       <Modal open={modalKey} onClose={() => setModalKey(false)} title="Chave da API Anthropic" size="sm"
         footer={(

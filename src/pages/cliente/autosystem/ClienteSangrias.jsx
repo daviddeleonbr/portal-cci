@@ -6,6 +6,7 @@ import {
   Building2,
 } from 'lucide-react';
 import PageHeader from '../../../components/ui/PageHeader';
+import AbasPagina from '../../../components/ui/AbasPagina';
 import Toast from '../../../components/ui/Toast';
 import Modal from '../../../components/ui/Modal';
 import { useClienteSession } from '../../../hooks/useAuth';
@@ -319,398 +320,395 @@ export default function ClienteSangrias() {
       </PageHeader>
 
       {/* Contagem (lança) × Consulta (fechamentos enviados por todos os usuários) */}
-      <div className="mb-4 inline-flex rounded-lg bg-gray-100 p-1">
-        {podeContar && (
-          <button onClick={() => setAba('contagem')}
-            className={`rounded-md px-3 py-1.5 text-sm font-medium ${aba === 'contagem' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}>Contagem</button>
+      <AbasPagina rotulo="Sangrias" ativa={aba} onTrocar={setAba}
+        abas={[
+          ...(podeContar ? [{ id: 'contagem', rotulo: 'Contagem' }] : []),
+          { id: 'consulta', rotulo: 'Consulta' },
+        ]}>
+        {aba === 'consulta' ? <ConsultaSangrias empresas={empresasDisponiveis} /> : (<>
+
+        {/* Empresa ativa (troca inline se houver >1 empresa) */}
+        <CardEmpresaAtiva
+          empresa={empresa}
+          empresas={empresasDisponiveis}
+          onTrocar={setEmpresaId}
+          redeNome={asRede?.nome}
+        />
+
+        <div className="bg-white rounded-xl border border-gray-200/60 p-4 mb-4 shadow-sm">
+          <div className="grid grid-cols-1 sm:grid-cols-[220px_1fr_auto] gap-3 items-end">
+            <div>
+              <label className="block text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">Data da conciliação</label>
+              <InputData value={data} onChange={(e) => setData(e.target.value)}
+                max={ontemStr()}
+                disabled={loadingDados}
+                className={`w-full h-10 rounded-lg border px-3 text-sm focus:outline-none focus:ring-2 disabled:opacity-50 ${
+                  dataInvalida
+                    ? 'border-red-300 focus:border-red-400 focus:ring-red-100 bg-red-50/40 text-red-700'
+                    : 'border-gray-200 focus:border-blue-400 focus:ring-blue-100'
+                }`} />
+              {dataInvalida && (
+                <p className="mt-1 text-[11px] text-red-600">Somente dias anteriores são permitidos.</p>
+              )}
+            </div>
+            <div>
+              <label className="block text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">Responsável pela contagem</label>
+              <input type="text" value={responsavel} onChange={(e) => setResponsavel(e.target.value)}
+                disabled={travado}
+                placeholder="Nome completo"
+                className="w-full h-10 rounded-lg border border-gray-200 px-3 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:bg-gray-50 disabled:text-gray-600" />
+            </div>
+            <button onClick={carregarDia} disabled={loadingDados || !empresa}
+              className="flex items-center gap-2 h-10 rounded-lg border border-gray-200 bg-white px-4 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-50">
+              {loadingDados ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+              Recarregar
+            </button>
+          </div>
+        </div>
+
+        {/* Dia reaberto pela CCI */}
+        {reabertura && !travado && (
+          <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50/70 p-4 flex items-start gap-3">
+            <RotateCcw className="h-5 w-5 text-amber-600 flex-shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-semibold text-amber-900">Conferência reaberta pela CCI</p>
+              <p className="text-xs text-amber-800 mt-0.5">
+                Reaberta em <strong>{new Date(reabertura.reaberto_em).toLocaleString('pt-BR')}</strong>{reabertura.reaberto_por_nome ? <> por <strong>{reabertura.reaberto_por_nome}</strong></> : null}.
+                Motivo: {reabertura.motivo}. Confira os valores e confirme o fechamento de novo.
+              </p>
+            </div>
+          </div>
         )}
-        <button onClick={() => setAba('consulta')}
-          className={`rounded-md px-3 py-1.5 text-sm font-medium ${aba === 'consulta' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}>Consulta</button>
-      </div>
 
-      {aba === 'consulta' ? <ConsultaSangrias empresas={empresasDisponiveis} /> : (<>
+        {/* Aviso de fechamento */}
+        {travado && (
+          <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 flex items-start gap-3">
+            <Lock className="h-5 w-5 text-emerald-600 flex-shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-semibold text-emerald-900">Fechamento confirmado</p>
+              <p className="text-xs text-emerald-700 mt-0.5">
+                Este dia foi fechado em <strong>{new Date(fechamento.confirmado_em).toLocaleString('pt-BR')}</strong> por <strong>{fechamento.confirmado_por || '—'}</strong>.
+                Os valores não podem mais ser alterados.
+              </p>
+            </div>
+          </div>
+        )}
 
-      {/* Empresa ativa (troca inline se houver >1 empresa) */}
-      <CardEmpresaAtiva
-        empresa={empresa}
-        empresas={empresasDisponiveis}
-        onTrocar={setEmpresaId}
-        redeNome={asRede?.nome}
-      />
+        {error && !travado && (
+          <div className="mb-4 rounded-lg bg-amber-50 border border-amber-200 p-3 flex items-start gap-2">
+            <AlertCircle className="h-4 w-4 text-amber-500 flex-shrink-0 mt-0.5" />
+            <p className="text-xs text-amber-700">{error}</p>
+          </div>
+        )}
 
-      <div className="bg-white rounded-xl border border-gray-200/60 p-4 mb-4 shadow-sm">
-        <div className="grid grid-cols-1 sm:grid-cols-[220px_1fr_auto] gap-3 items-end">
-          <div>
-            <label className="block text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">Data da conciliação</label>
-            <InputData value={data} onChange={(e) => setData(e.target.value)}
-              max={ontemStr()}
-              disabled={loadingDados}
-              className={`w-full h-10 rounded-lg border px-3 text-sm focus:outline-none focus:ring-2 disabled:opacity-50 ${
-                dataInvalida
-                  ? 'border-red-300 focus:border-red-400 focus:ring-red-100 bg-red-50/40 text-red-700'
-                  : 'border-gray-200 focus:border-blue-400 focus:ring-blue-100'
-              }`} />
-            {dataInvalida && (
-              <p className="mt-1 text-[11px] text-red-600">Somente dias anteriores são permitidos.</p>
+        {loadingDados ? (
+          <div className="bg-white rounded-2xl border border-gray-200/60 px-6 py-16 text-center shadow-sm">
+            <Loader2 className="h-7 w-7 text-blue-500 animate-spin mx-auto mb-3" />
+            <p className="text-sm font-medium text-gray-800">Buscando vendas e apuração de {formatDataBR(data)}...</p>
+          </div>
+        ) : registros.length === 0 ? (
+          <div className="bg-white rounded-2xl border border-gray-200/60 px-6 py-16 text-center shadow-sm">
+            <div className="h-14 w-14 rounded-2xl bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center mx-auto mb-4 shadow-lg shadow-blue-500/20">
+              <Coins className="h-7 w-7 text-white" />
+            </div>
+            <p className="text-sm font-semibold text-gray-900 mb-1">Sem registros para {formatDataBR(data)}</p>
+            <p className="text-xs text-gray-500 max-w-md mx-auto">
+              {error || 'Não foram encontradas vendas em dinheiro neste dia.'}
+            </p>
+          </div>
+        ) : (
+          <>
+            {/* Resumo */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
+              <Kpi label="Total apurado" valor={formatCurrency(totais.apurado)} icon={TrendingUp} color="emerald" />
+              <Kpi label="Total apresentado" valor={formatCurrency(totais.apresentado)} icon={CheckCircle2} color="violet" />
+              <Kpi label="Diferença"
+                valor={formatCurrency(totais.diferenca)}
+                icon={Math.abs(totais.diferenca) < 0.01 ? CheckCircle2 : totais.diferenca > 0 ? TrendingUp : TrendingDown}
+                color={Math.abs(totais.diferenca) < 0.01 ? 'emerald' : totais.diferenca > 0 ? 'amber' : 'red'} />
+            </div>
+
+            {/* Tabela */}
+            <div className="bg-white rounded-2xl border border-gray-200/60 shadow-sm overflow-hidden">
+              <div className="px-5 py-3 border-b border-gray-100 flex items-center gap-2">
+                <Calendar className="h-4 w-4 text-blue-500" />
+                <h3 className="text-sm font-semibold text-gray-800">Fechamento de {formatDataBR(data)}</h3>
+                <span className="text-[11px] text-gray-400">· {registros.length} funcionários</span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="bg-gray-50/80 border-b border-gray-100">
+                    <tr className="text-left text-[10px] font-semibold text-gray-500 uppercase tracking-wider">
+                      <th className="px-4 py-3">Funcionário</th>
+                      <th className="px-4 py-3 text-right">Dinheiro apurado</th>
+                      <th className="px-4 py-3 text-right">Apresentado (contado)</th>
+                      <th className="px-4 py-3 text-right">Diferença</th>
+                      <th className="px-4 py-3 text-center">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {registros.map(r => {
+                      const apr = Number(r.dinheiroApresentado || 0);
+                      const temApr = r.dinheiroApresentado != null && String(r.dinheiroApresentado).trim() !== '';
+                      const diff = apr - Number(r.dinheiroApurado || 0);
+                      const conciliado = temApr && Math.abs(diff) < 0.01;
+                      return (
+                        <tr key={r.funcionarioCodigo} className="hover:bg-gray-50/60">
+                          <td className="px-4 py-3">
+                            <div className="flex items-center gap-2.5">
+                              <div className="h-8 w-8 rounded-full bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center text-white text-[11px] font-semibold flex-shrink-0">
+                                {(r.nome || '?').charAt(0)}
+                              </div>
+                              <div>
+                                <p className="text-sm font-medium text-gray-900">{r.nome}</p>
+                                <p className="text-[10px] text-gray-400 font-mono">#{r.funcionarioCodigo}</p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-right font-mono text-sm text-gray-900 tabular-nums">
+                            {formatCurrency(r.dinheiroApurado)}
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <input type="number" step="0.01" inputMode="decimal"
+                              value={r.dinheiroApresentado ?? ''}
+                              onChange={(e) => atualizarApresentado(r.funcionarioCodigo, e.target.value)}
+                              disabled={travado}
+                              placeholder="0,00"
+                              className="w-32 h-9 rounded-lg border border-gray-200 px-3 text-sm font-mono text-right focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:bg-gray-50 disabled:text-gray-600" />
+                          </td>
+                          <td className={`px-4 py-3 text-right font-mono text-sm tabular-nums font-semibold ${
+                            !temApr ? 'text-gray-300'
+                              : conciliado ? 'text-emerald-600'
+                              : diff > 0 ? 'text-amber-600'
+                              : 'text-red-600'
+                          }`}>
+                            {temApr ? formatCurrency(diff) : '—'}
+                          </td>
+                          <td className="px-4 py-3 text-center">
+                            {!temApr ? (
+                              <span className="text-[10px] rounded-full px-2 py-0.5 bg-gray-100 text-gray-500">Pendente</span>
+                            ) : conciliado ? (
+                              <span className="inline-flex items-center gap-1 text-[10px] rounded-full px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                <CheckCircle2 className="h-2.5 w-2.5" /> OK
+                              </span>
+                            ) : diff > 0 ? (
+                              <span className="inline-flex items-center gap-1 text-[10px] rounded-full px-2 py-0.5 bg-amber-50 text-amber-700 border border-amber-200">
+                                <TrendingUp className="h-2.5 w-2.5" /> Sobra
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-[10px] rounded-full px-2 py-0.5 bg-red-50 text-red-700 border border-red-200">
+                                <TrendingDown className="h-2.5 w-2.5" /> Falta
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                  <tfoot className="bg-gray-50/60 border-t border-gray-200">
+                    <tr className="text-sm font-semibold">
+                      <td className="px-4 py-3 text-gray-700">Totais</td>
+                      <td className="px-4 py-3 text-right font-mono text-gray-900 tabular-nums">{formatCurrency(totais.apurado)}</td>
+                      <td className="px-4 py-3 text-right font-mono text-gray-900 tabular-nums">{formatCurrency(totais.apresentado)}</td>
+                      <td className={`px-4 py-3 text-right font-mono tabular-nums ${
+                        Math.abs(totais.diferenca) < 0.01 ? 'text-emerald-600'
+                          : totais.diferenca > 0 ? 'text-amber-600'
+                          : 'text-red-600'
+                      }`}>{formatCurrency(totais.diferenca)}</td>
+                      <td className="px-4 py-3"></td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+
+            <SecaoRetiradas travado={travado} fechamento={fechamento} retiradas={retiradas} setRetiradas={setRetiradas} funcionarios={funcsRetirada}
+              totalApresentado={totais.apresentado} podeCriarTarefa={podeCriarTarefa} clienteId={empresa?.id} showToast={showToast}
+              onTarefaCriada={async () => setFechamento(await sangriasService.buscarFechamento(empresa.id, data))} />
+
+            {/* Observações + Ciência + Botão confirmar */}
+            {!travado && (
+              <div className="mt-4 bg-white rounded-xl border border-gray-200/60 p-4 shadow-sm space-y-4">
+                <div>
+                  <label className="block text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">Observações (opcional)</label>
+                  <textarea rows={2} value={observacoes} onChange={(e) => setObservacoes(e.target.value)}
+                    placeholder="Alguma nota sobre o fechamento deste dia"
+                    className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm resize-none focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100" />
+                </div>
+
+                <label className={`flex items-start gap-3 rounded-lg border-2 p-3 cursor-pointer transition-all ${
+                  cienciaConfirmada ? 'border-emerald-300 bg-emerald-50/50' : 'border-gray-200 bg-gray-50/40 hover:border-gray-300'
+                }`}>
+                  <input type="checkbox" checked={cienciaConfirmada}
+                    onChange={(e) => setCienciaConfirmada(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-400" />
+                  <div className="flex-1">
+                    <p className={`text-sm font-medium ${cienciaConfirmada ? 'text-emerald-900' : 'text-gray-800'}`}>
+                      Declaro que conferi pessoalmente os valores apresentados
+                    </p>
+                    <p className="text-[11px] text-gray-500 mt-0.5">
+                      Confirmo que o dinheiro apresentado por cada funcionário foi contado fisicamente
+                      e que todos os valores digitados estão corretos. Após salvar, os dados ficam travados.
+                    </p>
+                  </div>
+                </label>
+
+                <div className="flex items-center justify-between gap-3 pt-2 border-t border-gray-100">
+                  <div className="text-xs text-gray-500">
+                    {todosPreenchidos ? (
+                      <span className="inline-flex items-center gap-1.5 text-emerald-700">
+                        <CheckCircle2 className="h-3.5 w-3.5" /> Todos os funcionários preenchidos
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 text-amber-600">
+                        <AlertCircle className="h-3.5 w-3.5" /> Funcionários em branco serão salvos como R$ 0,00
+                      </span>
+                    )}
+                  </div>
+                  <button onClick={abrirConfirmacao}
+                    disabled={salvando || !responsavel.trim() || !cienciaConfirmada}
+                    className="flex items-center gap-2 rounded-lg bg-blue-600 hover:bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    title={!cienciaConfirmada ? 'Marque a declaração de ciência para habilitar' : undefined}>
+                    {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                    Confirmar e salvar
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {travado && fechamento?.observacoes && (
+              <div className="mt-4 bg-white rounded-xl border border-gray-200/60 p-4 shadow-sm">
+                <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">Observações</p>
+                <p className="text-sm text-gray-700">{fechamento.observacoes}</p>
+              </div>
+            )}
+          </>
+        )}
+
+        {/* Histórico */}
+        {mostrarHistorico && (
+          <div className="mt-6 bg-white rounded-2xl border border-gray-200/60 shadow-sm overflow-hidden">
+            <div className="px-5 py-3 border-b border-gray-100 flex items-center gap-2">
+              <History className="h-4 w-4 text-blue-500" />
+              <h3 className="text-sm font-semibold text-gray-800">Histórico de fechamentos</h3>
+              <span className="text-[11px] text-gray-400">· {historico.length} registros</span>
+            </div>
+            {historico.length === 0 ? (
+              <div className="px-6 py-12 text-center">
+                <p className="text-sm text-gray-500">Nenhum fechamento registrado ainda.</p>
+              </div>
+            ) : (
+              <div className="divide-y divide-gray-100">
+                {historico.map(h => {
+                  const conciliado = Math.abs(Number(h.total_diferenca || 0)) < 0.01;
+                  return (
+                    <button key={h.id} onClick={() => setData(h.data)}
+                      className="w-full flex items-center gap-4 px-5 py-3 hover:bg-gray-50/60 transition-colors text-left">
+                      <Calendar className="h-4 w-4 text-blue-500 flex-shrink-0" />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-gray-900">{formatDataBR(h.data)}</p>
+                        <p className="text-[11px] text-gray-400">
+                          Confirmado em {new Date(h.confirmado_em).toLocaleString('pt-BR')} por {h.confirmado_por || '—'}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-[10px] text-gray-400 uppercase tracking-wider">Apresentado</p>
+                        <p className="text-sm font-mono text-gray-900 tabular-nums">{formatCurrency(h.total_apresentado)}</p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-[10px] text-gray-400 uppercase tracking-wider">Diferença</p>
+                        <p className={`text-sm font-mono font-semibold tabular-nums ${
+                          conciliado ? 'text-emerald-600'
+                            : Number(h.total_diferenca) > 0 ? 'text-amber-600'
+                            : 'text-red-600'
+                        }`}>{formatCurrency(h.total_diferenca)}</p>
+                      </div>
+                      <Lock className="h-3.5 w-3.5 text-emerald-500 flex-shrink-0" />
+                    </button>
+                  );
+                })}
+              </div>
             )}
           </div>
-          <div>
-            <label className="block text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">Responsável pela contagem</label>
-            <input type="text" value={responsavel} onChange={(e) => setResponsavel(e.target.value)}
-              disabled={travado}
-              placeholder="Nome completo"
-              className="w-full h-10 rounded-lg border border-gray-200 px-3 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:bg-gray-50 disabled:text-gray-600" />
-          </div>
-          <button onClick={carregarDia} disabled={loadingDados || !empresa}
-            className="flex items-center gap-2 h-10 rounded-lg border border-gray-200 bg-white px-4 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-50">
-            {loadingDados ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-            Recarregar
-          </button>
-        </div>
-      </div>
+        )}
 
-      {/* Dia reaberto pela CCI */}
-      {reabertura && !travado && (
-        <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50/70 p-4 flex items-start gap-3">
-          <RotateCcw className="h-5 w-5 text-amber-600 flex-shrink-0 mt-0.5" />
-          <div>
-            <p className="text-sm font-semibold text-amber-900">Conferência reaberta pela CCI</p>
-            <p className="text-xs text-amber-800 mt-0.5">
-              Reaberta em <strong>{new Date(reabertura.reaberto_em).toLocaleString('pt-BR')}</strong>{reabertura.reaberto_por_nome ? <> por <strong>{reabertura.reaberto_por_nome}</strong></> : null}.
-              Motivo: {reabertura.motivo}. Confira os valores e confirme o fechamento de novo.
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* Aviso de fechamento */}
-      {travado && (
-        <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 flex items-start gap-3">
-          <Lock className="h-5 w-5 text-emerald-600 flex-shrink-0 mt-0.5" />
-          <div>
-            <p className="text-sm font-semibold text-emerald-900">Fechamento confirmado</p>
-            <p className="text-xs text-emerald-700 mt-0.5">
-              Este dia foi fechado em <strong>{new Date(fechamento.confirmado_em).toLocaleString('pt-BR')}</strong> por <strong>{fechamento.confirmado_por || '—'}</strong>.
-              Os valores não podem mais ser alterados.
-            </p>
-          </div>
-        </div>
-      )}
-
-      {error && !travado && (
-        <div className="mb-4 rounded-lg bg-amber-50 border border-amber-200 p-3 flex items-start gap-2">
-          <AlertCircle className="h-4 w-4 text-amber-500 flex-shrink-0 mt-0.5" />
-          <p className="text-xs text-amber-700">{error}</p>
-        </div>
-      )}
-
-      {loadingDados ? (
-        <div className="bg-white rounded-2xl border border-gray-200/60 px-6 py-16 text-center shadow-sm">
-          <Loader2 className="h-7 w-7 text-blue-500 animate-spin mx-auto mb-3" />
-          <p className="text-sm font-medium text-gray-800">Buscando vendas e apuração de {formatDataBR(data)}...</p>
-        </div>
-      ) : registros.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-gray-200/60 px-6 py-16 text-center shadow-sm">
-          <div className="h-14 w-14 rounded-2xl bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center mx-auto mb-4 shadow-lg shadow-blue-500/20">
-            <Coins className="h-7 w-7 text-white" />
-          </div>
-          <p className="text-sm font-semibold text-gray-900 mb-1">Sem registros para {formatDataBR(data)}</p>
-          <p className="text-xs text-gray-500 max-w-md mx-auto">
-            {error || 'Não foram encontradas vendas em dinheiro neste dia.'}
-          </p>
-        </div>
-      ) : (
-        <>
-          {/* Resumo */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
-            <Kpi label="Total apurado" valor={formatCurrency(totais.apurado)} icon={TrendingUp} color="emerald" />
-            <Kpi label="Total apresentado" valor={formatCurrency(totais.apresentado)} icon={CheckCircle2} color="violet" />
-            <Kpi label="Diferença"
-              valor={formatCurrency(totais.diferenca)}
-              icon={Math.abs(totais.diferenca) < 0.01 ? CheckCircle2 : totais.diferenca > 0 ? TrendingUp : TrendingDown}
-              color={Math.abs(totais.diferenca) < 0.01 ? 'emerald' : totais.diferenca > 0 ? 'amber' : 'red'} />
-          </div>
-
-          {/* Tabela */}
-          <div className="bg-white rounded-2xl border border-gray-200/60 shadow-sm overflow-hidden">
-            <div className="px-5 py-3 border-b border-gray-100 flex items-center gap-2">
-              <Calendar className="h-4 w-4 text-blue-500" />
-              <h3 className="text-sm font-semibold text-gray-800">Fechamento de {formatDataBR(data)}</h3>
-              <span className="text-[11px] text-gray-400">· {registros.length} funcionários</span>
+        {/* Modal de confirmação */}
+        <Modal open={modalConfirmacao} onClose={() => !salvando && setModalConfirmacao(false)}
+          title="Confirmar fechamento de sangria" size="md"
+          footer={(
+            <div className="flex justify-end gap-3">
+              <button onClick={() => setModalConfirmacao(false)} disabled={salvando}
+                className="rounded-lg px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50">
+                Revisar novamente
+              </button>
+              <button onClick={confirmarSalvamento}
+                disabled={salvando || (podeCriarTarefa && resumoRetiradas(retiradas, totais.apresentado).deposito > 0 && !respDeposito)}
+                className="flex items-center gap-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+                Sim, confirmar e salvar
+              </button>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-gray-50/80 border-b border-gray-100">
-                  <tr className="text-left text-[10px] font-semibold text-gray-500 uppercase tracking-wider">
-                    <th className="px-4 py-3">Funcionário</th>
-                    <th className="px-4 py-3 text-right">Dinheiro apurado</th>
-                    <th className="px-4 py-3 text-right">Apresentado (contado)</th>
-                    <th className="px-4 py-3 text-right">Diferença</th>
-                    <th className="px-4 py-3 text-center">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {registros.map(r => {
-                    const apr = Number(r.dinheiroApresentado || 0);
-                    const temApr = r.dinheiroApresentado != null && String(r.dinheiroApresentado).trim() !== '';
-                    const diff = apr - Number(r.dinheiroApurado || 0);
-                    const conciliado = temApr && Math.abs(diff) < 0.01;
-                    return (
-                      <tr key={r.funcionarioCodigo} className="hover:bg-gray-50/60">
-                        <td className="px-4 py-3">
-                          <div className="flex items-center gap-2.5">
-                            <div className="h-8 w-8 rounded-full bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center text-white text-[11px] font-semibold flex-shrink-0">
-                              {(r.nome || '?').charAt(0)}
-                            </div>
-                            <div>
-                              <p className="text-sm font-medium text-gray-900">{r.nome}</p>
-                              <p className="text-[10px] text-gray-400 font-mono">#{r.funcionarioCodigo}</p>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 text-right font-mono text-sm text-gray-900 tabular-nums">
-                          {formatCurrency(r.dinheiroApurado)}
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <input type="number" step="0.01" inputMode="decimal"
-                            value={r.dinheiroApresentado ?? ''}
-                            onChange={(e) => atualizarApresentado(r.funcionarioCodigo, e.target.value)}
-                            disabled={travado}
-                            placeholder="0,00"
-                            className="w-32 h-9 rounded-lg border border-gray-200 px-3 text-sm font-mono text-right focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:bg-gray-50 disabled:text-gray-600" />
-                        </td>
-                        <td className={`px-4 py-3 text-right font-mono text-sm tabular-nums font-semibold ${
-                          !temApr ? 'text-gray-300'
-                            : conciliado ? 'text-emerald-600'
-                            : diff > 0 ? 'text-amber-600'
-                            : 'text-red-600'
-                        }`}>
-                          {temApr ? formatCurrency(diff) : '—'}
-                        </td>
-                        <td className="px-4 py-3 text-center">
-                          {!temApr ? (
-                            <span className="text-[10px] rounded-full px-2 py-0.5 bg-gray-100 text-gray-500">Pendente</span>
-                          ) : conciliado ? (
-                            <span className="inline-flex items-center gap-1 text-[10px] rounded-full px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200">
-                              <CheckCircle2 className="h-2.5 w-2.5" /> OK
-                            </span>
-                          ) : diff > 0 ? (
-                            <span className="inline-flex items-center gap-1 text-[10px] rounded-full px-2 py-0.5 bg-amber-50 text-amber-700 border border-amber-200">
-                              <TrendingUp className="h-2.5 w-2.5" /> Sobra
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-[10px] rounded-full px-2 py-0.5 bg-red-50 text-red-700 border border-red-200">
-                              <TrendingDown className="h-2.5 w-2.5" /> Falta
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-                <tfoot className="bg-gray-50/60 border-t border-gray-200">
-                  <tr className="text-sm font-semibold">
-                    <td className="px-4 py-3 text-gray-700">Totais</td>
-                    <td className="px-4 py-3 text-right font-mono text-gray-900 tabular-nums">{formatCurrency(totais.apurado)}</td>
-                    <td className="px-4 py-3 text-right font-mono text-gray-900 tabular-nums">{formatCurrency(totais.apresentado)}</td>
-                    <td className={`px-4 py-3 text-right font-mono tabular-nums ${
-                      Math.abs(totais.diferenca) < 0.01 ? 'text-emerald-600'
-                        : totais.diferenca > 0 ? 'text-amber-600'
-                        : 'text-red-600'
-                    }`}>{formatCurrency(totais.diferenca)}</td>
-                    <td className="px-4 py-3"></td>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-          </div>
+          )}>
+          <div className="space-y-4">
+            <p className="text-sm text-gray-600">
+              Revise os dados antes de confirmar. Após salvar, o fechamento fica travado e os valores não podem mais ser alterados.
+            </p>
 
-          <SecaoRetiradas travado={travado} fechamento={fechamento} retiradas={retiradas} setRetiradas={setRetiradas} funcionarios={funcsRetirada}
-            totalApresentado={totais.apresentado} podeCriarTarefa={podeCriarTarefa} clienteId={empresa?.id} showToast={showToast}
-            onTarefaCriada={async () => setFechamento(await sangriasService.buscarFechamento(empresa.id, data))} />
-
-          {/* Observações + Ciência + Botão confirmar */}
-          {!travado && (
-            <div className="mt-4 bg-white rounded-xl border border-gray-200/60 p-4 shadow-sm space-y-4">
-              <div>
-                <label className="block text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">Observações (opcional)</label>
-                <textarea rows={2} value={observacoes} onChange={(e) => setObservacoes(e.target.value)}
-                  placeholder="Alguma nota sobre o fechamento deste dia"
-                  className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm resize-none focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100" />
+            <div className="rounded-lg border border-gray-200 bg-gray-50/40 p-4 space-y-2.5">
+              <div className="flex justify-between text-sm">
+                <span className="text-gray-500">Empresa</span>
+                <span className="font-medium text-gray-900 text-right truncate max-w-[60%]">{empresa?.nome}</span>
               </div>
+              <div className="flex justify-between text-sm">
+                <span className="text-gray-500">Data</span>
+                <span className="font-medium text-gray-900">{formatDataBR(data)}</span>
+              </div>
+              <div className="flex justify-between text-sm">
+                <span className="text-gray-500">Responsável</span>
+                <span className="font-medium text-gray-900 text-right truncate max-w-[60%]">{responsavel || '—'}</span>
+              </div>
+              <div className="flex justify-between text-sm">
+                <span className="text-gray-500">Funcionários</span>
+                <span className="font-medium text-gray-900">{registros.length}</span>
+              </div>
+            </div>
 
-              <label className={`flex items-start gap-3 rounded-lg border-2 p-3 cursor-pointer transition-all ${
-                cienciaConfirmada ? 'border-emerald-300 bg-emerald-50/50' : 'border-gray-200 bg-gray-50/40 hover:border-gray-300'
+            <div className="grid grid-cols-3 gap-2">
+              <div className="rounded-lg border border-gray-200 bg-white p-3">
+                <p className="text-[10px] uppercase tracking-wider text-gray-400">Apurado</p>
+                <p className="text-sm font-mono font-semibold text-gray-900 tabular-nums mt-0.5">{formatCurrency(totais.apurado)}</p>
+              </div>
+              <div className="rounded-lg border border-gray-200 bg-white p-3">
+                <p className="text-[10px] uppercase tracking-wider text-gray-400">Apresentado</p>
+                <p className="text-sm font-mono font-semibold text-gray-900 tabular-nums mt-0.5">{formatCurrency(totais.apresentado)}</p>
+              </div>
+              <div className={`rounded-lg border p-3 ${
+                Math.abs(totais.diferenca) < 0.01 ? 'border-emerald-200 bg-emerald-50/40'
+                  : totais.diferenca > 0 ? 'border-amber-200 bg-amber-50/40'
+                  : 'border-red-200 bg-red-50/40'
               }`}>
-                <input type="checkbox" checked={cienciaConfirmada}
-                  onChange={(e) => setCienciaConfirmada(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-400" />
-                <div className="flex-1">
-                  <p className={`text-sm font-medium ${cienciaConfirmada ? 'text-emerald-900' : 'text-gray-800'}`}>
-                    Declaro que conferi pessoalmente os valores apresentados
-                  </p>
-                  <p className="text-[11px] text-gray-500 mt-0.5">
-                    Confirmo que o dinheiro apresentado por cada funcionário foi contado fisicamente
-                    e que todos os valores digitados estão corretos. Após salvar, os dados ficam travados.
-                  </p>
-                </div>
-              </label>
-
-              <div className="flex items-center justify-between gap-3 pt-2 border-t border-gray-100">
-                <div className="text-xs text-gray-500">
-                  {todosPreenchidos ? (
-                    <span className="inline-flex items-center gap-1.5 text-emerald-700">
-                      <CheckCircle2 className="h-3.5 w-3.5" /> Todos os funcionários preenchidos
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1.5 text-amber-600">
-                      <AlertCircle className="h-3.5 w-3.5" /> Funcionários em branco serão salvos como R$ 0,00
-                    </span>
-                  )}
-                </div>
-                <button onClick={abrirConfirmacao}
-                  disabled={salvando || !responsavel.trim() || !cienciaConfirmada}
-                  className="flex items-center gap-2 rounded-lg bg-blue-600 hover:bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                  title={!cienciaConfirmada ? 'Marque a declaração de ciência para habilitar' : undefined}>
-                  {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                  Confirmar e salvar
-                </button>
+                <p className="text-[10px] uppercase tracking-wider text-gray-500">Diferença</p>
+                <p className={`text-sm font-mono font-semibold tabular-nums mt-0.5 ${
+                  Math.abs(totais.diferenca) < 0.01 ? 'text-emerald-700'
+                    : totais.diferenca > 0 ? 'text-amber-700'
+                    : 'text-red-700'
+                }`}>{formatCurrency(totais.diferenca)}</p>
               </div>
             </div>
-          )}
 
-          {travado && fechamento?.observacoes && (
-            <div className="mt-4 bg-white rounded-xl border border-gray-200/60 p-4 shadow-sm">
-              <p className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">Observações</p>
-              <p className="text-sm text-gray-700">{fechamento.observacoes}</p>
-            </div>
-          )}
-        </>
-      )}
+            <ResumoDepositoModal retiradas={retiradas} totalApresentado={totais.apresentado} podeCriarTarefa={podeCriarTarefa}
+              clienteId={empresa?.id} respDeposito={respDeposito} setRespDeposito={setRespDeposito} />
 
-      {/* Histórico */}
-      {mostrarHistorico && (
-        <div className="mt-6 bg-white rounded-2xl border border-gray-200/60 shadow-sm overflow-hidden">
-          <div className="px-5 py-3 border-b border-gray-100 flex items-center gap-2">
-            <History className="h-4 w-4 text-blue-500" />
-            <h3 className="text-sm font-semibold text-gray-800">Histórico de fechamentos</h3>
-            <span className="text-[11px] text-gray-400">· {historico.length} registros</span>
-          </div>
-          {historico.length === 0 ? (
-            <div className="px-6 py-12 text-center">
-              <p className="text-sm text-gray-500">Nenhum fechamento registrado ainda.</p>
-            </div>
-          ) : (
-            <div className="divide-y divide-gray-100">
-              {historico.map(h => {
-                const conciliado = Math.abs(Number(h.total_diferenca || 0)) < 0.01;
-                return (
-                  <button key={h.id} onClick={() => setData(h.data)}
-                    className="w-full flex items-center gap-4 px-5 py-3 hover:bg-gray-50/60 transition-colors text-left">
-                    <Calendar className="h-4 w-4 text-blue-500 flex-shrink-0" />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-gray-900">{formatDataBR(h.data)}</p>
-                      <p className="text-[11px] text-gray-400">
-                        Confirmado em {new Date(h.confirmado_em).toLocaleString('pt-BR')} por {h.confirmado_por || '—'}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-[10px] text-gray-400 uppercase tracking-wider">Apresentado</p>
-                      <p className="text-sm font-mono text-gray-900 tabular-nums">{formatCurrency(h.total_apresentado)}</p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-[10px] text-gray-400 uppercase tracking-wider">Diferença</p>
-                      <p className={`text-sm font-mono font-semibold tabular-nums ${
-                        conciliado ? 'text-emerald-600'
-                          : Number(h.total_diferenca) > 0 ? 'text-amber-600'
-                          : 'text-red-600'
-                      }`}>{formatCurrency(h.total_diferenca)}</p>
-                    </div>
-                    <Lock className="h-3.5 w-3.5 text-emerald-500 flex-shrink-0" />
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Modal de confirmação */}
-      <Modal open={modalConfirmacao} onClose={() => !salvando && setModalConfirmacao(false)}
-        title="Confirmar fechamento de sangria" size="md"
-        footer={(
-          <div className="flex justify-end gap-3">
-            <button onClick={() => setModalConfirmacao(false)} disabled={salvando}
-              className="rounded-lg px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50">
-              Revisar novamente
-            </button>
-            <button onClick={confirmarSalvamento}
-              disabled={salvando || (podeCriarTarefa && resumoRetiradas(retiradas, totais.apresentado).deposito > 0 && !respDeposito)}
-              className="flex items-center gap-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
-              {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-              Sim, confirmar e salvar
-            </button>
-          </div>
-        )}>
-        <div className="space-y-4">
-          <p className="text-sm text-gray-600">
-            Revise os dados antes de confirmar. Após salvar, o fechamento fica travado e os valores não podem mais ser alterados.
-          </p>
-
-          <div className="rounded-lg border border-gray-200 bg-gray-50/40 p-4 space-y-2.5">
-            <div className="flex justify-between text-sm">
-              <span className="text-gray-500">Empresa</span>
-              <span className="font-medium text-gray-900 text-right truncate max-w-[60%]">{empresa?.nome}</span>
-            </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-gray-500">Data</span>
-              <span className="font-medium text-gray-900">{formatDataBR(data)}</span>
-            </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-gray-500">Responsável</span>
-              <span className="font-medium text-gray-900 text-right truncate max-w-[60%]">{responsavel || '—'}</span>
-            </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-gray-500">Funcionários</span>
-              <span className="font-medium text-gray-900">{registros.length}</span>
+            <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/60 p-3">
+              <AlertCircle className="h-4 w-4 text-amber-600 flex-shrink-0 mt-0.5" />
+              <p className="text-[11px] text-amber-800">
+                Declaração de ciência confirmada. Esta ação não pode ser desfeita.
+              </p>
             </div>
           </div>
-
-          <div className="grid grid-cols-3 gap-2">
-            <div className="rounded-lg border border-gray-200 bg-white p-3">
-              <p className="text-[10px] uppercase tracking-wider text-gray-400">Apurado</p>
-              <p className="text-sm font-mono font-semibold text-gray-900 tabular-nums mt-0.5">{formatCurrency(totais.apurado)}</p>
-            </div>
-            <div className="rounded-lg border border-gray-200 bg-white p-3">
-              <p className="text-[10px] uppercase tracking-wider text-gray-400">Apresentado</p>
-              <p className="text-sm font-mono font-semibold text-gray-900 tabular-nums mt-0.5">{formatCurrency(totais.apresentado)}</p>
-            </div>
-            <div className={`rounded-lg border p-3 ${
-              Math.abs(totais.diferenca) < 0.01 ? 'border-emerald-200 bg-emerald-50/40'
-                : totais.diferenca > 0 ? 'border-amber-200 bg-amber-50/40'
-                : 'border-red-200 bg-red-50/40'
-            }`}>
-              <p className="text-[10px] uppercase tracking-wider text-gray-500">Diferença</p>
-              <p className={`text-sm font-mono font-semibold tabular-nums mt-0.5 ${
-                Math.abs(totais.diferenca) < 0.01 ? 'text-emerald-700'
-                  : totais.diferenca > 0 ? 'text-amber-700'
-                  : 'text-red-700'
-              }`}>{formatCurrency(totais.diferenca)}</p>
-            </div>
-          </div>
-
-          <ResumoDepositoModal retiradas={retiradas} totalApresentado={totais.apresentado} podeCriarTarefa={podeCriarTarefa}
-            clienteId={empresa?.id} respDeposito={respDeposito} setRespDeposito={setRespDeposito} />
-
-          <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/60 p-3">
-            <AlertCircle className="h-4 w-4 text-amber-600 flex-shrink-0 mt-0.5" />
-            <p className="text-[11px] text-amber-800">
-              Declaração de ciência confirmada. Esta ação não pode ser desfeita.
-            </p>
-          </div>
-        </div>
-      </Modal>
-      </>)}
+        </Modal>
+        </>)}
+      </AbasPagina>
     </div>
   );
 }

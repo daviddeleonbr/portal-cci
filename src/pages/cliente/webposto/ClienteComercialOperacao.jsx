@@ -7,6 +7,7 @@ import {
   CreditCard, TrendingUp, TrendingDown, Gauge,
 } from 'lucide-react';
 import PageHeader from '../../../components/ui/PageHeader';
+import FiltrosFlutuantes from '../../../components/ui/FiltrosFlutuantes';
 import BarraProgressoTopo from '../../../components/ui/BarraProgressoTopo';
 import BannerCarregando from '../../../components/vendas/BannerCarregando';
 import BarraProgressoFetch from '../../../components/ui/BarraProgressoFetch';
@@ -538,6 +539,7 @@ export default function ClienteComercialOperacao() {
         title="Operação"
         description={`Análise de turnos · ${formatDataBR(dataInicial)} a ${formatDataBR(dataFinal)}`}
       >
+        <FiltrosFlutuantes><div className="flex flex-wrap items-center gap-2 sm:gap-3">
         <EmpresaMultiSelect
           clientesRede={clientesRede}
           selecionadas={empresasSelIds}
@@ -564,6 +566,7 @@ export default function ClienteComercialOperacao() {
             onChange={(e) => e.target.value && setDataFinal(e.target.value)}
             className="h-9 rounded-lg border border-gray-200 bg-white px-2.5 text-xs text-gray-700 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100" />
         </label>
+        </div></FiltrosFlutuantes>
         <IndicadorAtualizacao pagina={chaveEscopo('operacao', { empresas: empresasSel, de: dataInicial, ate: dataFinal })} chaveApiId={chaveApiIdAtiva} />
       </PageHeader>
 

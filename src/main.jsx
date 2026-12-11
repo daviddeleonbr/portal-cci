@@ -7,6 +7,7 @@ import { aplicarTamanhoTextoSalvo } from './hooks/useTamanhoTexto'
 import { iniciarAtualizacaoPwa } from './pwaUpdate'
 // Escuta o 'beforeinstallprompt' desde o início (botão "Instalar app" do portal do cliente)
 import './lib/instalacaoPwa'
+import './lib/impressaoClara' // imprimir/PDF sempre no tema claro
 
 // Acessibilidade: tamanho do texto escolhido pelo usuário (antes do 1º render)
 aplicarTamanhoTextoSalvo()

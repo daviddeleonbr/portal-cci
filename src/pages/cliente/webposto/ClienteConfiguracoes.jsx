@@ -3,6 +3,7 @@ import {
   Loader2, AlertCircle, Fuel, Search, Save, Droplet, CheckCircle2, Tag,
 } from 'lucide-react';
 import PageHeader from '../../../components/ui/PageHeader';
+import AbasPagina from '../../../components/ui/AbasPagina';
 import { useClienteSession } from '../../../hooks/useAuth';
 import * as qualityApi from '../../../services/qualityApiService';
 import * as mapeamentoService from '../../../services/mapeamentoService';
@@ -42,31 +43,12 @@ export default function ClienteConfiguracoes() {
     <div>
       <PageHeader title="Configurações" description={chaveApi?.nome || 'Parametrizações da rede'} />
 
-      <div className="bg-white rounded-xl border border-gray-100 mb-4 overflow-hidden">
-        <div className="flex items-center gap-1 px-2 border-b border-gray-100 overflow-x-auto">
-          {ABAS.map(a => {
-            const Icon = a.icon;
-            const ativo = aba === a.key;
-            return (
-              <button key={a.key} onClick={() => setAba(a.key)}
-                className={`flex items-start gap-2 px-4 py-3 text-[12.5px] font-medium border-b-2 transition-colors whitespace-nowrap ${
-                  ativo
-                    ? 'border-blue-600 text-blue-700'
-                    : 'border-transparent text-gray-500 hover:text-gray-800 hover:bg-gray-50/60'
-                }`}>
-                <Icon className="h-4 w-4 flex-shrink-0 mt-0.5" />
-                <div className="text-left">
-                  <p>{a.label}</p>
-                  <p className="text-[10.5px] text-gray-400 font-normal">{a.descricao}</p>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {aba === 'gasolina' && <AbaMixGasolina chaveApi={chaveApi} />}
-      {aba === 'apelidos' && <AbaApelidos />}
+      {/* Abas (a descrição curta de cada uma vira a dica ao passar o mouse) */}
+      <AbasPagina rotulo="Configurações" ativa={aba} onTrocar={setAba}
+        abas={ABAS.map(a => ({ id: a.key, rotulo: a.label, Icon: a.icon, titulo: a.descricao }))}>
+        {aba === 'gasolina' && <AbaMixGasolina chaveApi={chaveApi} />}
+        {aba === 'apelidos' && <AbaApelidos />}
+      </AbasPagina>
     </div>
   );
 }

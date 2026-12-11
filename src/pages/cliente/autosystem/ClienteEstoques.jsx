@@ -28,6 +28,7 @@ import {
 import PageHeader from '../../../components/ui/PageHeader';
 import SkeletonComercial from '../../../components/vendas/SkeletonComercial';
 import Modal from '../../../components/ui/Modal';
+import AbasPagina from '../../../components/ui/AbasPagina';
 import { useClienteSession } from '../../../hooks/useAuth';
 import { useEmpresaAtiva } from '../../../contexts/EmpresaAtivaContext';
 import EmpresaSeletorCompartilhado from '../../../components/vendas/EmpresaMultiSelect';
@@ -677,65 +678,9 @@ export default function ClienteEstoques() {
     );
   }
 
-  return (
-    <div>
-      <PageHeader title="Análise de Estoques"
-        description={`${CATEGORIA_INFO[categoriaAba]?.label || ''} · janela ${meta.janelaDias || params.janelaDias} dias · ${fmtDataBR(meta.dataDe)} → ${fmtDataBR(meta.dataCorte)}`} sticky>
-        {empresasDisponiveis.length > 1 && (
-          <EmpresaSeletorCompartilhado
-            single
-            clientesRede={empresasDisponiveis}
-            selecionadas={empresasSelIds}
-            onToggle={(id) => setEmpresaId(id)}
-          />
-        )}
-        <button onClick={() => setModalCompras(true)}
-          className="inline-flex items-center gap-2 rounded-lg bg-blue-600 hover:bg-blue-700 px-3 py-2 text-sm font-semibold text-white shadow-sm relative">
-          <Package className="h-4 w-4" />
-          <span className="hidden sm:inline">Plano de compras</span>
-          {produtosCompra.length > 0 && (
-            <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-white text-blue-700 text-[10px] font-bold">
-              {produtosCompra.length}
-            </span>
-          )}
-        </button>
-        <button onClick={() => setModalParams(true)}
-          className="inline-flex items-center gap-2 rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 px-3 py-2 text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-white/[0.04]">
-          <Settings className="h-4 w-4" />
-          <span className="hidden sm:inline">Parâmetros</span>
-        </button>
-        <button onClick={carregar} disabled={loading}
-          aria-label="Atualizar"
-          className="inline-flex items-center gap-2 rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 px-3 sm:px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-white/[0.04] disabled:opacity-50 min-w-[44px] justify-center">
-          <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-          <span className="hidden sm:inline">Atualizar</span>
-        </button>
-      </PageHeader>
-
-      {/* ────────── TABS DE CATEGORIA ────────── */}
-      {categoriasDisponiveis.length > 0 && (
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-gray-200/60 dark:border-white/10 mb-4 overflow-hidden">
-          <div className="flex items-center gap-1 px-2 overflow-x-auto">
-            {categoriasDisponiveis.map(c => {
-              const info = CATEGORIA_INFO[c.key];
-              const ativo = categoriaAba === c.key;
-              const Icon = info.icon;
-              return (
-                <button key={c.key} onClick={() => setCategoriaAba(c.key)}
-                  className={`flex items-center gap-2 px-4 py-2.5 text-[12.5px] font-medium border-b-2 transition-colors whitespace-nowrap ${
-                    ativo
-                      ? `${info.borderActive} ${info.textActive}`
-                      : 'border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-50/60 dark:hover:bg-white/[0.04]'
-                  }`}>
-                  <Icon className="h-4 w-4 flex-shrink-0" />
-                  <span>{info.label}</span>
-                  <span className="text-[10.5px] text-gray-400 dark:text-gray-500">· {fmtInt(c.qtd)}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
+  // Tudo que muda com a aba de categoria (KPIs, alertas, gráficos, filtros, tabela)
+  const conteudoCategoria = (
+    <>
       {categoriaAba === 'sem_categoria' && (
         <div className="bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 rounded-xl p-3 mb-4 text-xs text-amber-800 dark:text-amber-300 flex items-start gap-2">
           <AlertCircle className="h-4 w-4 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
@@ -1010,6 +955,59 @@ export default function ClienteEstoques() {
           </div>
         </div>
       )}
+    </>
+  );
+
+  return (
+    <div>
+      <PageHeader title="Análise de Estoques"
+        description={`${CATEGORIA_INFO[categoriaAba]?.label || ''} · janela ${meta.janelaDias || params.janelaDias} dias · ${fmtDataBR(meta.dataDe)} → ${fmtDataBR(meta.dataCorte)}`} sticky>
+        {empresasDisponiveis.length > 1 && (
+          <EmpresaSeletorCompartilhado
+            single
+            clientesRede={empresasDisponiveis}
+            selecionadas={empresasSelIds}
+            onToggle={(id) => setEmpresaId(id)}
+          />
+        )}
+        <button onClick={() => setModalCompras(true)}
+          className="inline-flex items-center gap-2 rounded-lg bg-blue-600 hover:bg-blue-700 px-3 py-2 text-sm font-semibold text-white shadow-sm relative">
+          <Package className="h-4 w-4" />
+          <span className="hidden sm:inline">Plano de compras</span>
+          {produtosCompra.length > 0 && (
+            <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-white text-blue-700 text-[10px] font-bold">
+              {produtosCompra.length}
+            </span>
+          )}
+        </button>
+        <button onClick={() => setModalParams(true)}
+          className="inline-flex items-center gap-2 rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 px-3 py-2 text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-white/[0.04]">
+          <Settings className="h-4 w-4" />
+          <span className="hidden sm:inline">Parâmetros</span>
+        </button>
+        <button onClick={carregar} disabled={loading}
+          aria-label="Atualizar"
+          className="inline-flex items-center gap-2 rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 px-3 sm:px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-white/[0.04] disabled:opacity-50 min-w-[44px] justify-center">
+          <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+          <span className="hidden sm:inline">Atualizar</span>
+        </button>
+      </PageHeader>
+
+      {/* ────────── TABS DE CATEGORIA ──────────
+          O conteúdo da categoria vai dentro do painel das abas; sem categorias
+          (ainda carregando / sem produtos) ele aparece solto, como antes. */}
+      {categoriasDisponiveis.length > 0 ? (
+        <AbasPagina rotulo="Categorias" ativa={categoriaAba} onTrocar={setCategoriaAba}
+          abas={categoriasDisponiveis.map(c => {
+            const info = CATEGORIA_INFO[c.key];
+            return {
+              id: c.key, Icon: info.icon,
+              rotulo: <>{info.label}<span className="text-[10.5px] font-normal text-gray-400 dark:text-gray-500">· {fmtInt(c.qtd)}</span></>,
+            };
+          })}>
+          {conteudoCategoria}
+        </AbasPagina>
+      ) : conteudoCategoria}
 
       {/* ────────── MODAL DE PARÂMETROS ────────── */}
       <ModalParams open={modalParams}

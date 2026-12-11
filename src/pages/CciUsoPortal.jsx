@@ -13,6 +13,7 @@ import {
 } from 'recharts';
 import PageHeader from '../components/ui/PageHeader';
 import Toast from '../components/ui/Toast';
+import FiltrosFlutuantes from '../components/ui/FiltrosFlutuantes';
 import * as usoPortalService from '../services/usoPortalService';
 import * as usuariosService from '../services/usuariosSistemaService';
 import * as mapeamentoService from '../services/mapeamentoService';
@@ -172,7 +173,8 @@ export default function CciUsoPortal() {
       </PageHeader>
 
       {/* Filtros */}
-      <div className="bg-white rounded-xl border border-gray-200/60 p-3 mb-4 flex items-center gap-3 flex-wrap">
+      <FiltrosFlutuantes className="mb-4" ativos={(redeFiltro !== 'todas' ? 1 : 0) + usuarioIds.size}>
+      <div className="bg-white rounded-xl border border-gray-200/60 p-3 flex items-center gap-3 flex-wrap">
         {/* Presets */}
         <div className="flex items-center gap-1 bg-gray-100 rounded-lg p-1">
           {PRESETS.map(p => (
@@ -217,6 +219,7 @@ export default function CciUsoPortal() {
           </span>
         )}
       </div>
+      </FiltrosFlutuantes>
 
       {/* KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">

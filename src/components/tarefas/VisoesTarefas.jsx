@@ -144,31 +144,79 @@ function Kanban({ tarefas, gestor, onAbrir, onAlterado, onErro }) {
   );
 }
 
-// ─── Agenda (semana / mês) ──────────────────────────────────────
-// Tarefas pelo dia do vencimento; para a CCI, também as ocorrências PREVISTAS
-// das rotinas ativas em dias futuros (ainda não geradas).
+// ─── Agenda (semana / mês) — visual no estilo Google Agenda ─────
+// Tarefas pelo vencimento (dia E hora); para a CCI, também as ocorrências
+// PREVISTAS das rotinas ativas em dias futuros (ainda não geradas), no horário
+// da rotina. Semana: grade de horas com cada tarefa posicionada no horário,
+// linha vermelha na hora atual. Mês: grade de dias com chips "hh:mm título".
+// A semana começa no domingo (como o Google). O celular usa a AgendaCelular.
 const DIAS_SEM = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
 const chaveDia = (d) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 function inicioSemana(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
+function inicioSemanaDom(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - x.getDay()); return x; }
 
-// Cor do ponto de status na Agenda.
+// Cor do ponto de status (Agenda do celular e chips do mês).
 const PONTO_STATUS = {
   a_fazer: 'bg-slate-400', em_andamento: 'bg-blue-500', atrasada: 'bg-rose-500',
   aguardando_validacao: 'bg-violet-500', concluida: 'bg-emerald-500', cancelada: 'bg-gray-300',
 };
+// Bloco do evento na grade da semana: fundo suave + faixa à esquerda na cor do status.
+const BLOCO_STATUS = {
+  a_fazer: 'bg-slate-100 border-slate-400 text-slate-800',
+  em_andamento: 'bg-blue-50 border-blue-500 text-blue-900',
+  atrasada: 'bg-rose-50 border-rose-500 text-rose-900',
+  aguardando_validacao: 'bg-violet-50 border-violet-500 text-violet-900',
+  concluida: 'bg-emerald-50 border-emerald-500 text-emerald-900',
+  cancelada: 'bg-gray-50 border-gray-300 text-gray-500 line-through',
+};
+
+const HORA_PX = 48;      // altura de 1h na grade
+const DURACAO_MIN = 50;  // tarefa é um prazo (um instante): o bloco ocupa ~50min a partir dele
+const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+const minutosDoDia = (d) => d.getHours() * 60 + d.getMinutes();
+const minutosRotina = (r) => { const [h, m] = String(r.horario || '18:00').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+
+// Lado a lado quando se sobrepõem (como o Google): agrupa em blocos contínuos e
+// dá a cada evento a 1ª "faixa" livre; largura = 1/faixas do bloco.
+function distribuirFaixas(eventos) {
+  const ord = [...eventos].sort((a, b) => a.ini - b.ini);
+  const saida = [];
+  let grupo = []; let fimGrupo = -1;
+  const fechar = () => {
+    const fins = [];
+    grupo.forEach(e => {
+      let f = fins.findIndex(x => x <= e.ini);
+      if (f === -1) { f = fins.length; fins.push(0); }
+      fins[f] = e.ini + DURACAO_MIN;
+      e.faixa = f;
+    });
+    grupo.forEach(e => saida.push({ ...e, faixas: fins.length }));
+    grupo = [];
+  };
+  ord.forEach(e => {
+    if (grupo.length && e.ini >= fimGrupo) fechar();
+    grupo.push(e);
+    fimGrupo = Math.max(fimGrupo, e.ini + DURACAO_MIN);
+  });
+  if (grupo.length) fechar();
+  return saida;
+}
 
 function Agenda({ tarefas, rotinas, onAbrir }) {
   const [modo, setModo] = useState('semana');
   const [ref, setRef] = useState(() => new Date());
   const [quadroRef, altura] = useAlturaAteFim();
+  const corpoRef = useRef(null);
+  const [agora, setAgora] = useState(() => new Date());
+  useEffect(() => { const id = setInterval(() => setAgora(new Date()), 60000); return () => clearInterval(id); }, []);
 
   const dias = useMemo(() => {
     if (modo === 'semana') {
-      const ini = inicioSemana(ref);
+      const ini = inicioSemanaDom(ref);
       return Array.from({ length: 7 }, (_, i) => { const d = new Date(ini); d.setDate(d.getDate() + i); return d; });
     }
     const primeiro = new Date(ref.getFullYear(), ref.getMonth(), 1);
-    const ini = inicioSemana(primeiro);
+    const ini = inicioSemanaDom(primeiro);
     const ultimo = new Date(ref.getFullYear(), ref.getMonth() + 1, 0);
     const total = Math.ceil(((ultimo - ini) / 86400000 + 1) / 7) * 7;
     return Array.from({ length: total }, (_, i) => { const d = new Date(ini); d.setDate(d.getDate() + i); return d; });
@@ -180,78 +228,202 @@ function Agenda({ tarefas, rotinas, onAbrir }) {
     return m;
   }, [tarefas]);
 
-  const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+  const hoje = new Date(agora); hoje.setHours(0, 0, 0, 0);
   // Previstas: rotinas ativas em dias FUTUROS sem tarefa gerada ainda.
   const previstas = (d) => (d > hoje
     ? rotinas.filter(r => rotinaNoDia(r, d) && !(porDia.get(chaveDia(d)) || []).some(t => t.rotina_id === r.id))
     : []);
+
+  // Eventos de um dia: tarefas (no horário do vencimento) + previstas (horário da rotina).
+  const eventosDoDia = (d) => [
+    ...(porDia.get(chaveDia(d)) || []).map(t => ({ id: t.id, tipo: 'tarefa', t, titulo: t.titulo, ini: minutosDoDia(new Date(t.vence_em)) })),
+    ...previstas(d).map(r => ({ id: `r-${r.id}`, tipo: 'prevista', r, titulo: r.nome, ini: minutosRotina(r) })),
+  ];
 
   const andar = (n) => setRef(r => {
     const x = new Date(r);
     if (modo === 'semana') x.setDate(x.getDate() + 7 * n); else x.setMonth(x.getMonth() + n);
     return x;
   });
-  const titulo = modo === 'semana'
-    ? `${dias[0].toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })} – ${dias[6].toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })}`
-    : ref.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+  const mesAno = (d, o = {}) => d.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric', ...o });
+  const titulo = (() => {
+    if (modo === 'mes') return mesAno(ref);
+    const a = dias[0]; const b = dias[6];
+    if (a.getMonth() === b.getMonth()) return mesAno(a);
+    const curto = (d) => d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '');
+    return a.getFullYear() === b.getFullYear() ? `${curto(a)} – ${curto(b)} de ${b.getFullYear()}` : `${curto(a)} de ${a.getFullYear()} – ${curto(b)} de ${b.getFullYear()}`;
+  })();
+
+  // Semana: abre 1h antes do 1º evento da semana (sem eventos: 7h), como o Google.
+  const primeiraHora = useMemo(() => {
+    if (modo !== 'semana') return 0;
+    const inis = dias.flatMap(d => eventosDoDia(d).map(e => e.ini));
+    return inis.length ? Math.max(0, Math.min(...inis) - 60) : 7 * 60;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modo, dias, porDia, rotinas]);
+  useEffect(() => {
+    if (corpoRef.current) corpoRef.current.scrollTop = (primeiraHora / 60) * HORA_PX;
+  }, [primeiraHora]);
+
+  const cabecalhoDia = (d, grande) => {
+    const ehHoje = d.getTime() === hoje.getTime();
+    const sem = d.toLocaleDateString('pt-BR', { weekday: 'short' }).toUpperCase();
+    return (
+      <div className="flex flex-col items-center gap-1 py-2">
+        <span className={`text-[10.5px] font-semibold tracking-wider ${ehHoje ? 'text-teal-700' : 'text-gray-500'}`}>{sem}</span>
+        {grande && (
+          <span className={`flex h-10 w-10 items-center justify-center rounded-full text-[22px] leading-none ${ehHoje ? 'bg-teal-600 font-semibold text-white' : 'text-gray-800'}`}>
+            {d.getDate()}
+          </span>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div ref={quadroRef} className="flex flex-col overflow-hidden rounded-xl border border-gray-200/70 bg-white shadow-sm"
       style={altura ? { height: altura } : undefined}>
-      <div className="flex flex-shrink-0 flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-3 py-2">
-        <div className="flex items-center gap-1">
-          <button onClick={() => andar(-1)} className="rounded-md p-1.5 text-gray-500 hover:bg-gray-100"><ChevronLeft className="h-4 w-4" /></button>
-          <button onClick={() => setRef(new Date())} className="rounded-md px-2 py-1 text-xs font-medium text-gray-600 hover:bg-gray-100">Hoje</button>
-          <button onClick={() => andar(1)} className="rounded-md p-1.5 text-gray-500 hover:bg-gray-100"><ChevronRight className="h-4 w-4" /></button>
-          <span className="ml-2 text-sm font-semibold capitalize text-gray-800">{titulo}</span>
+      {/* Barra: Hoje · ‹ › · Mês/ano | Semana/Mês */}
+      <div className="flex flex-shrink-0 flex-wrap items-center justify-between gap-2 px-3 py-2.5">
+        <div className="flex items-center gap-2">
+          <button onClick={() => setRef(new Date())}
+            className="h-8 rounded-full border border-gray-300 px-4 text-[13px] font-medium text-gray-700 hover:bg-gray-50">Hoje</button>
+          <div className="flex items-center">
+            <button onClick={() => andar(-1)} aria-label={modo === 'semana' ? 'Semana anterior' : 'Mês anterior'}
+              className="flex h-8 w-8 items-center justify-center rounded-full text-gray-600 hover:bg-gray-100"><ChevronLeft className="h-4 w-4" /></button>
+            <button onClick={() => andar(1)} aria-label={modo === 'semana' ? 'Próxima semana' : 'Próximo mês'}
+              className="flex h-8 w-8 items-center justify-center rounded-full text-gray-600 hover:bg-gray-100"><ChevronRight className="h-4 w-4" /></button>
+          </div>
+          <h3 className="text-lg font-normal text-gray-800">{titulo.charAt(0).toUpperCase() + titulo.slice(1)}</h3>
         </div>
-        <div className="inline-flex rounded-lg bg-gray-100 p-0.5">
+        <div className="inline-flex rounded-full border border-gray-300 p-0.5">
           {['semana', 'mes'].map(m => (
-            <button key={m} onClick={() => setModo(m)}
-              className={`rounded-md px-2.5 py-1 text-xs font-medium ${modo === m ? 'bg-white shadow-sm text-gray-900' : 'text-gray-500'}`}>{m === 'semana' ? 'Semana' : 'Mês'}</button>
+            <button key={m} onClick={() => setModo(m)} aria-pressed={modo === m}
+              className={`rounded-full px-3.5 py-1 text-[13px] font-medium ${modo === m ? 'bg-teal-50 text-teal-800' : 'text-gray-600 hover:bg-gray-50'}`}>
+              {m === 'semana' ? 'Semana' : 'Mês'}
+            </button>
           ))}
         </div>
       </div>
-      <div className="grid flex-shrink-0 grid-cols-7 border-b border-gray-100 text-center text-[10.5px] font-semibold uppercase tracking-wider text-gray-400">
-        {DIAS_SEM.map(d => <div key={d} className="py-1.5">{d}</div>)}
-      </div>
-      {/* Linhas dividem a altura disponível; cada dia rola por dentro. */}
-      <div className="grid min-h-0 flex-1 grid-cols-7 auto-rows-fr overflow-y-auto">
-        {dias.map(d => {
-          const lista = porDia.get(chaveDia(d)) || [];
-          const prev = previstas(d);
-          const foraMes = modo === 'mes' && d.getMonth() !== ref.getMonth();
-          const ehHoje = d.getTime() === hoje.getTime();
-          const limite = modo === 'semana' ? 50 : 8;
-          return (
-            <div key={d.toISOString()} className={`overflow-y-auto border-b border-r border-gray-100 p-1.5 ${modo === 'semana' ? 'min-h-[12rem]' : 'min-h-[5rem]'} ${foraMes ? 'bg-gray-50/60' : ''}`}>
-              <p className={`mb-1 text-right text-[11px] ${ehHoje ? 'font-bold text-blue-600' : foraMes ? 'text-gray-300' : 'text-gray-500'}`}>{d.getDate()}</p>
-              <div className="space-y-1">
-                {lista.slice(0, limite).map(t => {
-                  const st = statusEfetivo(t);
-                  return (
-                    <button key={t.id} onClick={() => onAbrir(t)} title={`${t.titulo} — ${STATUS_TAREFA[st].rotulo}`}
-                      className={`flex w-full items-center gap-1 rounded px-1.5 py-0.5 text-left text-[10.5px] font-medium ${STATUS_TAREFA[st].cls}`}>
-                      <span className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${PONTO_STATUS[st] || 'bg-gray-400'}`} aria-hidden="true" />
-                      <span className="min-w-0 truncate">{t.titulo}</span>
-                    </button>
-                  );
-                })}
-                {lista.length > limite && <p className="px-1 text-[10px] text-gray-400">+{lista.length - limite} mais</p>}
-                {prev.slice(0, modo === 'semana' ? 20 : 4).map(r => (
-                  <p key={r.id} title={`Prevista — rotina ${r.nome}`}
-                    className="truncate rounded border border-dashed border-gray-300 px-1.5 py-0.5 text-[10.5px] text-gray-400">
-                    {r.nome}
-                  </p>
+
+      {modo === 'semana' ? (
+        <>
+          {/* Cabeçalho dos dias (DOM. / número grande; hoje no círculo) */}
+          <div className="grid flex-shrink-0 grid-cols-[3.5rem_repeat(7,minmax(0,1fr))] border-b border-gray-200">
+            <div className="flex items-end justify-end pb-1 pr-2 text-[10px] font-medium text-gray-400">BRT</div>
+            {dias.map(d => <div key={d.toISOString()} className="border-l border-gray-100">{cabecalhoDia(d, true)}</div>)}
+          </div>
+          {/* Grade de horas (rola por dentro) */}
+          <div ref={corpoRef} className="min-h-0 flex-1 overflow-y-auto">
+            <div className="relative grid grid-cols-[3.5rem_repeat(7,minmax(0,1fr))]" style={{ height: 24 * HORA_PX }}>
+              {/* Rótulos das horas */}
+              <div className="relative">
+                {Array.from({ length: 23 }, (_, i) => i + 1).map(h => (
+                  <span key={h} className="absolute right-2 -translate-y-1/2 text-[10.5px] text-gray-400" style={{ top: h * HORA_PX }}>
+                    {String(h).padStart(2, '0')}:00
+                  </span>
                 ))}
-                {modo === 'mes' && prev.length > 4 && <p className="px-1 text-[10px] text-gray-300">+{prev.length - 4} previstas</p>}
               </div>
+              {dias.map(d => {
+                const ehHoje = d.getTime() === hoje.getTime();
+                const eventos = distribuirFaixas(eventosDoDia(d));
+                return (
+                  <div key={d.toISOString()} className="relative border-l border-gray-100">
+                    {/* Linhas das horas */}
+                    {Array.from({ length: 24 }, (_, h) => (
+                      <div key={h} className="absolute inset-x-0 border-t border-gray-100" style={{ top: h * HORA_PX }} aria-hidden="true" />
+                    ))}
+                    {eventos.map(e => {
+                      const top = (e.ini / 60) * HORA_PX;
+                      const alt = Math.max(22, (DURACAO_MIN / 60) * HORA_PX - 2);
+                      const larg = 100 / e.faixas;
+                      const pos = { top, height: alt, left: `calc(${e.faixa * larg}% + 2px)`, width: `calc(${larg}% - 4px)` };
+                      if (e.tipo === 'prevista') {
+                        return (
+                          <div key={e.id} title={`Prevista — rotina ${e.titulo} · ${hhmm(e.ini)}`} style={pos}
+                            className="absolute overflow-hidden rounded-md border border-dashed border-gray-300 bg-white/70 px-1.5 py-0.5 text-[11px] leading-tight text-gray-400">
+                            <p className="truncate font-medium">{e.titulo}</p>
+                            <p className="truncate">{hhmm(e.ini)}</p>
+                          </div>
+                        );
+                      }
+                      const st = statusEfetivo(e.t);
+                      return (
+                        <button key={e.id} onClick={() => onAbrir(e.t)} style={pos}
+                          title={`${e.titulo} — ${STATUS_TAREFA[st].rotulo} · ${hhmm(e.ini)}`}
+                          className={`absolute overflow-hidden rounded-md border-l-[3px] px-1.5 py-0.5 text-left text-[11px] leading-tight shadow-sm transition hover:z-10 hover:shadow-md ${BLOCO_STATUS[st] || BLOCO_STATUS.a_fazer}`}>
+                          <p className="truncate font-semibold">{e.titulo}</p>
+                          <p className="truncate opacity-75">{hhmm(e.ini)}</p>
+                        </button>
+                      );
+                    })}
+                    {/* Agora: linha vermelha com o ponto (só no dia de hoje) */}
+                    {ehHoje && (
+                      <div className="pointer-events-none absolute inset-x-0 z-20" style={{ top: (minutosDoDia(agora) / 60) * HORA_PX }} aria-hidden="true">
+                        <div className="absolute -left-1.5 -top-1.5 h-3 w-3 rounded-full bg-rose-500" />
+                        <div className="border-t-2 border-rose-500" />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
-          );
-        })}
-      </div>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="grid flex-shrink-0 grid-cols-7 border-b border-gray-200">
+            {dias.slice(0, 7).map(d => <div key={d.toISOString()} className="border-l border-gray-100 first:border-l-0">{cabecalhoDia(d, false)}</div>)}
+          </div>
+          {/* Linhas dividem a altura disponível; cada dia rola por dentro. */}
+          <div className="grid min-h-0 flex-1 grid-cols-7 auto-rows-fr overflow-y-auto">
+            {dias.map(d => {
+              const eventos = eventosDoDia(d).sort((a, b) => a.ini - b.ini);
+              const foraMes = d.getMonth() !== ref.getMonth();
+              const ehHoje = d.getTime() === hoje.getTime();
+              const limite = 4;
+              return (
+                <div key={d.toISOString()} className="min-h-[6rem] overflow-hidden border-b border-l border-gray-100 px-1 pb-1 [&:nth-child(7n+1)]:border-l-0">
+                  <div className="flex justify-center pt-1">
+                    <span className={`flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-[12px] ${ehHoje ? 'bg-teal-600 font-semibold text-white' : foraMes ? 'text-gray-300' : 'font-medium text-gray-700'}`}>
+                      {d.getDate() === 1 ? `${d.getDate()} ${d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '')}` : d.getDate()}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 space-y-px">
+                    {eventos.slice(0, limite).map(e => {
+                      if (e.tipo === 'prevista') {
+                        return (
+                          <p key={e.id} title={`Prevista — rotina ${e.titulo}`}
+                            className="flex items-center gap-1 truncate rounded border border-dashed border-gray-300 px-1.5 py-px text-[11px] text-gray-400">
+                            <span className="tabular-nums">{hhmm(e.ini)}</span> <span className="truncate">{e.titulo}</span>
+                          </p>
+                        );
+                      }
+                      const st = statusEfetivo(e.t);
+                      return (
+                        <button key={e.id} onClick={() => onAbrir(e.t)} title={`${e.titulo} — ${STATUS_TAREFA[st].rotulo}`}
+                          className="flex w-full items-center gap-1.5 rounded px-1.5 py-px text-left text-[11px] text-gray-700 hover:bg-gray-100">
+                          <span className={`h-2 w-2 flex-shrink-0 rounded-full ${PONTO_STATUS[st] || 'bg-gray-400'}`} aria-hidden="true" />
+                          <span className="tabular-nums text-gray-500">{hhmm(e.ini)}</span>
+                          <span className="min-w-0 truncate font-medium">{e.titulo}</span>
+                        </button>
+                      );
+                    })}
+                    {eventos.length > limite && (
+                      <button onClick={() => { setModo('semana'); setRef(new Date(d)); }}
+                        className="w-full rounded px-1.5 py-px text-left text-[11px] font-medium text-gray-500 hover:bg-gray-100">
+                        Mais {eventos.length - limite}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
       {rotinas.length > 0 && (
-        <p className="flex-shrink-0 px-3 py-2 text-[11px] text-gray-400">Contorno tracejado = ocorrência prevista de rotina (a tarefa é gerada no próprio dia).</p>
+        <p className="flex-shrink-0 border-t border-gray-100 px-3 py-1.5 text-[11px] text-gray-400">Contorno tracejado = ocorrência prevista de rotina (a tarefa é gerada no próprio dia).</p>
       )}
     </div>
   );

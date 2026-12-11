@@ -7,6 +7,7 @@ import {
   AlertTriangle, CalendarDays, ChevronDown, Clock, Loader2, RefreshCw, Search, Users, Wallet,
 } from 'lucide-react';
 import PageHeader from '../../components/ui/PageHeader';
+import FiltrosFlutuantes from '../../components/ui/FiltrosFlutuantes';
 import { useClienteSession } from '../../hooks/useAuth';
 import * as crService from '../../services/bpoContasReceberService';
 import * as qualityApi from '../../services/qualityApiService';
@@ -118,7 +119,8 @@ export default function ClienteBpoContasReceber() {
             <Card rotulo="Total em aberto" lista={resumo.total} Icone={Wallet} tom="bg-blue-700 text-white" ativo={prazo === 'todos'} onClick={() => setPrazo('todos')} destaque />
           </div>
 
-          {/* Visão + filtros */}
+          {/* Visão + filtros (flutuam ao rolar a lista) */}
+          <FiltrosFlutuantes ativos={(busca ? 1 : 0) + (filtroTipo !== 'todos' ? 1 : 0) + (empresaFiltro ? 1 : 0)}>
           <div className="rounded-2xl border border-gray-200/60 bg-white p-3 shadow-sm space-y-3">
             <div className="inline-flex w-full rounded-xl bg-gray-100 p-1 sm:w-auto" role="tablist">
               {[['vencimento', 'Por vencimento', CalendarDays], ['cliente', 'Por cliente', Users]].map(([k, r, Ic]) => (
@@ -148,6 +150,7 @@ export default function ClienteBpoContasReceber() {
               </select>
             )}
           </div>
+          </FiltrosFlutuantes>
 
           {visao === 'vencimento'
             ? <PorVencimento titulos={visiveis} hoje={hoje} multi={multi} />

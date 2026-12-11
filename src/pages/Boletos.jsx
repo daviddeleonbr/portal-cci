@@ -10,6 +10,7 @@ import {
 import PageHeader from '../components/ui/PageHeader';
 import Modal from '../components/ui/Modal';
 import Toast from '../components/ui/Toast';
+import FiltrosFlutuantes from '../components/ui/FiltrosFlutuantes';
 import { formatCurrency } from '../utils/format';
 import * as inter from '../services/bancoInterService';
 import * as clientesService from '../services/clientesService';
@@ -178,6 +179,7 @@ export default function Boletos({ embedded = false }) {
 
           {/* Tabela */}
           <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
+            <FiltrosFlutuantes ativos={(busca.trim() ? 1 : 0) + (filtroStatus !== 'todos' ? 1 : 0)}>
             <div className="flex flex-col lg:flex-row items-start lg:items-end justify-between gap-3 p-4 border-b border-gray-50">
               <div className="flex flex-wrap items-end gap-2">
                 <div>
@@ -208,6 +210,7 @@ export default function Boletos({ embedded = false }) {
                 ))}
               </div>
             </div>
+            </FiltrosFlutuantes>
 
             <div className="overflow-x-auto">
               {carregando ? (

@@ -6,6 +6,7 @@ import {
   Fuel, ArrowUpRight, ArrowDownLeft, FileBarChart, Sparkles, FlaskConical, CreditCard,
 } from 'lucide-react';
 import { nivelAdmin } from '../../services/usuariosSistemaService';
+import { resolverGrupo } from './menuGrupos';
 
 // Menu do portal admin — fonte única para a Sidebar E para as guardas de rota
 // (RequirePermissaoAdmin): a mesma regra que esconde o item bloqueia a URL.
@@ -51,42 +52,74 @@ const navigationAll = [
     section: 'Consultoria',
     items: [
       { name: 'Parâmetros', href: '/admin/parametros', icon: Settings2, permissao: 'parametros' },
-      { name: 'DRE', href: '/admin/consultoria/dre', icon: FileBarChart, permissao: 'relatorios_cliente' },
-      { name: 'Fluxo de Caixa', href: '/admin/consultoria/fluxo-caixa', icon: Wallet, permissao: 'relatorios_cliente' },
-      { name: 'Análise de IA', href: '/admin/consultoria/analise-ia', icon: Sparkles, permissaoTodas: ['relatorios_cliente', 'analise_ia'] },
-      { name: 'Análise de Lançamentos', href: '/admin/consultoria/analise-lancamentos', icon: FlaskConical, permissao: 'relatorios_cliente' },
-      { name: 'Análise de Cartões', href: '/admin/consultoria/analise-cartoes', icon: CreditCard, nivelMinimo: 3 }, // em teste: só admin N3 por enquanto
-      { name: 'Relatórios BI', href: '/admin/relatorios-bi', icon: PieChart, permissao: 'relatorios_bi' },
+      {
+        name: 'Relatórios',
+        icon: FileBarChart,
+        children: [
+          { name: 'DRE', href: '/admin/consultoria/dre', icon: FileBarChart, permissao: 'relatorios_cliente' },
+          { name: 'Fluxo de Caixa', href: '/admin/consultoria/fluxo-caixa', icon: Wallet, permissao: 'relatorios_cliente' },
+          { name: 'Relatórios BI', href: '/admin/relatorios-bi', icon: PieChart, permissao: 'relatorios_bi' },
+        ],
+      },
+      {
+        name: 'Análises',
+        icon: Sparkles,
+        children: [
+          { name: 'Análise de IA', href: '/admin/consultoria/analise-ia', icon: Sparkles, permissaoTodas: ['relatorios_cliente', 'analise_ia'] },
+          { name: 'Análise de Lançamentos', href: '/admin/consultoria/analise-lancamentos', icon: FlaskConical, permissao: 'relatorios_cliente' },
+          { name: 'Análise de Cartões', href: '/admin/consultoria/analise-cartoes', icon: CreditCard, nivelMinimo: 3 }, // em teste: só admin N3 por enquanto
+        ],
+      },
     ],
   },
   {
     section: 'BPO',
     items: [
       { name: 'Tarefas', href: '/admin/tarefas', icon: ListChecks, permissao: 'tarefas' },
-      { name: 'Conciliação de Caixas', href: '/admin/bpo/conciliacao-caixas', icon: Coins, permissao: 'conciliacao_caixas' },
-      { name: 'Caixa Administrativo', href: '/admin/bpo/caixa-administrativo', icon: WalletCards, permissao: 'caixa_administrativo' },
-      { name: 'Contas a Pagar', href: '/admin/bpo/contas-pagar', icon: ArrowUpRight, permissao: 'bpo_contas_pagar' },
-      { name: 'Contas a Receber', href: '/admin/bpo/contas-receber', icon: ArrowDownLeft, permissao: 'bpo_contas_receber' },
-      { name: 'LMC', href: '/admin/bpo/lmc', icon: Fuel, permissao: 'lmc' },
-      { name: 'Manifestação de Notas', href: '/admin/fiscal/manifestacao', icon: FileSpreadsheet, permissao: 'notas_fiscais' },
-      { name: 'Outras Contas a Pagar', href: '/admin/bpo/outras-contas', icon: Receipt, permissao: 'outras_contas' },
+      // Pendências fica no 1º nível: o contador (badge) não pode ficar escondido num grupo
       { name: 'Pendências', href: '/admin/pendencias', icon: AlertTriangle, badgeKey: 'pendencias', permissao: 'pendencias' },
+      {
+        name: 'Caixas',
+        icon: Coins,
+        children: [
+          { name: 'Conciliação de Caixas', href: '/admin/bpo/conciliacao-caixas', icon: Coins, permissao: 'conciliacao_caixas' },
+          { name: 'Caixa Administrativo', href: '/admin/bpo/caixa-administrativo', icon: WalletCards, permissao: 'caixa_administrativo' },
+        ],
+      },
+      {
+        name: 'Contas',
+        icon: ArrowUpRight,
+        children: [
+          { name: 'Contas a Pagar', href: '/admin/bpo/contas-pagar', icon: ArrowUpRight, permissao: 'bpo_contas_pagar' },
+          { name: 'Contas a Receber', href: '/admin/bpo/contas-receber', icon: ArrowDownLeft, permissao: 'bpo_contas_receber' },
+          { name: 'Outras Contas a Pagar', href: '/admin/bpo/outras-contas', icon: Receipt, permissao: 'outras_contas' },
+        ],
+      },
+      {
+        name: 'Fiscal',
+        icon: FileSpreadsheet,
+        children: [
+          { name: 'Manifestação de Notas', href: '/admin/fiscal/manifestacao', icon: FileSpreadsheet, permissao: 'notas_fiscais' },
+          { name: 'LMC', href: '/admin/bpo/lmc', icon: Fuel, permissao: 'lmc' },
+        ],
+      },
       { name: 'Acessos', href: '/admin/acessos', icon: KeyRound, permissao: 'acessos' },
-    ],
-  },
-  {
-    section: 'Ferramentas',
-    items: [
-      { name: 'Exportação Contábil', href: '/admin/ferramentas/exportacao-contabil', icon: FileDown, nivelMinimo: 3 },
     ],
   },
   {
     section: 'Configurações',
     items: [
       { name: 'Geral', href: '/admin/configuracoes', icon: Settings, permissao: 'parametros' },
-      { name: 'Uso do Portal', href: '/admin/uso-portal', icon: Activity, permissao: 'uso_portal' },
-      { name: 'Webposto · Sincronia', href: '/admin/webposto-sync', icon: RefreshCw, permissao: 'webposto_sync' },
-      { name: 'Portal cliente · Demo', href: '/admin/portal-demo', icon: Eye, permissao: 'portal_demo' },
+      {
+        name: 'Sistema',
+        icon: Settings2,
+        children: [
+          { name: 'Uso do Portal', href: '/admin/uso-portal', icon: Activity, permissao: 'uso_portal' },
+          { name: 'Webposto · Sincronia', href: '/admin/webposto-sync', icon: RefreshCw, permissao: 'webposto_sync' },
+          { name: 'Portal cliente · Demo', href: '/admin/portal-demo', icon: Eye, permissao: 'portal_demo' },
+          { name: 'Exportação Contábil', href: '/admin/ferramentas/exportacao-contabil', icon: FileDown, nivelMinimo: 3 },
+        ],
+      },
     ],
   },
 ];
@@ -94,6 +127,8 @@ const navigationAll = [
 // Filtra navegacao com base nas permissoes do usuario logado.
 // Suporta `permissao` (string única — precisa ter) e `permissaoQualquer`
 // (array — basta ter pelo menos uma) e `permissaoTodas` (array — precisa de todas). Útil em itens agrupados (Cadastros).
+// Grupos (item com `children`, sem regra própria) mostram só os filhos permitidos:
+// some quando não sobra nenhum e vira item simples quando sobra um só.
 export function filtrarNavegacao(usuario) {
   const perms = new Set(usuario?.permissoes || []);
   const nivel = nivelAdmin(usuario);
@@ -102,18 +137,16 @@ export function filtrarNavegacao(usuario) {
     .map(section => ({
       ...section,
       items: section.items
-        .map(item => {
-          if (item.children) {
-            const filhosVisiveis = item.children.filter(visivel);
-            return filhosVisiveis.length ? { ...item, children: filhosVisiveis } : null;
-          }
-          return visivel(item) ? item : null;
-        })
+        .map(item => (item.children ? resolverGrupo(item, item.children.filter(visivel)) : (visivel(item) ? item : null)))
         .filter(Boolean),
     }))
     .filter(section => section.items.length > 0);
 }
 
+// Itens clicáveis do menu já filtrado, com os grupos achatados (na ordem do menu).
+export const itensDoMenuAdmin = (navigation) => navigation
+  .flatMap(s => s.items.flatMap(it => (it.children ? it.children : [it])))
+  .filter(it => it.href);
 
 function atendeRegra(perms, nivel, regra) {
   if (regra.nivelMinimo && nivel < regra.nivelMinimo) return false;
@@ -132,9 +165,8 @@ export function adminAtendeRegra(usuario, regra) {
 // dependem de permissão (o trabalho dele); os abertos a
 // todos (Pendências/Demo), só se não houver outro.
 export function primeiraPaginaAdmin(usuario) {
-  const itens = filtrarNavegacao(usuario).flatMap(sec => sec.items);
+  const itens = itensDoMenuAdmin(filtrarNavegacao(usuario));
   const temRegra = (i) => i.permissao || i.permissaoQualquer || i.permissaoTodas || i.nivelMinimo;
-  const alvo = (i) => i.href || i.children?.[0]?.href;
-  const item = itens.find(i => temRegra(i) && alvo(i)) || itens.find(alvo);
-  return item ? alvo(item) : null;
+  const item = itens.find(temRegra) || itens[0];
+  return item ? item.href : null;
 }

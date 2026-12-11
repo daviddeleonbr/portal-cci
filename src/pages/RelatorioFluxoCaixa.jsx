@@ -41,6 +41,7 @@ import { chaveFluxoCache, lerFluxoCache, salvarFluxoCache } from '../services/fl
 import { isoDataBR } from '../utils/dataBR';
 import { niveisDisponiveis, gruposAbertosNoNivel, nivelDoExpandido } from '../utils/niveisMascara';
 import SeletorNivelMascara from '../components/relatorios/SeletorNivelMascara';
+import AbasPagina from '../components/ui/AbasPagina';
 
 const MESES_NOMES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 
@@ -77,6 +78,11 @@ function formatDuracao(ms) {
   const m = Math.floor(s / 60);
   const rest = Math.round(s - m * 60);
   return `${m}m ${rest}s`;
+}
+
+// Abas (AbasPagina) só quando `mostrar`; senão devolve o conteúdo solto.
+function EnvoltorioAbas({ mostrar, children, ...props }) {
+  return mostrar ? <AbasPagina {...props}>{children}</AbasPagina> : children;
 }
 
 // redeContexto (opcional): { nomeRede, chaveApiId, empresaCodigos, empresas }.
@@ -2417,47 +2423,17 @@ export default function RelatorioFluxoCaixa({ clienteIdOverride, backHref, redeC
 
 
       {/* Tabs Fluxo | Por Empresa (rede) | Evolução — após relatório pronto */}
-      {reportReady && (
-        <div className="flex items-center gap-0.5 mb-4 bg-gray-100/80 rounded-lg p-0.5 w-fit no-print">
-          <button onClick={() => setActiveTab('fluxo')}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[12px] font-medium transition-all duration-200 ${
-              activeTab === 'fluxo' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
-            }`}>
-            <Wallet className="h-3.5 w-3.5" /> Fluxo
-          </button>
-          {modoRede && colunasEmpresa.length > 0 && (
-            <button onClick={() => setActiveTab('empresa')}
-              className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[12px] font-medium transition-all duration-200 ${
-                activeTab === 'empresa' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
-              }`}>
-              <Building2 className="h-3.5 w-3.5" /> Por Empresa
-            </button>
-          )}
-          <button onClick={() => setActiveTab('evolucao')}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[12px] font-medium transition-all duration-200 ${
-              activeTab === 'evolucao' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
-            }`}>
-            <LineChartIcon className="h-3.5 w-3.5" /> Evolução
-          </button>
-          {(cliente?.as_rede_id || cliente?.chave_api_id) && (
-            <button onClick={() => setActiveTab('compras')}
-              className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[12px] font-medium transition-all duration-200 ${
-                activeTab === 'compras' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
-              }`}>
-              <Truck className="h-3.5 w-3.5" /> Compras
-            </button>
-          )}
-          {cliente?.usa_webposto && cliente?.chave_api_id && (
-            <button onClick={() => setActiveTab('projetado')}
-              className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[12px] font-medium transition-all duration-200 ${
-                activeTab === 'projetado' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
-              }`}>
-              <CalendarClock className="h-3.5 w-3.5" /> Projetado
-            </button>
-          )}
-        </div>
-      )}
-
+      {/* O conteúdo da aba vai DENTRO do painel das abas; antes de o relatório
+          ficar pronto (aguardando/carregando) não há abas e ele vai solto. */}
+      <EnvoltorioAbas mostrar={reportReady} rotulo="Visões do fluxo de caixa" ativa={activeTab} onTrocar={setActiveTab}
+        classePainel="p-3 sm:p-4 print:border-0 print:p-0 print:shadow-none"
+          abas={[
+            { id: 'fluxo', rotulo: 'Fluxo', Icon: Wallet },
+            ...(modoRede && colunasEmpresa.length > 0 ? [{ id: 'empresa', rotulo: 'Por Empresa', Icon: Building2 }] : []),
+            { id: 'evolucao', rotulo: 'Evolução', Icon: LineChartIcon },
+            ...((cliente?.as_rede_id || cliente?.chave_api_id) ? [{ id: 'compras', rotulo: 'Compras', Icon: Truck }] : []),
+            ...((cliente?.usa_webposto && cliente?.chave_api_id) ? [{ id: 'projetado', rotulo: 'Projetado', Icon: CalendarClock }] : []),
+          ]}>
       <AnimatePresence mode="wait">
         {!reportSolicitado ? (
           <motion.div key="aguardando" initial={{ opacity: 0 }} animate={{ opacity: 1 }}
@@ -3478,6 +3454,7 @@ export default function RelatorioFluxoCaixa({ clienteIdOverride, backHref, redeC
           </motion.div>
         )}
       </AnimatePresence>
+      </EnvoltorioAbas>
 
       {modalEvol && <ModalDetalheEvol ponto={modalEvol} onClose={() => setModalEvol(null)} />}
     </div>

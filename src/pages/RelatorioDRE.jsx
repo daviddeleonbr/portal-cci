@@ -27,6 +27,7 @@ import { useUsarApelido } from '../lib/apelidoPref';
 import ApelidoToggle from '../components/ui/ApelidoToggle';
 import { useAnonimizador } from '../services/anonimizarService';
 import { isoDataBR } from '../utils/dataBR';
+import AbasPagina from '../components/ui/AbasPagina';
 import { distribuirLancamentosAutosystemDre, somarVendasAutosystemPorCategoria } from '../utils/dre/motorDre';
 
 const MESES_NOMES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
@@ -2439,16 +2440,13 @@ export default function RelatorioDRE({ clienteIdOverride, backHref, redeContexto
         </div>
       </div>
 
-      {/* Tabs DRE | Por Empresa | Insights — versão inline + versão flutuante
-          quando o usuário rola e o original sai da viewport. */}
+      {/* Tabs DRE | Por Empresa | Insights — versão inline (AbasPagina, com o
+          conteúdo dentro do painel, logo abaixo) + versão flutuante quando o
+          usuário rola e o topo das abas sai da viewport. A âncora observada é uma
+          faixa vazia da altura das abas, sobreposta a elas. */}
       {reportReady && (
         <>
-          <div ref={tabsAnchorRef}>
-            <TabsBar
-              activeTab={activeTab} setActiveTab={setActiveTab}
-              mostrarEmpresa={modoRede && colunasEmpresa.length > 0}
-            />
-          </div>
+          <div ref={tabsAnchorRef} aria-hidden="true" className="h-9 -mb-9" />
           <AnimatePresence>
             {tabsFlutuando && (
               <motion.div
@@ -2471,7 +2469,11 @@ export default function RelatorioDRE({ clienteIdOverride, backHref, redeContexto
         </>
       )}
 
-      {/* Loading state - exibido enquanto dados nao estao prontos OU memos ainda computando */}
+      {/* Loading state - exibido enquanto dados nao estao prontos OU memos ainda computando.
+          Com o relatório pronto, vai dentro do painel das abas (TabsBar). */}
+      <TabsBar mostrar={reportReady}
+        activeTab={activeTab} setActiveTab={setActiveTab}
+        mostrarEmpresa={modoRede && colunasEmpresa.length > 0}>
       <AnimatePresence mode="wait">
         {!dreSolicitado ? (
           <motion.div key="aguardando" initial={{ opacity: 0 }} animate={{ opacity: 1 }}
@@ -2800,6 +2802,7 @@ export default function RelatorioDRE({ clienteIdOverride, backHref, redeContexto
           </motion.div>
         )}
       </AnimatePresence>
+      </TabsBar>
 
       {/* ─── Contas não mapeadas (SÓ admin — diagnóstico interno, nunca no cliente) ─── */}
       {!loading && !modoCliente && contasNaoMapeadas.length > 0 && (
@@ -3359,37 +3362,40 @@ function AHBadge({ atual, anterior, small }) {
 
 // ═══════════════════════════════════════════════════════════
 // TabsBar — DRE | Por Empresa | Insights.
-// Usada inline + na versão flutuante (idêntica visualmente exceto pelo
-// container externo, que é o pai quem decide).
+// Inline = AbasPagina (padrão do projeto) envolvendo o conteúdo da aba
+// (children); sem `mostrar` (relatório ainda não pronto) devolve só o conteúdo.
+// Sem altura total: as "contas não mapeadas" (admin) vêm depois do painel. Na
+// impressão o painel some (sem borda/respiro). A versão flutuante (card fixo no
+// topo ao rolar) mantém as pílulas compactas — aba "pasta" não cabe ali.
 // ═══════════════════════════════════════════════════════════
-function TabsBar({ activeTab, setActiveTab, mostrarEmpresa, floating = false }) {
-  // No modo flutuante, removemos o background do container interno —
-  // o container externo já dá a estética de "card flutuante".
-  const containerCls = floating
-    ? 'flex items-center gap-0.5'
-    : 'flex items-center gap-0.5 mb-4 bg-gray-100/80 rounded-lg p-0.5 w-fit no-print';
+function TabsBar({ activeTab, setActiveTab, mostrarEmpresa, floating = false, mostrar = true, children = null }) {
+  const abas = [
+    { id: 'dre', rotulo: 'DRE', Icon: Table },
+    ...(mostrarEmpresa ? [{ id: 'empresa', rotulo: 'Por Empresa', Icon: Building2 }] : []),
+    { id: 'insights', rotulo: 'Insights', Icon: Sparkles },
+  ];
+  if (!floating) {
+    if (!mostrar) return children;
+    return (
+      <AbasPagina abas={abas} ativa={activeTab} onTrocar={setActiveTab} rotulo="Visões da DRE" alturaTotal={false}
+        classePainel="p-3 sm:p-4 print:border-0 print:p-0 print:shadow-none">
+        {children}
+      </AbasPagina>
+    );
+  }
   return (
-    <div className={containerCls}>
-      <button onClick={() => setActiveTab('dre')}
-        className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[12px] font-medium transition-all duration-200 ${
-          activeTab === 'dre' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
-        }`}>
-        <Table className="h-3.5 w-3.5" /> DRE
-      </button>
-      {mostrarEmpresa && (
-        <button onClick={() => setActiveTab('empresa')}
-          className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[12px] font-medium transition-all duration-200 ${
-            activeTab === 'empresa' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
-          }`}>
-          <Building2 className="h-3.5 w-3.5" /> Por Empresa
-        </button>
-      )}
-      <button onClick={() => setActiveTab('insights')}
-        className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[12px] font-medium transition-all duration-200 ${
-          activeTab === 'insights' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
-        }`}>
-        <Sparkles className="h-3.5 w-3.5" /> Insights
-      </button>
+    <div className="flex items-center gap-0.5">
+      {abas.map(a => {
+        const Icone = a.Icon;
+        return (
+          <button key={a.id} onClick={() => setActiveTab(a.id)}
+            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[12px] font-medium transition-all duration-200 ${
+              activeTab === a.id ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
+            }`}>
+            <Icone className="h-3.5 w-3.5" /> {a.rotulo}
+          </button>
+        );
+      })}
     </div>
   );
 }

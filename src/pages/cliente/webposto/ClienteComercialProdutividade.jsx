@@ -7,6 +7,8 @@ import {
 } from 'lucide-react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import PageHeader from '../../../components/ui/PageHeader';
+import FiltrosFlutuantes from '../../../components/ui/FiltrosFlutuantes';
+import AbasPagina from '../../../components/ui/AbasPagina';
 import BannerCarregando from '../../../components/vendas/BannerCarregando';
 import ProgressoEtapas from '../../../components/vendas/ProgressoEtapas';
 import { useAtualizarDados } from '../../../hooks/useAtualizarDados';
@@ -597,6 +599,7 @@ export default function ClienteComercialProdutividade() {
   return (
     <div>
       <PageHeader title="Produtividade" description={chaveApi?.nome || 'Vendas por vendedor'}>
+        <FiltrosFlutuantes><div className="flex flex-wrap items-center gap-2 sm:gap-3">
         <SeletorMesAno mes={mes} ano={ano} onChange={(m, a) => { setMes(m); setAno(a); }} />
         <label className="hidden md:inline-flex items-center gap-1.5 h-9 px-2 cursor-pointer select-none"
           title="Limita o período a ontem (exclui o dia corrente, ainda em aberto)">
@@ -619,6 +622,7 @@ export default function ClienteComercialProdutividade() {
             )}
           />
         )}
+        </div></FiltrosFlutuantes>
         <button onClick={() => carregar({ force: true })} disabled={loading}
           title="Atualizar dados" aria-label="Atualizar dados"
           className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-gray-200 bg-white text-[12px] font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 transition-colors">
@@ -658,144 +662,129 @@ export default function ClienteComercialProdutividade() {
       ) : (
         <>
           {/* Abas */}
-          <div className="bg-white rounded-xl border border-gray-100 mb-4 overflow-hidden">
-            <div className="flex items-center gap-1 px-2 border-b border-gray-100 overflow-x-auto">
-              {abasPermitidas.map(a => {
-                const Icon = a.icone;
-                const ativo = aba === a.key;
-                return (
-                  <button key={a.key} onClick={() => setAba(a.key)}
-                    className={`flex items-center gap-2 px-4 py-2.5 text-[12.5px] font-medium border-b-2 transition-colors whitespace-nowrap ${
-                      ativo
-                        ? `${a.borda} ${a.texto}`
-                        : 'border-transparent text-gray-500 hover:text-gray-800 hover:bg-gray-50/60'
-                    }`}>
-                    <Icon className="h-4 w-4 flex-shrink-0" />
-                    <span>{a.label}</span>
-                    {a.key === 'pista' && (
-                      <span className="text-[10px] text-gray-400 font-normal">· Combust. + Automot.</span>
-                    )}
-                  </button>
-                );
-              })}
+          <AbasPagina rotulo="Produtividade" ativa={aba} onTrocar={setAba}
+            abas={abasPermitidas.map(a => ({
+              id: a.key, Icon: a.icone,
+              rotulo: a.key === 'pista'
+                ? <>{a.label}<span className="text-[10px] text-gray-400 font-normal">· Combust. + Automot.</span></>
+                : a.label,
+            }))}>
+            {/* KPIs */}
+            <div className={`grid grid-cols-2 ${escopo === 'pista' ? 'lg:grid-cols-5' : 'lg:grid-cols-5'} gap-3 mb-5`}>
+              <Kpi icone={Users} cor="violet" label="Vendedores ativos" valor={fmtNum(kpis.totalVendedores)} />
+              {escopo === 'pista' ? (
+                <>
+                  <Kpi icone={Droplet} cor="violet" label="Mix de aditivada"
+                    valor={kpis.mix != null ? `${kpis.mix.toFixed(1)}%` : '—'}
+                    sub={kpis.mix != null
+                      ? `${fmtNum(kpis.litrosAditivada, 0)} / ${fmtNum(kpis.litrosAditivada + kpis.litrosComum, 0)} L`
+                      : 'Classifique em Configurações'} />
+                  <Kpi icone={Coins} cor="blue" label="Abastecimentos" valor={fmtNum(kpis.abastecimentos)}
+                    sub={`${fmtNum(kpis.vendas)} vendas total`} />
+                  <Kpi icone={Package} cor="blue" label="Vendas de automotivos" valor={formatCurrency(kpis.fatAutomotivos)} />
+                  <Kpi icone={Gauge} cor="emerald" label="Margem automotivos"
+                    valor={`${kpis.margemAutomotivos.toFixed(1)}%`}
+                    negativo={kpis.margemAutomotivos < 0} />
+                </>
+              ) : (
+                <>
+                  <Kpi icone={Coins} cor="emerald" label="Faturamento" valor={formatCurrency(kpis.faturamento)} />
+                  <Kpi icone={Gauge} cor="violet" label="Margem geral"
+                    valor={`${kpis.margem.toFixed(1)}%`}
+                    negativo={kpis.margem < 0} />
+                  <Kpi icone={Coins} cor="blue" label="Ticket médio"
+                    valor={formatCurrency(kpis.vendas > 0 ? kpis.faturamento / kpis.vendas : 0)}
+                    sub={`${fmtNum(kpis.vendas)} atendimentos`} />
+                  <Kpi icone={Calendar} cor="amber" label="Atendimentos/dia"
+                    valor={fmtNum(Math.round(kpis.atendimentosPorDia))}
+                    sub={`média em ${periodoDias} dia(s)`} />
+                </>
+              )}
             </div>
-          </div>
 
-          {/* KPIs */}
-          <div className={`grid grid-cols-2 ${escopo === 'pista' ? 'lg:grid-cols-5' : 'lg:grid-cols-5'} gap-3 mb-5`}>
-            <Kpi icone={Users} cor="violet" label="Vendedores ativos" valor={fmtNum(kpis.totalVendedores)} />
-            {escopo === 'pista' ? (
-              <>
-                <Kpi icone={Droplet} cor="violet" label="Mix de aditivada"
-                  valor={kpis.mix != null ? `${kpis.mix.toFixed(1)}%` : '—'}
-                  sub={kpis.mix != null
-                    ? `${fmtNum(kpis.litrosAditivada, 0)} / ${fmtNum(kpis.litrosAditivada + kpis.litrosComum, 0)} L`
-                    : 'Classifique em Configurações'} />
-                <Kpi icone={Coins} cor="blue" label="Abastecimentos" valor={fmtNum(kpis.abastecimentos)}
-                  sub={`${fmtNum(kpis.vendas)} vendas total`} />
-                <Kpi icone={Package} cor="blue" label="Vendas de automotivos" valor={formatCurrency(kpis.fatAutomotivos)} />
-                <Kpi icone={Gauge} cor="emerald" label="Margem automotivos"
-                  valor={`${kpis.margemAutomotivos.toFixed(1)}%`}
-                  negativo={kpis.margemAutomotivos < 0} />
-              </>
-            ) : (
-              <>
-                <Kpi icone={Coins} cor="emerald" label="Faturamento" valor={formatCurrency(kpis.faturamento)} />
-                <Kpi icone={Gauge} cor="violet" label="Margem geral"
-                  valor={`${kpis.margem.toFixed(1)}%`}
-                  negativo={kpis.margem < 0} />
-                <Kpi icone={Coins} cor="blue" label="Ticket médio"
-                  valor={formatCurrency(kpis.vendas > 0 ? kpis.faturamento / kpis.vendas : 0)}
-                  sub={`${fmtNum(kpis.vendas)} atendimentos`} />
-                <Kpi icone={Calendar} cor="amber" label="Atendimentos/dia"
-                  valor={fmtNum(Math.round(kpis.atendimentosPorDia))}
-                  sub={`média em ${periodoDias} dia(s)`} />
-              </>
-            )}
-          </div>
-
-          {/* Análise comparativa — mesma UI nas 2 abas, colunas mudam por escopo */}
-          {tabelaVendedores.length > 0 && (
-            <div className="bg-white rounded-2xl border border-gray-200/60 shadow-sm overflow-hidden mb-4">
-              <div className="px-4 py-2.5 border-b border-gray-100 flex items-center gap-2 flex-wrap">
-                <Gauge className="h-4 w-4 text-blue-500" />
-                <h3 className="text-[13px] font-semibold text-gray-800">Análise comparativa</h3>
-                <span className="text-[11px] text-gray-400">
-                  por vendedor · clique no cabeçalho para ordenar · últimos {periodoDias} dias
-                </span>
-                <div className="flex-1" />
-                <div className="relative w-full sm:w-72">
-                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400" />
-                  <input type="text" value={busca} onChange={e => setBusca(e.target.value)}
-                    placeholder="Buscar por vendedor..."
-                    className="w-full pl-8 pr-3 py-2 text-[12px] border border-gray-200 rounded-lg bg-white focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100" />
+            {/* Análise comparativa — mesma UI nas 2 abas, colunas mudam por escopo */}
+            {tabelaVendedores.length > 0 && (
+              <div className="bg-white rounded-2xl border border-gray-200/60 shadow-sm overflow-hidden mb-4">
+                <div className="px-4 py-2.5 border-b border-gray-100 flex items-center gap-2 flex-wrap">
+                  <Gauge className="h-4 w-4 text-blue-500" />
+                  <h3 className="text-[13px] font-semibold text-gray-800">Análise comparativa</h3>
+                  <span className="text-[11px] text-gray-400">
+                    por vendedor · clique no cabeçalho para ordenar · últimos {periodoDias} dias
+                  </span>
+                  <div className="flex-1" />
+                  <div className="relative w-full sm:w-72">
+                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400" />
+                    <input type="text" value={busca} onChange={e => setBusca(e.target.value)}
+                      placeholder="Buscar por vendedor..."
+                      className="w-full pl-8 pr-3 py-2 text-[12px] border border-gray-200 rounded-lg bg-white focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100" />
+                  </div>
                 </div>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="bg-gray-50 border-b border-gray-200 sticky top-0 z-10">
-                    <tr className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider">
-                      <th className="px-3 py-2 text-left">Vendedor</th>
-                      {COLS_ANALISE.map(c => {
-                        const Icone = c.icone;
-                        const ativo = ordemCampo === c.campo;
-                        const setaUp = ativo && ordemDir === 'asc';
-                        const setaDown = ativo && ordemDir === 'desc';
-                        return (
-                          <th key={c.campo} className="px-2.5 py-2 border-l border-gray-100 select-none">
-                            <button type="button" onClick={() => clickHeader(c.campo)}
-                              className={`w-full inline-flex items-center justify-end gap-1.5 hover:text-gray-800 transition-colors ${ativo ? 'text-blue-700' : ''}`}>
-                              <Icone className={`h-3 w-3 ${COR_ICONE[c.cor]}`} />
-                              <span className="whitespace-nowrap">{c.titulo}</span>
-                              <span className="inline-flex flex-col items-center -my-0.5 leading-none">
-                                <span className={`text-[8px] ${setaUp ? 'text-blue-700' : 'text-gray-300'}`}>▲</span>
-                                <span className={`text-[8px] -mt-0.5 ${setaDown ? 'text-blue-700' : 'text-gray-300'}`}>▼</span>
-                              </span>
-                            </button>
-                          </th>
-                        );
-                      })}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {tabelaVendedores.map(v => (
-                      <tr key={`an-${v.empresa}-${v.vendedor_codigo}`} className="hover:bg-blue-50/30 transition-colors">
-                        <td className="px-3 py-1.5">
-                          <p className="text-[12px] font-medium text-gray-900 truncate max-w-[240px]">
-                            {v.vendedor_nome || <span className="italic text-gray-400">sem nome</span>}
-                          </p>
-                          <p className="text-[9.5px] text-gray-400 font-mono">cód {v.vendedor_codigo}</p>
-                        </td>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead className="bg-gray-50 border-b border-gray-200 sticky top-0 z-10">
+                      <tr className="text-[10px] font-semibold text-gray-500 uppercase tracking-wider">
+                        <th className="px-3 py-2 text-left">Vendedor</th>
                         {COLS_ANALISE.map(c => {
-                          const val = pegarValor(v, c.campo);
-                          const escala = escalas[c.campo] || { min: 0, max: 0 };
-                          const style = corHeatmap(val, escala.min, escala.max, c.cor);
-                          const negativo = (c.campo === 'lucro' || c.campo === 'automotivos') && val < 0;
-                          const vazio = !Number.isFinite(val) || val === 0;
+                          const Icone = c.icone;
+                          const ativo = ordemCampo === c.campo;
+                          const setaUp = ativo && ordemDir === 'asc';
+                          const setaDown = ativo && ordemDir === 'desc';
                           return (
-                            <td key={c.campo} style={style}
-                              className={`px-2.5 py-1.5 text-right font-mono tabular-nums text-[12px] border-l border-gray-100 ${
-                                vazio ? 'text-gray-300' : negativo ? 'text-red-700 font-semibold' : 'text-gray-900 font-semibold'
-                              }`}>
-                              {vazio ? '—' : c.fmt(val)}
-                            </td>
+                            <th key={c.campo} className="px-2.5 py-2 border-l border-gray-100 select-none">
+                              <button type="button" onClick={() => clickHeader(c.campo)}
+                                className={`w-full inline-flex items-center justify-end gap-1.5 hover:text-gray-800 transition-colors ${ativo ? 'text-blue-700' : ''}`}>
+                                <Icone className={`h-3 w-3 ${COR_ICONE[c.cor]}`} />
+                                <span className="whitespace-nowrap">{c.titulo}</span>
+                                <span className="inline-flex flex-col items-center -my-0.5 leading-none">
+                                  <span className={`text-[8px] ${setaUp ? 'text-blue-700' : 'text-gray-300'}`}>▲</span>
+                                  <span className={`text-[8px] -mt-0.5 ${setaDown ? 'text-blue-700' : 'text-gray-300'}`}>▼</span>
+                                </span>
+                              </button>
+                            </th>
                           );
                         })}
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {tabelaVendedores.map(v => (
+                        <tr key={`an-${v.empresa}-${v.vendedor_codigo}`} className="hover:bg-blue-50/30 transition-colors">
+                          <td className="px-3 py-1.5">
+                            <p className="text-[12px] font-medium text-gray-900 truncate max-w-[240px]">
+                              {v.vendedor_nome || <span className="italic text-gray-400">sem nome</span>}
+                            </p>
+                            <p className="text-[9.5px] text-gray-400 font-mono">cód {v.vendedor_codigo}</p>
+                          </td>
+                          {COLS_ANALISE.map(c => {
+                            const val = pegarValor(v, c.campo);
+                            const escala = escalas[c.campo] || { min: 0, max: 0 };
+                            const style = corHeatmap(val, escala.min, escala.max, c.cor);
+                            const negativo = (c.campo === 'lucro' || c.campo === 'automotivos') && val < 0;
+                            const vazio = !Number.isFinite(val) || val === 0;
+                            return (
+                              <td key={c.campo} style={style}
+                                className={`px-2.5 py-1.5 text-right font-mono tabular-nums text-[12px] border-l border-gray-100 ${
+                                  vazio ? 'text-gray-300' : negativo ? 'text-red-700 font-semibold' : 'text-gray-900 font-semibold'
+                                }`}>
+                                {vazio ? '—' : c.fmt(val)}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Gráficos da aba Conv: vêm DEPOIS da tabela */}
-          {escopo === 'conv' && tabelaVendedores.length > 0 && (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-4">
-              <GraficoLinhaAcumulado vendedoras={tabelaVendedores} dataDe={dataDe} dataAte={dataAte} />
-              <HeatmapHoraXDow heatmap={heatmapConv} />
-            </div>
-          )}
+            {/* Gráficos da aba Conv: vêm DEPOIS da tabela */}
+            {escopo === 'conv' && tabelaVendedores.length > 0 && (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-4">
+                <GraficoLinhaAcumulado vendedoras={tabelaVendedores} dataDe={dataDe} dataAte={dataAte} />
+                <HeatmapHoraXDow heatmap={heatmapConv} />
+              </div>
+            )}
+          </AbasPagina>
         </>
       )}
     </div>

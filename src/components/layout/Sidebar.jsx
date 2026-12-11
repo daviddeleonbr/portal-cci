@@ -1,5 +1,5 @@
 import { useModoMenu, definirModoMenu, classesModoMenu, useCaixaOpcoes } from '../../lib/modoMenu';
-import { ControleMenu, CaixaOpcoesMenu } from './ControleMenuLateral';
+import { ControleMenu, CaixaOpcoesMenu, MenuUsuario } from './ControleMenuLateral';
 import { useState, useEffect, useMemo } from 'react';
 import { NavLink, useLocation, Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -133,7 +133,7 @@ export default function Sidebar({ mobileOpen = false, onMobileClose }) {
   // botão de menu do Header.
   return (
     <aside data-menu-lateral=""
-      className={`group fixed left-0 top-0 z-40 flex h-screen w-[260px] flex-col overflow-hidden bg-white border-r border-gray-200/70 transition-[width,transform] duration-300 ease-in-out
+      className={`group fixed left-0 top-0 z-40 flex h-screen w-[260px] flex-col overflow-hidden bg-white border-r border-gray-200/70 lg:border-r-0 transition-[width,transform] duration-300 ease-in-out
         ${mobileOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'} lg:translate-x-0
         ${cm.aside}`}
     >
@@ -147,7 +147,7 @@ export default function Sidebar({ mobileOpen = false, onMobileClose }) {
       </button>
 
       {/* Logo */}
-      <div className="flex h-16 items-center px-5 flex-shrink-0 border-b border-gray-100">
+      <div className="flex h-16 items-center px-5 flex-shrink-0 border-b border-gray-100 lg:border-b-0">
         <Link to="/admin/dashboard" className="flex items-center gap-3">
           <div className="h-6 w-6 flex-shrink-0">
             <LogoCCI className="h-6 w-6" title="CCI Admin" />
@@ -312,20 +312,16 @@ export default function Sidebar({ mobileOpen = false, onMobileClose }) {
                                 <NavLink
                                   key={child.name}
                                   to={child.href}
-                                  className={({ isActive: childActive }) =>
+                                  className={() =>
                                     `relative flex items-center gap-2.5 rounded-md px-3 py-1.5 text-[12.5px] whitespace-nowrap transition-all duration-200 ${
-                                      childActive
+                                      child.href === hrefAtivo
                                         ? 'text-blue-700 font-medium bg-blue-50/60'
                                         : 'text-gray-500 hover:text-gray-800 hover:bg-gray-50'
                                     }`
                                   }
                                 >
-                                  {({ isActive: childActive }) => (
-                                    <>
-                                      <span className={`h-1 w-1 rounded-full transition-colors ${childActive ? 'bg-blue-600' : 'bg-gray-300'}`} />
-                                      {child.name}
-                                    </>
-                                  )}
+                                  <span className={`h-1 w-1 rounded-full transition-colors ${child.href === hrefAtivo ? 'bg-blue-600' : 'bg-gray-300'}`} />
+                                  {child.name}
                                 </NavLink>
                               );
                             })}
@@ -346,18 +342,24 @@ export default function Sidebar({ mobileOpen = false, onMobileClose }) {
       <div className="flex-shrink-0 border-t border-gray-100 p-2 space-y-1">
         <ControleMenu modo={modo} onMudar={(m) => { caixa.fechar(); definirModoMenu('admin', m); }} fade={FADE} />
         <div className="flex items-center gap-2.5 overflow-hidden rounded-lg bg-gray-50 p-2 border border-gray-100">
-          <div className="relative flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-blue-600 text-white text-xs font-semibold shadow-md shadow-blue-500/20 flex-shrink-0">
-            {initials}
-            <div className="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-gray-50" />
-          </div>
-          <div className={`flex-1 min-w-0 ${FADE}`}>
-            <p className="text-[12px] font-medium text-gray-900 truncate leading-tight">{nomeUsuario}</p>
-            <p className="text-[10.5px] text-gray-400 truncate leading-tight mt-0.5">{emailUsuario}</p>
-          </div>
+          {/* Avatar (+ nome) abre o menu da conta — com a barra recolhida é o único acesso ao "Sair" */}
+          <MenuUsuario nome={nomeUsuario} detalhe={emailUsuario} onSair={handleLogout}
+            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left hover:opacity-80">
+            <div className="relative flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-blue-600 text-white text-xs font-semibold shadow-md shadow-blue-500/20 flex-shrink-0">
+              {initials}
+              <div className="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-gray-50" />
+            </div>
+            <div className={`flex-1 min-w-0 ${FADE}`}>
+              <p className="text-[12px] font-medium text-gray-900 truncate leading-tight">{nomeUsuario}</p>
+              <p className="text-[10.5px] text-gray-400 truncate leading-tight mt-0.5">{emailUsuario}</p>
+            </div>
+          </MenuUsuario>
+          {/* cm.submenu: some de verdade com a barra recolhida — só esmaecido, ficava
+              invisível POR CIMA do avatar e o clique no avatar fazia logoff */}
           <button
             onClick={handleLogout}
             title="Sair"
-            className={`rounded-md p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors flex-shrink-0 ${FADE}`}
+            className={`rounded-md p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors flex-shrink-0 ${FADE} ${cm.submenu}`}
           >
             <LogOut className="h-3.5 w-3.5" />
           </button>

@@ -9,6 +9,7 @@ import {
   ResponsiveContainer, BarChart, LineChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip,
 } from 'recharts';
 import PageHeader from '../components/ui/PageHeader';
+import AbasPagina from '../components/ui/AbasPagina';
 import InputData from '../components/ui/InputData';
 import SeletorRedeEmpresa from '../components/bpo/SeletorRedeEmpresa';
 import * as clientesService from '../services/clientesService';
@@ -107,63 +108,59 @@ export default function ConsultoriaAnaliseCartoes() {
           ? 'Cartões em atraso, a vencer e liquidados, com a taxa média por tipo de recebimento'
           : 'Taxas realmente descontadas nas baixas, o dia a dia, a margem que cada cartão deixa e o quanto a taxa consome da margem do combustível'} />
 
-      <div className="inline-flex rounded-xl bg-gray-100 p-1 dark:bg-white/5" role="tablist">
-        {[['painel', 'Painel'], ['margem', 'Margem por cartão']].map(([id, rotulo]) => (
-          <button key={id} type="button" role="tab" aria-selected={aba === id} onClick={() => setAba(id)}
-            className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-colors ${aba === id ? 'bg-white text-blue-700 shadow-sm dark:bg-gray-800' : 'text-gray-600 hover:text-gray-900 dark:text-gray-300'}`}>
-            {rotulo}
-          </button>
-        ))}
-      </div>
-
-      {/* Filtros fixos logo abaixo do cabeçalho do app (h-16), em vidro: fundo translúcido
-          com desfoque, borda clara e brilho fino no topo. Uma linha só a partir do lg. */}
-      <div className="sticky top-[4.5rem] z-20 flex flex-wrap items-end gap-3 rounded-xl border border-white/70 bg-white/60 p-3 shadow-[0_8px_30px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.8)] ring-1 ring-slate-900/5 backdrop-blur-xl backdrop-saturate-150 lg:flex-nowrap dark:border-white/10 dark:bg-gray-900/55 dark:shadow-[0_8px_30px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.06)]">
-        <div className="w-full min-w-0 lg:w-auto lg:flex-1">
-          <SeletorRedeEmpresa empresas={clientes} admin={admin} onTrocar={limpar} />
-        </div>
-        {aba === 'margem' && (<>
-        <div className="w-[9.5rem] shrink-0"><label className={rot}>Baixas de</label>
-          <InputData value={de} onChange={e => { setDe(e.target.value); if (e.target.value > ate) setAte(e.target.value); limpar(); }} className={inp} /></div>
-        <div className="w-[9.5rem] shrink-0"><label className={rot}>Até</label>
-          <InputData value={ate} onChange={e => { setAte(e.target.value); limpar(); }} className={inp} /></div>
-        <button type="button" onClick={analisar} disabled={!escopo.length || carregando}
-          className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 disabled:opacity-50">
-          {carregando ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} Analisar
-        </button>
-        </>)}
-      </div>
-
-      {aba === 'painel' && (escopo.length
-        ? <PainelCartoes key={`${rede.tipo}:${rede.id}:${escopo.map(e => e.empresa_codigo).join(',')}`}
-            rede={rede} chave={rede.tipo === 'webposto' ? chavesApi.find(c => c.id === rede.id)?.chave : null} empresas={escopo} />
-        : (
-          <div className="rounded-2xl border border-dashed border-gray-200 bg-white p-12 text-center dark:border-white/10 dark:bg-white/5">
-            <CreditCard className="mx-auto mb-3 h-8 w-8 text-blue-500" />
-            <p className="text-sm font-medium text-gray-900 dark:text-gray-100">Escolha a rede e a empresa (ou a rede toda)</p>
+      <AbasPagina rotulo="Análise de cartões" ativa={aba} onTrocar={setAba} margem=""
+        abas={[{ id: 'painel', rotulo: 'Painel' }, { id: 'margem', rotulo: 'Margem por cartão' }]}>
+        <div className="space-y-4">
+          {/* Filtros fixos logo abaixo do cabeçalho do app (h-16), em vidro: fundo translúcido
+              com desfoque, borda clara e brilho fino no topo. Uma linha só a partir do lg. */}
+          <div className="sticky top-[4.5rem] z-20 flex flex-wrap items-end gap-3 rounded-xl border border-white/70 bg-white/60 p-3 shadow-[0_8px_30px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.8)] ring-1 ring-slate-900/5 backdrop-blur-xl backdrop-saturate-150 lg:flex-nowrap dark:border-white/10 dark:bg-gray-900/55 dark:shadow-[0_8px_30px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.06)]">
+            <div className="w-full min-w-0 lg:w-auto lg:flex-1">
+              <SeletorRedeEmpresa empresas={clientes} admin={admin} onTrocar={limpar} />
+            </div>
+            {aba === 'margem' && (<>
+            <div className="w-[9.5rem] shrink-0"><label className={rot}>Baixas de</label>
+              <InputData value={de} onChange={e => { setDe(e.target.value); if (e.target.value > ate) setAte(e.target.value); limpar(); }} className={inp} /></div>
+            <div className="w-[9.5rem] shrink-0"><label className={rot}>Até</label>
+              <InputData value={ate} onChange={e => { setAte(e.target.value); limpar(); }} className={inp} /></div>
+            <button type="button" onClick={analisar} disabled={!escopo.length || carregando}
+              className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 disabled:opacity-50">
+              {carregando ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} Analisar
+            </button>
+            </>)}
           </div>
-        ))}
 
-      {aba === 'margem' && (<>
+          {aba === 'painel' && (escopo.length
+            ? <PainelCartoes key={`${rede.tipo}:${rede.id}:${escopo.map(e => e.empresa_codigo).join(',')}`}
+                rede={rede} chave={rede.tipo === 'webposto' ? chavesApi.find(c => c.id === rede.id)?.chave : null} empresas={escopo} />
+            : (
+              <div className="rounded-2xl border border-dashed border-gray-200 bg-white p-12 text-center dark:border-white/10 dark:bg-white/5">
+                <CreditCard className="mx-auto mb-3 h-8 w-8 text-blue-500" />
+                <p className="text-sm font-medium text-gray-900 dark:text-gray-100">Escolha a rede e a empresa (ou a rede toda)</p>
+              </div>
+            ))}
 
-      {erro && <p className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{erro}</p>}
+          {aba === 'margem' && (<>
 
-      {carregando && (
-        <div className="flex items-center justify-center gap-3 rounded-2xl border border-gray-100 bg-white p-12 text-sm text-gray-500 dark:border-white/10 dark:bg-white/5">
-          <Loader2 className="h-5 w-5 animate-spin text-blue-600" /> Buscando baixas e vendas no cartão… períodos longos podem levar alguns segundos.
+          {erro && <p className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{erro}</p>}
+
+          {carregando && (
+            <div className="flex items-center justify-center gap-3 rounded-2xl border border-gray-100 bg-white p-12 text-sm text-gray-500 dark:border-white/10 dark:bg-white/5">
+              <Loader2 className="h-5 w-5 animate-spin text-blue-600" /> Buscando baixas e vendas no cartão… períodos longos podem levar alguns segundos.
+            </div>
+          )}
+
+          {!carregando && !modelo && !erro && (
+            <div className="rounded-2xl border border-dashed border-gray-200 bg-white p-12 text-center dark:border-white/10 dark:bg-white/5">
+              <CreditCard className="mx-auto mb-3 h-8 w-8 text-blue-500" />
+              <p className="text-sm font-medium text-gray-900 dark:text-gray-100">Escolha a rede, a empresa (ou a rede toda) e o período das baixas</p>
+              <p className="mt-1 text-xs text-gray-500">Até {MAX_DIAS} dias por análise.</p>
+            </div>
+          )}
+
+          {modelo && !carregando && <Resultado m={modelo} cartaoSel={cartaoSel} onCartao={setCartaoSel} />}
+          </>)}
         </div>
-      )}
-
-      {!carregando && !modelo && !erro && (
-        <div className="rounded-2xl border border-dashed border-gray-200 bg-white p-12 text-center dark:border-white/10 dark:bg-white/5">
-          <CreditCard className="mx-auto mb-3 h-8 w-8 text-blue-500" />
-          <p className="text-sm font-medium text-gray-900 dark:text-gray-100">Escolha a rede, a empresa (ou a rede toda) e o período das baixas</p>
-          <p className="mt-1 text-xs text-gray-500">Até {MAX_DIAS} dias por análise.</p>
-        </div>
-      )}
-
-      {modelo && !carregando && <Resultado m={modelo} cartaoSel={cartaoSel} onCartao={setCartaoSel} />}
-      </>)}
+      </AbasPagina>
     </div>
   );
 }

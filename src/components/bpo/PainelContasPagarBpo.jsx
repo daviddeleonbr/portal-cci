@@ -26,6 +26,7 @@ import * as cpService from '../../services/bpoContasPagarService';
 import { formatCurrency } from '../../utils/format';
 import { ehDiaUtil, isoDate } from '../../utils/diasUteis';
 import * as recService from '../../services/bpoContasRecorrentesService';
+import AbasPagina from '../ui/AbasPagina';
 import { AbaRecorrentes, ModalMarcar, ModalRecorrente, SecaoRecorrentes } from './ContasRecorrentesBpo';
 import { useContasRecorrentes } from '../../hooks/useContasRecorrentes';
 import { faixaRecorrentes, lembretesDoDia } from '../../utils/contasRecorrentes';
@@ -450,51 +451,17 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
           ['todas', 'Todas', List, filtrada.length],
           ...(ehAdmin ? [['recorrentes', 'Recorrentes', Repeat, lembretesDoDia(recDaEmpresa, hoje).length]] : []),
         ];
-        const teclaAba = (e) => {
-          const ks = abas.map(a => a[0]);
-          const i = ks.indexOf(aba);
-          const prox = { ArrowRight: ks[(i + 1) % ks.length], ArrowLeft: ks[(i - 1 + ks.length) % ks.length], Home: ks[0], End: ks[ks.length - 1] }[e.key];
-          if (!prox) return;
-          e.preventDefault();
-          setAba(prox);
-          document.getElementById(`cp-aba-${prox}`)?.focus();
-        };
         const nVencidas = filtrada.filter(t => t.vencida).length;
         const prazos = [['todos', 'Todas', filtrada.length], ['vencidas', 'Vencidas', nVencidas], ['futuras', 'A vencer', filtrada.length - nVencidas]];
         return (
-          <div>
-            <div className="flex flex-col-reverse gap-2 lg:flex-row lg:items-end lg:justify-between">
-              <div className="relative z-10 -mb-px flex items-end gap-1.5 overflow-x-auto" role="tablist" aria-label="Visões das contas a pagar" onKeyDown={teclaAba}>
-                {abas.map((item) => {
-                  const [k, r, Icone, n] = item; // no corpo: o lint não vê `Icone` usado como componente na assinatura
-                  const ativa = aba === k;
-                  const alerta = k === 'recorrentes';
-                  return (
-                    <button key={k} id={`cp-aba-${k}`} type="button" role="tab" aria-selected={ativa} tabIndex={ativa ? 0 : -1}
-                      onClick={() => setAba(k)} title={alerta && n ? `${n} conta(s) recorrente(s) a lançar hoje` : undefined}
-                      className={`relative inline-flex shrink-0 items-center gap-2 rounded-t-xl border px-4 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/60 ${ativa
-                        // Faixa de destaque = sombra interna de 3px no topo: segue o arredondamento
-                        // da própria aba (o elemento separado ficava com cantos e alinhamento tortos).
-                        // Sem borda no topo (a sombra é a borda); +1px no padding mantém a altura.
-                        // Fundo explícito (não `bg-white`): no escuro o index.css pinta todo
-                        // `button.bg-white` com a cor de campo (#0f172a) e a aba destoava do painel
-                        // (cartão = #1e293b).
-                        ? 'border-x border-t-0 border-b-0 border-gray-200/60 bg-[#ffffff] pt-[11px] text-gray-900 shadow-[inset_0_3px_0_0_var(--color-teal-600)] dark:bg-[#1e293b]'
-                        : 'border-transparent bg-gray-100/70 text-gray-500 hover:bg-gray-100 hover:text-gray-800'}`}>
-                      <Icone className={`h-4 w-4 ${ativa ? 'text-teal-600' : ''}`} aria-hidden="true" />
-                      {r}
-                      {n > 0 && (
-                        <span className={`min-w-[1.375rem] rounded-full px-1.5 py-0.5 text-center text-[11px] font-bold tabular-nums ${alerta
-                          ? 'bg-violet-600 text-white'
-                          : ativa ? 'bg-teal-600 text-white' : 'bg-gray-200 text-gray-600'}`}>
-                          {n}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto_auto] lg:flex lg:items-center lg:pb-1.5">
+          <AbasPagina rotulo="Visões das contas a pagar" ativa={aba} onTrocar={setAba} margem="" classePainel="" alturaTotal={false}
+            abas={abas.map(([id, rotulo, Icon, contador]) => ({
+              id, rotulo, Icon, contador,
+              // Recorrentes: contas a lançar hoje (roxo = pede ação)
+              ...(id === 'recorrentes' ? { alerta: true, titulo: contador ? `${contador} conta(s) recorrente(s) a lançar hoje` : undefined } : {}),
+            }))}
+            direita={(
+              <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-[1fr_auto_auto] lg:flex lg:w-auto lg:items-center">
                 <label className="relative block min-w-0">
                   <span className="sr-only">Buscar</span>
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" aria-hidden="true" />
@@ -522,12 +489,7 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
                   </select>
                 )}
               </div>
-            </div>
-
-            <div role="tabpanel" aria-labelledby={`cp-aba-${aba}`}
-              // Canto superior esquerdo sempre reto: a 1ª aba fica colada nele (arredondado
-              // só com ela ativa abria um vão embaixo dela quando outra aba estava ativa).
-              className="rounded-2xl rounded-tl-none border border-gray-200/60 bg-white shadow-sm">
+            )}>
               {aba === 'dia' && (
                 <BarraDia embutido dia={diaAtual} setDia={setDiaPag} hoje={hoje} diaDoDia={diaDoDia} titulos={visiveis}
                   dias={diasAtivos} diasDiferentes={diasDiferentes} pendentesCiclo={pendentesCiclo}
@@ -545,7 +507,7 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
                   <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Prazo</span>
                   {prazos.map(([k, r, n]) => (
                     <button key={k} type="button" onClick={() => setPrazo(k)} aria-pressed={prazo === k}
-                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ring-1 transition ${prazo === k ? 'bg-teal-600 text-white ring-teal-600' : 'bg-white text-gray-700 ring-gray-200 hover:bg-gray-50'}`}>
+                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold ring-1 transition ${prazo === k ? 'bg-teal-600 text-white ring-teal-600' : 'bg-white text-gray-700 ring-gray-200 hover:bg-gray-50'}`}>
                       {r}
                       <span className={`tabular-nums ${prazo === k ? 'text-teal-50' : 'text-gray-400'}`}>{n}</span>
                     </button>
@@ -561,8 +523,7 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
                   Cada ocorrência fica pendente até ser marcada como lançada — ou como &quot;não haverá&quot; no mês.
                 </p>
               )}
-            </div>
-          </div>
+          </AbasPagina>
         );
       })()}
       {aba === 'agenda' && ehAdmin && diaSel && (

@@ -5,6 +5,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { AlertCircle, FileText, Loader2, Printer, RefreshCw } from 'lucide-react';
 import SeletorRedeEmpresa, { AvisoSelecao } from './SeletorRedeEmpresa';
 import InputData from '../ui/InputData';
+import FiltrosFlutuantes from '../ui/FiltrosFlutuantes';
 import TimbradoPaisagem, { TimbradoCabecalho } from '../ia/TimbradoPaisagem';
 import { useAnonimizador } from '../../services/anonimizarService';
 import { carregarAlteracoes, carregarRelatorio, carregarSangrias } from '../../services/relatorioGeralCaixasService';
@@ -101,6 +102,7 @@ export default function RelatorioGeralCaixas({ empresas, admin, usuarioNome = ''
           para a numeração; o respiro do conteúdo vem do thead/tfoot da .rg-folha. */}
       <style>{'@media print { @page { size: A4 landscape; margin: 0 0 10mm 0; @bottom-right { padding-right: 12mm; } } .fixed.inset-0.pointer-events-none { display: none !important; } }'}</style>
 
+      <FiltrosFlutuantes ativos={(rede ? 1 : 0) + (empresa ? 1 : 0)}>
       <div className="no-print flex flex-wrap items-end gap-3 rounded-2xl border border-gray-200/60 bg-white p-4 shadow-sm">
         <SeletorRedeEmpresa empresas={empresas} admin={admin} onTrocar={limpar} semTodas />
         <div className="w-full min-w-0 sm:w-40"><label className={rot}>De</label>
@@ -120,6 +122,7 @@ export default function RelatorioGeralCaixas({ empresas, admin, usuarioNome = ''
           </button>
         )}
       </div>
+      </FiltrosFlutuantes>
 
       {erro && <p role="alert" className="no-print rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{erro}</p>}
 

@@ -11,6 +11,7 @@ import {
   ChevronLeft, ChevronRight, Sparkles, Printer,
 } from 'lucide-react';
 import * as clientesService from '../services/clientesService';
+import FiltrosFlutuantes from '../components/ui/FiltrosFlutuantes';
 import * as mapService from '../services/mapeamentoService';
 import * as qualityApi from '../services/qualityApiService';
 import * as flagsService from '../services/contasAnaliseService';
@@ -266,8 +267,9 @@ export default function RelatorioAnaliseLancamentosRede() {
       </div>
 
       {/* Filtros */}
+      <FiltrosFlutuantes className="mb-5">
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
-        className="bg-white rounded-xl border border-gray-200/60 p-4 mb-5 shadow-sm no-print">
+        className="bg-white rounded-xl border border-gray-200/60 p-4 shadow-sm no-print">
         <div className="flex flex-wrap items-end gap-3">
           <div>
             <label className="block text-[10px] font-semibold text-gray-500 uppercase tracking-wider mb-1">Mês (referência)</label>
@@ -316,6 +318,7 @@ export default function RelatorioAnaliseLancamentosRede() {
           </div>
         </div>
       </motion.div>
+      </FiltrosFlutuantes>
 
       {error && (
         <div className="mb-4 rounded-lg bg-red-50 border border-red-200 p-3 flex items-start gap-2 no-print">

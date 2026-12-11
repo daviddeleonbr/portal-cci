@@ -12,6 +12,7 @@ import {
 import { calcularCustoFuncionario } from '../../utils/custoFuncionario';
 import PropostaImpressa from '../../components/contratos/PropostaImpressa';
 import Modal from '../../components/ui/Modal';
+import FiltrosFlutuantes from '../../components/ui/FiltrosFlutuantes';
 import { TableSkeleton } from '../../components/ui/LoadingSkeleton';
 import { formatCurrency, formatDate } from '../../utils/format';
 import * as propostasService from '../../services/propostasService';
@@ -185,7 +186,8 @@ export default function AbaPropostas({ showToast }) {
       </div>
 
       {/* Filtros */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mb-4">
+      <FiltrosFlutuantes className="mb-4" ativos={(busca ? 1 : 0) + (filtroStatus !== 'todos' ? 1 : 0)}>
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
           <input type="text" value={busca} onChange={e => setBusca(e.target.value)}
@@ -200,6 +202,7 @@ export default function AbaPropostas({ showToast }) {
           ))}
         </select>
       </div>
+      </FiltrosFlutuantes>
 
       {/* Tabela */}
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}

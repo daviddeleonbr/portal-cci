@@ -9,6 +9,7 @@ import {
   BarChart3, TrendingUp, Loader2, Eye, Tags,
 } from 'lucide-react';
 import SeletorMascarasRede from './SeletorMascarasRede';
+import AbasPagina from '../ui/AbasPagina';
 
 // Aba "Relatórios" (Autosystem) — toggles DRE/Fluxo por rede. Estado local
 // inicializado da rede (montada com key={rede.id}, sem efeito de sync).
@@ -103,24 +104,12 @@ export default function ModalEditarRedeHub({
           <button onClick={onClose} className="p-2 -mr-1 rounded-lg hover:bg-gray-100 text-gray-500"><X className="h-5 w-5" /></button>
         </div>
 
-        {/* Tabs */}
-        <div className="flex items-center gap-1 px-2 border-b border-gray-100 overflow-x-auto">
-          {abas.map(a => {
-            const Icon = a.icon;
-            const ativo = aba === a.key;
-            return (
-              <button key={a.key} onClick={() => setAba(a.key)}
-                className={`flex items-center gap-1.5 px-3 py-2.5 text-[12.5px] font-medium border-b-2 whitespace-nowrap transition-colors ${
-                  ativo ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-500 hover:text-gray-800 hover:bg-gray-50/60'
-                }`}>
-                <Icon className="h-3.5 w-3.5" /> {a.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Conteúdo */}
-        <div className="flex-1 overflow-y-auto p-5">
+        {/* Tabs + conteúdo da aba no painel colado. A faixa fica parada e só o
+            painel rola (margem = recuo do modal, em coluna flex). Sem altura total:
+            o modal não é role="dialog" e o rodapé vem depois. */}
+        <AbasPagina rotulo="Parametrizações da rede" ativa={aba} onTrocar={setAba} alturaTotal={false}
+          margem="flex min-h-0 flex-1 flex-col px-5 pb-4 pt-3" classePainel="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5"
+          abas={abas.map(a => ({ id: a.key, rotulo: a.label, Icon: a.icon }))}>
           {aba === 'mascaras' ? (
             <div>
               <p className="text-xs font-semibold text-gray-900 mb-2">Máscaras permitidas (rede)</p>
@@ -132,7 +121,7 @@ export default function ModalEditarRedeHub({
             /* Config inline montada pelo pai — só a aba ativa monta */
             paineis?.[aba] || <p className="text-sm text-gray-400">Sem conteúdo.</p>
           )}
-        </div>
+        </AbasPagina>
 
         {/* Footer: excluir rede (Webposto e Autosystem) */}
         <div className="px-5 py-3 border-t border-gray-100 bg-gray-50/60 flex items-center">

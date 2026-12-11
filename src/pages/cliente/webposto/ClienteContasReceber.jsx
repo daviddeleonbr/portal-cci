@@ -10,6 +10,8 @@ import {
   FileCheck, Building2, LayoutGrid, PieChart as PieChartIcon, BarChart3,
 } from 'lucide-react';
 import PageHeader from '../../../components/ui/PageHeader';
+import FiltrosFlutuantes from '../../../components/ui/FiltrosFlutuantes';
+import AbasPagina from '../../../components/ui/AbasPagina';
 import BarraProgressoFetch from '../../../components/ui/BarraProgressoFetch';
 import { useClienteSession } from '../../../hooks/useAuth';
 import { useEmpresasSelecionadas } from '../../../hooks/useEmpresasSelecionadas';
@@ -702,248 +704,235 @@ export default function ClienteContasReceber() {
 
       {/* Abas por tipo (fonte) — acima dos cards. Ao clicar, os cards abaixo
           passam a refletir os valores daquela fonte. */}
-      <div className="bg-white rounded-xl border border-gray-100 dark:border-white/10 mb-4 overflow-hidden">
-        <div className="flex items-center gap-1 px-2 overflow-x-auto">
-          {[
-            { k: 'todos',     label: 'Visão Geral', icon: LayoutGrid,               ativoCls: 'border-emerald-600 text-emerald-700' },
-            { k: 'titulo',    label: 'Títulos',     icon: FONTE_CFG.titulo.icon,    ativoCls: 'border-blue-600 text-blue-700' },
-            { k: 'duplicata', label: 'Duplicatas',  icon: FONTE_CFG.duplicata.icon, ativoCls: 'border-blue-600 text-blue-700' },
-            { k: 'cartao',    label: 'Cartões',     icon: FONTE_CFG.cartao.icon,    ativoCls: 'border-blue-600 text-blue-700' },
-            { k: 'cheque',    label: 'Cheques',     icon: FONTE_CFG.cheque.icon,    ativoCls: 'border-teal-600 text-teal-700' },
-          ].map(a => {
-            const Icon = a.icon;
-            const ativo = filtroFonte === a.k;
-            return (
-              <button key={a.k} onClick={() => setFiltroFonte(a.k)}
-                className={`flex items-center gap-2 px-4 py-3 text-[13px] font-medium border-b-2 transition-colors whitespace-nowrap ${
-                  ativo ? a.ativoCls : 'border-transparent text-gray-500 hover:text-gray-800 hover:bg-gray-50/60 dark:hover:bg-white/5'
-                }`}>
-                <Icon className="h-4 w-4" />
-                {a.label}
+      <AbasPagina rotulo="Tipos de recebível" ativa={filtroFonte} onTrocar={setFiltroFonte}
+        abas={[
+          { id: 'todos',     rotulo: 'Visão Geral', Icon: LayoutGrid },
+          { id: 'titulo',    rotulo: 'Títulos',     Icon: FONTE_CFG.titulo.icon },
+          { id: 'duplicata', rotulo: 'Duplicatas',  Icon: FONTE_CFG.duplicata.icon },
+          { id: 'cartao',    rotulo: 'Cartões',     Icon: FONTE_CFG.cartao.icon },
+          { id: 'cheque',    rotulo: 'Cheques',     Icon: FONTE_CFG.cheque.icon },
+        ]}>
+        {/* Resumo — acompanha a aba (fonte) selecionada */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+          <ResumoCard icon={DollarSign} iconBg="bg-emerald-50" iconColor="text-emerald-600"
+            label="Total em aberto" valor={formatCurrency(totais.total)} highlight />
+          <ResumoCard icon={AlertTriangle} iconBg="bg-red-50" iconColor="text-red-600"
+            label="Vencidos" valor={formatCurrency(totais.vencidos)} danger />
+          <ResumoCard icon={Clock} iconBg="bg-amber-50" iconColor="text-amber-600"
+            label="Próximos 7 dias" valor={formatCurrency(totais.proximos)} />
+          <ResumoCard icon={Calendar} iconBg="bg-blue-50" iconColor="text-blue-600"
+            label="A vencer" valor={formatCurrency(totais.futuros)} />
+        </div>
+
+        {/* Dashboard da Visão Geral (modelo autosystem) — só na aba "todos" */}
+        {filtroFonte === 'todos' && enriched.length > 0 && (
+          <>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
+              <CardParticipacaoCategorias dados={participacaoCategorias} onClickCategoria={(key) => setFiltroFonte(key)} />
+              <GraficoProximos14Dias dados={proximos14dias} />
+            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
+              <CardTopClientes
+                titulo="Top 5 — Duplicatas vencidas"
+                clientes={topDuplicatasVencidas}
+                cor={CORES_FONTE.duplicata}
+                icone={FONTE_CFG.duplicata.icon}
+                corBgIcone="bg-indigo-50" corTextIcone="text-indigo-600"
+                onClickCliente={(nome) => { setFiltroFonte('duplicata'); setBusca(nome); }} />
+              <CardTopClientes
+                titulo="Top 5 — Títulos vencidos"
+                clientes={topTitulosVencidos}
+                cor={CORES_FONTE.titulo}
+                icone={FONTE_CFG.titulo.icon}
+                corBgIcone="bg-violet-50" corTextIcone="text-violet-600"
+                onClickCliente={(nome) => { setFiltroFonte('titulo'); setBusca(nome); }} />
+            </div>
+            {cartoesVencidosPorAdm.length > 0 && (
+              <TabelaCartoesPorAdministradora
+                contas={cartoesVencidosPorAdm}
+                onClickConta={(c) => { setFiltroFonte('cartao'); setBusca(c.nome); }} />
+            )}
+          </>
+        )}
+
+        {/* Filtros: busca + status (flutuam ao rolar a lista) */}
+        <FiltrosFlutuantes className="mb-4" ativos={(busca.trim() ? 1 : 0) + (filtroStatus !== 'todos' ? 1 : 0)}>
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+            <input
+              type="text"
+              value={busca}
+              onChange={e => setBusca(e.target.value)}
+              placeholder="Buscar por cliente, documento ou histórico..."
+              className="w-full rounded-lg border border-gray-200 bg-white pl-10 pr-4 py-2.5 text-sm outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100 transition-colors"
+            />
+          </div>
+          <div className="flex items-center gap-1 bg-gray-100/80 rounded-lg p-0.5">
+            {[
+              { k: 'todos', label: 'Todos' },
+              { k: 'hoje', label: 'Hoje' },
+              { k: 'vencidos', label: 'Vencidos' },
+              { k: 'proximos', label: 'Próximos 7d' },
+              { k: 'futuros', label: 'A vencer' },
+            ].map(tab => (
+              <button
+                key={tab.k}
+                onClick={() => setFiltroStatus(tab.k)}
+                className={`rounded-md px-3 py-1.5 text-[12px] font-medium transition-all ${
+                  filtroStatus === tab.k
+                    ? 'bg-white text-gray-900 shadow-sm'
+                    : 'text-gray-500 hover:text-gray-700'
+                }`}
+              >
+                {tab.label}
               </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Resumo — acompanha a aba (fonte) selecionada */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-        <ResumoCard icon={DollarSign} iconBg="bg-emerald-50" iconColor="text-emerald-600"
-          label="Total em aberto" valor={formatCurrency(totais.total)} highlight />
-        <ResumoCard icon={AlertTriangle} iconBg="bg-red-50" iconColor="text-red-600"
-          label="Vencidos" valor={formatCurrency(totais.vencidos)} danger />
-        <ResumoCard icon={Clock} iconBg="bg-amber-50" iconColor="text-amber-600"
-          label="Próximos 7 dias" valor={formatCurrency(totais.proximos)} />
-        <ResumoCard icon={Calendar} iconBg="bg-blue-50" iconColor="text-blue-600"
-          label="A vencer" valor={formatCurrency(totais.futuros)} />
-      </div>
-
-      {/* Dashboard da Visão Geral (modelo autosystem) — só na aba "todos" */}
-      {filtroFonte === 'todos' && enriched.length > 0 && (
-        <>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
-            <CardParticipacaoCategorias dados={participacaoCategorias} onClickCategoria={(key) => setFiltroFonte(key)} />
-            <GraficoProximos14Dias dados={proximos14dias} />
-          </div>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
-            <CardTopClientes
-              titulo="Top 5 — Duplicatas vencidas"
-              clientes={topDuplicatasVencidas}
-              cor={CORES_FONTE.duplicata}
-              icone={FONTE_CFG.duplicata.icon}
-              corBgIcone="bg-indigo-50" corTextIcone="text-indigo-600"
-              onClickCliente={(nome) => { setFiltroFonte('duplicata'); setBusca(nome); }} />
-            <CardTopClientes
-              titulo="Top 5 — Títulos vencidos"
-              clientes={topTitulosVencidos}
-              cor={CORES_FONTE.titulo}
-              icone={FONTE_CFG.titulo.icon}
-              corBgIcone="bg-violet-50" corTextIcone="text-violet-600"
-              onClickCliente={(nome) => { setFiltroFonte('titulo'); setBusca(nome); }} />
-          </div>
-          {cartoesVencidosPorAdm.length > 0 && (
-            <TabelaCartoesPorAdministradora
-              contas={cartoesVencidosPorAdm}
-              onClickConta={(c) => { setFiltroFonte('cartao'); setBusca(c.nome); }} />
-          )}
-        </>
-      )}
-
-      {/* Filtros: busca + status */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mb-4">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-          <input
-            type="text"
-            value={busca}
-            onChange={e => setBusca(e.target.value)}
-            placeholder="Buscar por cliente, documento ou histórico..."
-            className="w-full rounded-lg border border-gray-200 bg-white pl-10 pr-4 py-2.5 text-sm outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100 transition-colors"
-          />
-        </div>
-        <div className="flex items-center gap-1 bg-gray-100/80 rounded-lg p-0.5">
-          {[
-            { k: 'todos', label: 'Todos' },
-            { k: 'hoje', label: 'Hoje' },
-            { k: 'vencidos', label: 'Vencidos' },
-            { k: 'proximos', label: 'Próximos 7d' },
-            { k: 'futuros', label: 'A vencer' },
-          ].map(tab => (
-            <button
-              key={tab.k}
-              onClick={() => setFiltroStatus(tab.k)}
-              className={`rounded-md px-3 py-1.5 text-[12px] font-medium transition-all ${
-                filtroStatus === tab.k
-                  ? 'bg-white text-gray-900 shadow-sm'
-                  : 'text-gray-500 hover:text-gray-700'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Tree */}
-      {loading ? (
-        <div className="bg-white rounded-xl border border-gray-100 p-12 flex items-center justify-center gap-3 text-gray-500">
-          <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
-          <span className="text-sm">Carregando valores pendentes...</span>
-        </div>
-      ) : error ? (
-        <div className="bg-red-50 border border-red-200 rounded-xl p-6 text-sm text-red-800 flex items-start gap-3">
-          <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
-          <div>
-            <p className="font-medium">Não foi possível carregar os valores</p>
-            <p className="text-red-700 mt-1">{error}</p>
+            ))}
           </div>
         </div>
-      ) : filtrados.length === 0 ? (
-        <div className="bg-white rounded-xl border border-gray-100 p-12 text-center">
-          <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 mb-3">
-            <CheckCircle2 className="h-6 w-6 text-emerald-600" />
+        </FiltrosFlutuantes>
+
+        {/* Tree */}
+        {loading ? (
+          <div className="bg-white rounded-xl border border-gray-100 p-12 flex items-center justify-center gap-3 text-gray-500">
+            <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
+            <span className="text-sm">Carregando valores pendentes...</span>
           </div>
-          <p className="text-sm font-medium text-gray-900">
-            {enriched.length === 0 ? 'Nenhum valor pendente' : 'Nenhum lançamento encontrado para o filtro atual'}
-          </p>
-          <p className="text-xs text-gray-500 mt-1">
-            {enriched.length === 0 ? 'Não ha contas a receber em aberto' : 'Tente ajustar a busca ou os filtros'}
-          </p>
-        </div>
-      ) : (
-        <>
-          <div className="flex items-center justify-between mb-2 px-1">
-            <p className="text-[11px] text-gray-500 font-medium uppercase tracking-wide">
-              {`${empresasComGrupos.length} ${empresasComGrupos.length === 1 ? 'empresa' : 'empresas'} • ${filtrados.length} ${filtrados.length === 1 ? 'lancamento' : 'lancamentos'}`}
-            </p>
-            <div className="flex items-center gap-2">
-              <button onClick={expandirTodos} className="text-[11px] text-gray-500 hover:text-emerald-600 transition-colors">
-                Expandir todos
-              </button>
-              <span className="text-[11px] text-gray-300">|</span>
-              <button onClick={colapsarTodos} className="text-[11px] text-gray-500 hover:text-emerald-600 transition-colors">
-                Colapsar todos
-              </button>
+        ) : error ? (
+          <div className="bg-red-50 border border-red-200 rounded-xl p-6 text-sm text-red-800 flex items-start gap-3">
+            <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
+            <div>
+              <p className="font-medium">Não foi possível carregar os valores</p>
+              <p className="text-red-700 mt-1">{error}</p>
             </div>
           </div>
-          {/* Tree-table: empresa → data → cliente. Documento / Histórico / Valor em colunas. */}
-          <div className="bg-white dark:bg-white/[0.02] rounded-2xl border border-gray-200/60 dark:border-white/10 shadow-sm overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm border-collapse">
-                <thead>
-                  <tr className="bg-gray-50/70 dark:bg-white/5 border-b border-gray-100 dark:border-white/10 text-[10.5px] uppercase tracking-wider text-gray-500">
-                    <th className="text-left font-semibold px-4 py-2.5">Empresa / Data / Cliente</th>
-                    <th className="text-left font-semibold px-3 py-2.5 hidden sm:table-cell whitespace-nowrap">Documento</th>
-                    <th className="text-left font-semibold px-3 py-2.5 hidden md:table-cell">Histórico</th>
-                    <th className="text-right font-semibold px-4 py-2.5 whitespace-nowrap">Valor</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {empresasComGrupos.map(emp => {
-                    const empAberta = empresasExpandidas.has(emp.empresaId);
-                    return (
-                      <Fragment key={emp.empresaId}>
-                        {/* Nível 1 — empresa */}
-                        <tr
-                          onClick={() => toggleEmpresa(emp.empresaId)}
-                          className="cursor-pointer border-b border-gray-100 dark:border-white/10 bg-gray-50/50 dark:bg-white/5 hover:bg-gray-100/60 dark:hover:bg-white/10"
-                        >
-                          <td className="px-4 py-2.5">
-                            <div className="flex items-center gap-2">
-                              <ChevronRight className={`h-4 w-4 text-gray-400 flex-shrink-0 transition-transform ${empAberta ? 'rotate-90' : ''}`} />
-                              <Building2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
-                              <span className="font-semibold text-gray-900 dark:text-gray-100 truncate">{emp.empresaNome}</span>
-                              <span className="text-[10.5px] text-gray-400 whitespace-nowrap">
-                                {emp.qtd} lanç.
-                                {emp.qtdVencidos > 0 && <span className="text-red-500"> · {emp.qtdVencidos} venc.</span>}
-                              </span>
-                            </div>
-                          </td>
-                          <td className="hidden sm:table-cell" />
-                          <td className="hidden md:table-cell" />
-                          <td className="px-4 py-2.5 text-right font-bold tabular-nums text-gray-900 dark:text-gray-100 whitespace-nowrap">{formatCurrency(emp.total)}</td>
-                        </tr>
+        ) : filtrados.length === 0 ? (
+          <div className="bg-white rounded-xl border border-gray-100 p-12 text-center">
+            <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 mb-3">
+              <CheckCircle2 className="h-6 w-6 text-emerald-600" />
+            </div>
+            <p className="text-sm font-medium text-gray-900">
+              {enriched.length === 0 ? 'Nenhum valor pendente' : 'Nenhum lançamento encontrado para o filtro atual'}
+            </p>
+            <p className="text-xs text-gray-500 mt-1">
+              {enriched.length === 0 ? 'Não ha contas a receber em aberto' : 'Tente ajustar a busca ou os filtros'}
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="flex items-center justify-between mb-2 px-1">
+              <p className="text-[11px] text-gray-500 font-medium uppercase tracking-wide">
+                {`${empresasComGrupos.length} ${empresasComGrupos.length === 1 ? 'empresa' : 'empresas'} • ${filtrados.length} ${filtrados.length === 1 ? 'lancamento' : 'lancamentos'}`}
+              </p>
+              <div className="flex items-center gap-2">
+                <button onClick={expandirTodos} className="text-[11px] text-gray-500 hover:text-emerald-600 transition-colors">
+                  Expandir todos
+                </button>
+                <span className="text-[11px] text-gray-300">|</span>
+                <button onClick={colapsarTodos} className="text-[11px] text-gray-500 hover:text-emerald-600 transition-colors">
+                  Colapsar todos
+                </button>
+              </div>
+            </div>
+            {/* Tree-table: empresa → data → cliente. Documento / Histórico / Valor em colunas. */}
+            <div className="bg-white dark:bg-white/[0.02] rounded-2xl border border-gray-200/60 dark:border-white/10 shadow-sm overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm border-collapse">
+                  <thead>
+                    <tr className="bg-gray-50/70 dark:bg-white/5 border-b border-gray-100 dark:border-white/10 text-[10.5px] uppercase tracking-wider text-gray-500">
+                      <th className="text-left font-semibold px-4 py-2.5">Empresa / Data / Cliente</th>
+                      <th className="text-left font-semibold px-3 py-2.5 hidden sm:table-cell whitespace-nowrap">Documento</th>
+                      <th className="text-left font-semibold px-3 py-2.5 hidden md:table-cell">Histórico</th>
+                      <th className="text-right font-semibold px-4 py-2.5 whitespace-nowrap">Valor</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {empresasComGrupos.map(emp => {
+                      const empAberta = empresasExpandidas.has(emp.empresaId);
+                      return (
+                        <Fragment key={emp.empresaId}>
+                          {/* Nível 1 — empresa */}
+                          <tr
+                            onClick={() => toggleEmpresa(emp.empresaId)}
+                            className="cursor-pointer border-b border-gray-100 dark:border-white/10 bg-gray-50/50 dark:bg-white/5 hover:bg-gray-100/60 dark:hover:bg-white/10"
+                          >
+                            <td className="px-4 py-2.5">
+                              <div className="flex items-center gap-2">
+                                <ChevronRight className={`h-4 w-4 text-gray-400 flex-shrink-0 transition-transform ${empAberta ? 'rotate-90' : ''}`} />
+                                <Building2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
+                                <span className="font-semibold text-gray-900 dark:text-gray-100 truncate">{emp.empresaNome}</span>
+                                <span className="text-[10.5px] text-gray-400 whitespace-nowrap">
+                                  {emp.qtd} lanç.
+                                  {emp.qtdVencidos > 0 && <span className="text-red-500"> · {emp.qtdVencidos} venc.</span>}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="hidden sm:table-cell" />
+                            <td className="hidden md:table-cell" />
+                            <td className="px-4 py-2.5 text-right font-bold tabular-nums text-gray-900 dark:text-gray-100 whitespace-nowrap">{formatCurrency(emp.total)}</td>
+                          </tr>
 
-                        {empAberta && emp.grupos.map(g => {
-                          const dataKey = `${emp.empresaId}|${g.data || 'sem-data'}`;
-                          const dataAberta = expandedDates.has(dataKey);
-                          return (
-                            <Fragment key={dataKey}>
-                              {/* Nível 2 — data (vencimento) */}
-                              <tr
-                                onClick={() => toggleDate(dataKey)}
-                                className="cursor-pointer border-b border-gray-100/70 dark:border-white/5 hover:bg-gray-50/70 dark:hover:bg-white/5"
-                              >
-                                <td className="px-4 py-2">
-                                  <div className="flex items-center gap-2 pl-6">
-                                    <ChevronRight className={`h-3.5 w-3.5 text-gray-400 flex-shrink-0 transition-transform ${dataAberta ? 'rotate-90' : ''}`} />
-                                    <Calendar className={`h-3.5 w-3.5 flex-shrink-0 ${g.vencido ? 'text-red-500' : 'text-gray-400'}`} />
-                                    <span className={`font-medium ${g.vencido ? 'text-red-600 dark:text-red-400' : 'text-gray-700 dark:text-gray-300'}`}>
-                                      {g.data ? formatDataBR(g.data) : 'Sem data'}
-                                    </span>
-                                    <span className="text-[10.5px] text-gray-400 whitespace-nowrap">{g.itens.length} {g.itens.length === 1 ? 'lanç.' : 'lanç.'}</span>
-                                    {g.vencido && <span className="text-[10px] font-medium text-red-500">vencido</span>}
-                                  </div>
-                                </td>
-                                <td className="hidden sm:table-cell" />
-                                <td className="hidden md:table-cell" />
-                                <td className={`px-4 py-2 text-right font-medium tabular-nums whitespace-nowrap ${g.vencido ? 'text-red-600 dark:text-red-400' : 'text-gray-700 dark:text-gray-300'}`}>{formatCurrency(g.total)}</td>
-                              </tr>
-
-                              {/* Nível 3 — cliente (lançamento) */}
-                              {dataAberta && g.itens.map((t, i) => (
-                                <tr key={`${t.fonte}-${t.documento}-${i}`} className="border-b border-gray-50 dark:border-white/5 hover:bg-emerald-50/30 dark:hover:bg-emerald-500/5">
+                          {empAberta && emp.grupos.map(g => {
+                            const dataKey = `${emp.empresaId}|${g.data || 'sem-data'}`;
+                            const dataAberta = expandedDates.has(dataKey);
+                            return (
+                              <Fragment key={dataKey}>
+                                {/* Nível 2 — data (vencimento) */}
+                                <tr
+                                  onClick={() => toggleDate(dataKey)}
+                                  className="cursor-pointer border-b border-gray-100/70 dark:border-white/5 hover:bg-gray-50/70 dark:hover:bg-white/5"
+                                >
                                   <td className="px-4 py-2">
-                                    <div className="flex items-center gap-2 pl-12">
-                                      <span
-                                        className={`h-1.5 w-1.5 rounded-full flex-shrink-0 ${DOT_FONTE[t.fonte] || 'bg-gray-300'}`}
-                                        title={FONTE_CFG[t.fonte]?.label}
-                                      />
-                                      <Users className="h-3 w-3 text-gray-400 flex-shrink-0" />
-                                      <span className="text-gray-800 dark:text-gray-200 truncate">{t.clienteNome}</span>
+                                    <div className="flex items-center gap-2 pl-6">
+                                      <ChevronRight className={`h-3.5 w-3.5 text-gray-400 flex-shrink-0 transition-transform ${dataAberta ? 'rotate-90' : ''}`} />
+                                      <Calendar className={`h-3.5 w-3.5 flex-shrink-0 ${g.vencido ? 'text-red-500' : 'text-gray-400'}`} />
+                                      <span className={`font-medium ${g.vencido ? 'text-red-600 dark:text-red-400' : 'text-gray-700 dark:text-gray-300'}`}>
+                                        {g.data ? formatDataBR(g.data) : 'Sem data'}
+                                      </span>
+                                      <span className="text-[10.5px] text-gray-400 whitespace-nowrap">{g.itens.length} {g.itens.length === 1 ? 'lanç.' : 'lanç.'}</span>
+                                      {g.vencido && <span className="text-[10px] font-medium text-red-500">vencido</span>}
                                     </div>
                                   </td>
-                                  <td className="px-3 py-2 hidden sm:table-cell font-mono text-[12px] text-gray-600 dark:text-gray-400 whitespace-nowrap">
-                                    {t.documento ? (t.fonte === 'cartao' ? `NSU ${t.documento}` : t.documento) : '—'}
-                                  </td>
-                                  <td className="px-3 py-2 hidden md:table-cell text-gray-500 dark:text-gray-400 text-[12.5px] max-w-[280px] truncate" title={t.historico || ''}>
-                                    {t.historico || '—'}
-                                  </td>
-                                  <td className={`px-4 py-2 text-right tabular-nums whitespace-nowrap ${t.vencido ? 'text-red-600 dark:text-red-400 font-semibold' : 'text-gray-800 dark:text-gray-200'}`}>{formatCurrency(t.valor)}</td>
+                                  <td className="hidden sm:table-cell" />
+                                  <td className="hidden md:table-cell" />
+                                  <td className={`px-4 py-2 text-right font-medium tabular-nums whitespace-nowrap ${g.vencido ? 'text-red-600 dark:text-red-400' : 'text-gray-700 dark:text-gray-300'}`}>{formatCurrency(g.total)}</td>
                                 </tr>
-                              ))}
-                            </Fragment>
-                          );
-                        })}
-                      </Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
+
+                                {/* Nível 3 — cliente (lançamento) */}
+                                {dataAberta && g.itens.map((t, i) => (
+                                  <tr key={`${t.fonte}-${t.documento}-${i}`} className="border-b border-gray-50 dark:border-white/5 hover:bg-emerald-50/30 dark:hover:bg-emerald-500/5">
+                                    <td className="px-4 py-2">
+                                      <div className="flex items-center gap-2 pl-12">
+                                        <span
+                                          className={`h-1.5 w-1.5 rounded-full flex-shrink-0 ${DOT_FONTE[t.fonte] || 'bg-gray-300'}`}
+                                          title={FONTE_CFG[t.fonte]?.label}
+                                        />
+                                        <Users className="h-3 w-3 text-gray-400 flex-shrink-0" />
+                                        <span className="text-gray-800 dark:text-gray-200 truncate">{t.clienteNome}</span>
+                                      </div>
+                                    </td>
+                                    <td className="px-3 py-2 hidden sm:table-cell font-mono text-[12px] text-gray-600 dark:text-gray-400 whitespace-nowrap">
+                                      {t.documento ? (t.fonte === 'cartao' ? `NSU ${t.documento}` : t.documento) : '—'}
+                                    </td>
+                                    <td className="px-3 py-2 hidden md:table-cell text-gray-500 dark:text-gray-400 text-[12.5px] max-w-[280px] truncate" title={t.historico || ''}>
+                                      {t.historico || '—'}
+                                    </td>
+                                    <td className={`px-4 py-2 text-right tabular-nums whitespace-nowrap ${t.vencido ? 'text-red-600 dark:text-red-400 font-semibold' : 'text-gray-800 dark:text-gray-200'}`}>{formatCurrency(t.valor)}</td>
+                                  </tr>
+                                ))}
+                              </Fragment>
+                            );
+                          })}
+                        </Fragment>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
-          </div>
-        </>
-      )}
+          </>
+        )}
+      </AbasPagina>
     </div>
   );
 }

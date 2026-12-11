@@ -11,6 +11,7 @@ import * as qualityApi from '../services/qualityApiService';
 import * as autosystemService from '../services/autosystemService';
 import { classificarItem } from '../services/mapeamentoVendasService';
 import SeletorRedeBPO from '../components/ui/SeletorRedeBPO';
+import FiltrosFlutuantes from '../components/ui/FiltrosFlutuantes';
 import { formatCurrency } from '../utils/format';
 import { isoDataBR } from '../utils/dataBR';
 
@@ -423,6 +424,7 @@ export default function BpoAnaliseCartoes() {
       />
 
       {/* Seleção */}
+      <FiltrosFlutuantes ativos={(redeSel ? 1 : 0) + (empresaId ? 1 : 0)}>
       <div className="bg-white rounded-2xl border border-gray-200/60 shadow-sm p-4 space-y-3 no-print">
         {loadingMeta ? (
           <div className="flex items-center gap-2 text-sm text-gray-500">
@@ -497,6 +499,7 @@ export default function BpoAnaliseCartoes() {
           </>
         )}
       </div>
+      </FiltrosFlutuantes>
 
       {error && (
         <div className="rounded-lg bg-red-50 border border-red-200 p-3 flex items-start gap-2">

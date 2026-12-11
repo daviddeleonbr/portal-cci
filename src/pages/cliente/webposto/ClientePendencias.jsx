@@ -13,6 +13,7 @@ import {
   ChevronRight, CheckCircle2, Calendar, Paperclip,
 } from 'lucide-react';
 import PageHeader from '../../../components/ui/PageHeader';
+import FiltrosFlutuantes from '../../../components/ui/FiltrosFlutuantes';
 import Modal from '../../../components/ui/Modal';
 import Toast from '../../../components/ui/Toast';
 import ConversaPendencia from '../../../components/pendencias/ConversaPendencia';
@@ -192,8 +193,10 @@ export default function ClientePendencias() {
       <PageHeader title="Pendências" description="Assuntos que precisam da sua atenção" />
 
       {/* Filtros — situação (linha 1) e prioridade (linha 2), roláveis na horizontal */}
+      <FiltrosFlutuantes className="mb-3" ativos={(filtro !== FILTROS_STATUS[0].k ? 1 : 0) + (filtroPrio !== FILTROS_PRIO[0].k ? 1 : 0)}>
       <LinhaPills itens={FILTROS_STATUS} valor={filtro} onChange={setFiltro} contagens={contagensStatus} className="mb-1.5" />
-      <LinhaPills itens={FILTROS_PRIO} valor={filtroPrio} onChange={setFiltroPrio} contagens={contagensPrio} pequena className="mb-3" />
+      <LinhaPills itens={FILTROS_PRIO} valor={filtroPrio} onChange={setFiltroPrio} contagens={contagensPrio} pequena />
+      </FiltrosFlutuantes>
 
       {loading ? (
         <div className="flex items-center justify-center py-16 text-gray-500 gap-2">
