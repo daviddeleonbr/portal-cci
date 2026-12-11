@@ -265,7 +265,7 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
     try { setInfoContas(await cpService.listarInfoContas(redeContas)); }
     catch { /* tabela opcional: sem saldo/favorita se falhar */ }
   }, [redeContas]);
-  useEffect(() => { if (ehAdmin) carregarInfoContas(); }, [ehAdmin, carregarInfoContas]);
+  useEffect(() => { carregarInfoContas(); }, [carregarInfoContas]);
   const contasInfo = useMemo(() => {
     const fav = [...infoContas.values()].find(i => i.favorita && contasSugeridas.includes(i.conta))?.conta || '';
     return {
@@ -344,6 +344,11 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
   const avulsosDia = avulsos
     .filter(a => a.dia_pagamento === diaAtual && (!empresaFiltro || a.cliente_id === empresaFiltro))
     .map(a => ({ ...a, valor: Number(a.valor) || 0, empresaNome: nomeEmpresa.get(a.cliente_id) || '' }));
+  // saldo por conta na aba do dia (pagamentos do proprietário na conta também saem dela)
+  const extrasDia = new Map();
+  avulsosDia.filter(a => a.tipo === 'incluida_proprietario' && a.conta_pagamento)
+    .forEach(a => extrasDia.set(a.conta_pagamento, (extrasDia.get(a.conta_pagamento) || 0) + a.valor));
+  const saldoDia = { info: infoContas, salvar: ehAdmin ? contasInfo.salvarSaldo : null, extras: extrasDia };
   const marcadasDia = lista.filter(t => t.st && t.dia === diaAtual && (!empresaFiltro || t.clienteId === empresaFiltro));
   const tituloRelatorio = empresaFiltro ? nomeEmpresa.get(empresaFiltro) : (multiEmpresa ? `Rede · ${empresas.length} empresas` : empresas?.[0]?.nome);
   const salvarAvulso = async (a) => {
@@ -560,7 +565,7 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
           onNova={() => { setErroRec(null); setEditRec({}); }} onEditar={(r) => { setErroRec(null); setEditRec(r); }}
           onMarcar={abrirMarcar} onDesfazer={desfazerMarcacao} />
       ) : aba === 'dia' ? (
-        <ListasPorConta titulo={`Pagamento do dia · ${tituloDia}`} titulos={visiveis}
+        <ListasPorConta titulo={`Pagamento do dia · ${tituloDia}`} titulos={visiveis} saldo={saldoDia}
           vazio={ehAdmin ? 'Nenhuma conta para pagar neste dia. Use "Montar pagamento do dia" para trazer contas de outros dias.' : 'Nenhuma conta para pagar neste dia.'}
           listaProps={{ multiEmpresa, celular, podeSelecionar, selecionavel, selecionados, alternar, alternarVarios, onAbrir: setDetalhe, hoje }} />
       ) : (
@@ -775,7 +780,7 @@ function CalendarioMes({ mes, setMes, hoje, titulos, dias, diaSel, setDiaSel, ce
 }
 
 // ─── Lista ───────────────────────────────────────────────────
-function ListaTitulos({ titulo, titulos, agruparPorDia, multiEmpresa, celular, podeSelecionar, selecionavel, selecionados, alternar, alternarVarios, onAbrir, vazio, hoje, ocultarConta = false, subtitulo = null }) {
+function ListaTitulos({ titulo, titulos, agruparPorDia, multiEmpresa, celular, podeSelecionar, selecionavel, selecionados, alternar, alternarVarios, onAbrir, vazio, hoje, ocultarConta = false, subtitulo = null, aposCabecalho = null }) {
   const grupos = useMemo(() => {
     if (!agruparPorDia) return [{ dia: null, ts: titulos }];
     const m = new Map();
@@ -804,6 +809,7 @@ function ListaTitulos({ titulo, titulos, agruparPorDia, multiEmpresa, celular, p
         </div>
         <p className="text-sm font-semibold tabular-nums text-gray-900">{titulos.length} título(s) · {formatCurrency(soma(titulos))}</p>
       </div>
+      {aposCabecalho && <div className="border-b border-gray-100 px-4 py-2">{aposCabecalho}</div>}
 
       {titulos.length === 0 ? (
         <p className="px-4 py-10 text-center text-sm text-gray-600">{vazio}</p>
@@ -1903,7 +1909,7 @@ function CampoConta({ value, onChange, sugestoes = [], id, ajuda, contasInfo = n
 }
 
 // Saldo atual da conta (informado à mão pela CCI) + quanto sobra depois do pagamento.
-function SaldoConta({ conta, info, total, onSalvar }) {
+function SaldoConta({ conta, info, total, onSalvar = null, rotuloDepois = 'Depois deste pagamento', compacto = false }) {
   const saldo = info?.saldo ?? null;
   const [editando, setEditando] = useState(false);
   const [texto, setTexto] = useState(saldo != null ? String(saldo).replace('.', ',') : '');
@@ -1923,7 +1929,7 @@ function SaldoConta({ conta, info, total, onSalvar }) {
 
   if (editando) {
     return (
-      <div className="mt-2 rounded-lg border border-gray-200 bg-gray-50 p-2.5">
+      <div className={`rounded-lg border border-gray-200 bg-gray-50 p-2.5 ${compacto ? '' : 'mt-2'}`}>
         <label htmlFor={`saldo-${conta}`} className="mb-1 block text-[11px] font-semibold text-gray-700">Saldo atual da conta (R$)</label>
         <div className="flex gap-2">
           <input id={`saldo-${conta}`} value={texto} onChange={e => setTexto(e.target.value)} inputMode="decimal" placeholder="0,00" autoFocus
@@ -1941,7 +1947,7 @@ function SaldoConta({ conta, info, total, onSalvar }) {
     );
   }
   return (
-    <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg bg-gray-50 px-3 py-2 text-xs">
+    <div className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs ${compacto ? '' : 'mt-2 rounded-lg bg-gray-50 px-3 py-2'}`}>
       {saldo == null ? (
         <span className="text-gray-600">Saldo atual não informado.</span>
       ) : (
@@ -1950,16 +1956,16 @@ function SaldoConta({ conta, info, total, onSalvar }) {
           {quando && <span className="text-gray-500"> · em {quando}{info?.saldo_por_nome ? ` por ${info.saldo_por_nome}` : ''}</span>}
           {depois != null && (
             <span className="block">
-              Depois deste pagamento: <strong className={`tabular-nums ${depois < 0 ? 'text-red-700' : 'text-emerald-700'}`}>{formatCurrency(depois)}</strong>
+              {rotuloDepois}: <strong className={`tabular-nums ${depois < 0 ? 'text-red-700' : 'text-emerald-700'}`}>{formatCurrency(depois)}</strong>
               {depois < 0 && <span className="font-semibold text-red-700"> · saldo insuficiente</span>}
             </span>
           )}
         </span>
       )}
-      <button type="button" onClick={() => { setTexto(saldo != null ? String(saldo).replace('.', ',') : ''); setEditando(true); }}
+      {onSalvar && <button type="button" onClick={() => { setTexto(saldo != null ? String(saldo).replace('.', ',') : ''); setEditando(true); }}
         className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:underline">
         <Pencil className="h-3 w-3" aria-hidden="true" /> {saldo == null ? 'Informar saldo' : 'Atualizar saldo'}
-      </button>
+      </button>}
     </div>
   );
 }
@@ -1974,12 +1980,17 @@ function ChipConta({ conta }) {
 
 // Lista do dia separada pela conta bancária do pagamento. Uma só conta (ou
 // nenhuma informada) = lista única, como antes.
-function ListasPorConta({ titulo, titulos, vazio, listaProps }) {
+function ListasPorConta({ titulo, titulos, vazio, listaProps, saldo = null }) {
   const grupos = cpService.agruparPorConta(titulos);
+  // Saldo atual da conta (migração 265) e quanto sobra depois dos pagamentos do dia nela
+  const linhaSaldo = (conta, itens) => (saldo && conta && (saldo.info.get(conta)?.saldo != null || saldo.salvar)
+    ? <SaldoConta key={conta} conta={conta} info={saldo.info.get(conta)} total={soma(itens) + (saldo.extras.get(conta) || 0)}
+        onSalvar={saldo.salvar} rotuloDepois="Depois dos pagamentos do dia" compacto />
+    : null);
   if (grupos.length <= 1) {
     const conta = grupos[0]?.conta;
     return <ListaTitulos titulo={titulo} subtitulo={conta ? `Conta do pagamento: ${conta}` : null} titulos={titulos}
-      agruparPorDia={false} vazio={vazio} ocultarConta={!!conta} {...listaProps} />;
+      agruparPorDia={false} vazio={vazio} ocultarConta={!!conta} aposCabecalho={linhaSaldo(conta, titulos)} {...listaProps} />;
   }
   return (
     <div className="space-y-3">
@@ -1989,7 +2000,7 @@ function ListasPorConta({ titulo, titulos, vazio, listaProps }) {
       </div>
       {grupos.map(g => (
         <ListaTitulos key={g.conta || '-'} titulo={g.conta ? `Conta ${g.conta}` : 'Conta não informada'} titulos={g.itens}
-          agruparPorDia={false} vazio="" ocultarConta {...listaProps} />
+          agruparPorDia={false} vazio="" ocultarConta aposCabecalho={linhaSaldo(g.conta, g.itens)} {...listaProps} />
       ))}
     </div>
   );
