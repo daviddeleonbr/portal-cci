@@ -604,7 +604,7 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
 
       {relatorio && (
         <ModalRelatorioDia dia={diaAtual} titulo={tituloRelatorio} multiEmpresa={multiEmpresa && !empresaFiltro}
-          cci={marcadasDia} avulsos={avulsosDia} onFechar={() => setRelatorio(false)} />
+          cci={marcadasDia} avulsos={avulsosDia} saldos={infoContas} onFechar={() => setRelatorio(false)} />
       )}
 
       {erroAcao && !detalhe && !programar && !montar && !configurar && !confirmarAut && !editAvulso && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">Não foi possível salvar: {erroAcao}</p>}
@@ -1748,13 +1748,13 @@ function ModalAvulso({ inicial, empresas, empresaPadrao, dia, salvando, erro, on
 }
 
 // ─── Relatório do pagamento do dia: texto p/ WhatsApp + PDF ──
-function ModalRelatorioDia({ dia, titulo, multiEmpresa, cci, avulsos, onFechar }) {
+function ModalRelatorioDia({ dia, titulo, multiEmpresa, cci, avulsos, saldos = null, onFechar }) {
   const secoes = {
     cci,
     proprietario: avulsos.filter(a => a.tipo === 'incluida_proprietario'),
     dda: avulsos.filter(a => a.tipo === 'dda_nao_pagar'),
   };
-  const texto = cpService.textoRelatorioWhatsapp({ dia, diaSemana: diaSemana(dia), titulo, secoes, multiEmpresa });
+  const texto = cpService.textoRelatorioWhatsapp({ dia, diaSemana: diaSemana(dia), titulo, secoes, multiEmpresa, saldos });
   const [copiado, setCopiado] = useState(false);
   const [imprimindo, setImprimindo] = useState(false);
   const copiar = async () => {

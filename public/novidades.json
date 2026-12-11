@@ -2,6 +2,19 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.52.2",
+      "data": "2026-12-11",
+      "resumo": "O relatório do pagamento para o WhatsApp mostra o saldo de cada conta.",
+      "itens": [
+        {
+          "tipo": "melhoria",
+          "publico": "admin",
+          "titulo": "Saldo da conta no relatório do WhatsApp",
+          "descricao": "O texto do pagamento do dia para o WhatsApp mostra, em cada conta bancária, o saldo atual e quanto sobra depois dos pagamentos, com aviso quando o saldo não for suficiente."
+        }
+      ]
+    },
+    {
       "versao": "1.52.1",
       "data": "2026-12-11",
       "resumo": "O pagamento do dia mostra o saldo de cada conta bancária.",

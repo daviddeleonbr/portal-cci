@@ -400,7 +400,10 @@ export function agruparPorConta(lista) {
     .map(([conta, itens]) => ({ conta, itens }));
 }
 
-export function textoRelatorioWhatsapp({ dia, diaSemana, titulo, secoes, multiEmpresa = false }) {
+// saldos (opcional, migração 265): Map conta → { saldo, saldo_em }. Com saldo
+// informado, cada conta mostra o saldo atual e quanto sobra depois do dia
+// (títulos da CCI + pagamentos do proprietário nessa conta).
+export function textoRelatorioWhatsapp({ dia, diaSemana, titulo, secoes, multiEmpresa = false, saldos = null }) {
   const { cci = [], proprietario = [], dda = [] } = secoes || {};
   const emp = (x) => (multiEmpresa && x.empresaNome ? ` [${x.empresaNome}]` : '');
   const venc = (x) => (x.vencimento ? ` · venc. ${dBR(x.vencimento).slice(0, 5)}` : '');
@@ -415,6 +418,12 @@ export function textoRelatorioWhatsapp({ dia, diaSemana, titulo, secoes, multiEm
   grupos.forEach(g => {
     if (grupos.length > 1 || g.conta) L.push(`
 🏦 *${g.conta || 'Conta não informada'}* (${g.itens.length} · ${brl(somaV(g.itens))})`);
+    const s = g.conta ? saldos?.get(g.conta) : null;
+    if (s?.saldo != null) {
+      const depois = Number(s.saldo) - somaV(g.itens) - somaV(proprietario.filter(a => a.conta_pagamento === g.conta));
+      const em = s.saldo_em ? ` (em ${new Date(s.saldo_em).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })})` : '';
+      L.push(`Saldo atual: ${brl(s.saldo)}${em} · depois dos pagamentos: ${brl(depois)}${depois < 0 ? ' ⚠️ *saldo insuficiente*' : ''}`);
+    }
     g.itens.forEach(t => L.push(`• ${t.fornecedor}${emp(t)} — ${brl(t.valor)}${venc(t)}${t.situacao === 'autorizada' ? ' · autorizada' : ' · aguardando autorização'}`));
   });
 
