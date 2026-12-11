@@ -14,7 +14,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle, CalendarClock, CalendarDays, CalendarRange, CheckCircle2, ChevronLeft, ChevronRight, Circle, List, ListPlus,
   Clock, Landmark, Loader2, Search, Settings2, Tag, Undo2, X,
-  Ban, Copy, FilePlus2, FileText, MessageCircle, Pencil, Printer, Repeat, UserRound,
+  Ban, Copy, FilePlus2, FileText, MessageCircle, Pencil, Printer, Repeat, Star, UserRound,
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import Modal from '../ui/Modal';
@@ -254,7 +254,27 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
     return () => { cancelado = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ehAdmin, tipo, chaveIds, redeId]);
-  const contasSugeridas = contasCadastro || [];
+  const contasSugeridas = useMemo(() => contasCadastro || [], [contasCadastro]);
+
+  // Saldo atual e favorita das contas (migração 265; só a CCI)
+  const redeContas = useMemo(() => cpService.redeDasContas({ tipo, empresas, redeId }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tipo, chaveIds, redeId]);
+  const [infoContas, setInfoContas] = useState(new Map());
+  const carregarInfoContas = useCallback(async () => {
+    try { setInfoContas(await cpService.listarInfoContas(redeContas)); }
+    catch { /* tabela opcional: sem saldo/favorita se falhar */ }
+  }, [redeContas]);
+  useEffect(() => { if (ehAdmin) carregarInfoContas(); }, [ehAdmin, carregarInfoContas]);
+  const contasInfo = useMemo(() => {
+    const fav = [...infoContas.values()].find(i => i.favorita && contasSugeridas.includes(i.conta))?.conta || '';
+    return {
+      info: infoContas,
+      favorita: fav,
+      salvarSaldo: async (conta, saldo) => { await cpService.salvarSaldoConta(redeContas, conta, saldo, { usuarioNome }); await carregarInfoContas(); },
+      favoritar: async (conta, sim) => { await cpService.definirContaFavorita(redeContas, conta, sim); await carregarInfoContas(); },
+    };
+  }, [infoContas, contasSugeridas, redeContas, usuarioNome, carregarInfoContas]);
 
   // Quem pode marcar o quê
   const selecionavel = useCallback((t) => ehAdmin || (podeAutorizar && t.situacao !== 'a_incluir'), [ehAdmin, podeAutorizar]);
@@ -561,7 +581,7 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
 
       {editAvulso && (
         <ModalAvulso inicial={editAvulso} empresas={empresas} empresaPadrao={empresaFiltro || (empresas?.length === 1 ? empresas[0].id : '')}
-          dia={diaAtual} salvando={salvando} erro={erroAcao} contasSugeridas={contasSugeridas}
+          dia={diaAtual} salvando={salvando} erro={erroAcao} contasSugeridas={contasSugeridas} contasInfo={contasInfo}
           onFechar={() => { setEditAvulso(null); setErroAcao(null); }}
           onSalvar={salvarAvulso} onExcluir={removerAvulso} />
       )}
@@ -593,7 +613,7 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
         <ModalMontarDia dia={diaAtual} cicloAte={cicloAte} proximoPagamento={proximoDiaPagamento(diaAtual, diasAtivos)} titulos={lista.filter(t => !empresaFiltro || t.clienteId === empresaFiltro)} hoje={hoje}
           multiEmpresa={multiEmpresa} salvando={salvando} erro={erroAcao}
           onFechar={() => { setMontar(false); setErroAcao(null); }}
-          contasSugeridas={contasSugeridas}
+          contasSugeridas={contasSugeridas} contasInfo={contasInfo}
           onConfirmar={(ts, conta) => executar('pagarNoDia', ts, { dia: diaAtual, conta })} />
       )}
 
@@ -608,7 +628,7 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
           onFechar={() => { setConfigurar(false); setErroAcao(null); }} onSalvar={salvarDias} />
       )}
 
-      <ModalProgramar key={programar ? programar.ts.map(t => t.k).join(',') : 'x'} dados={programar} hoje={hoje} salvando={salvando} erro={erroAcao} contasSugeridas={contasSugeridas}
+      <ModalProgramar key={programar ? programar.ts.map(t => t.k).join(',') : 'x'} dados={programar} hoje={hoje} salvando={salvando} erro={erroAcao} contasSugeridas={contasSugeridas} contasInfo={contasInfo}
         onFechar={() => { setProgramar(null); setErroAcao(null); }}
         onConfirmar={(extra) => executar(programar.acao, programar.ts, { ...extra, confirmado: true })} />
 
@@ -1134,8 +1154,8 @@ function BarraDia({ dia, setDia, hoje, diaDoDia, titulos, dias, diasDiferentes, 
 // ─── Montar pagamento do dia ─────────────────────────────────
 // Período de VENCIMENTO pra trás ou pra frente → marca o que será pago no dia.
 // Título ainda não incluído: inclui no banco com a data. Já incluído: muda a data.
-function ModalMontarDia({ dia, cicloAte, proximoPagamento, titulos, hoje, multiEmpresa, salvando, erro, onFechar, onConfirmar, contasSugeridas = [] }) {
-  const [conta, setConta] = useState('');
+function ModalMontarDia({ dia, cicloAte, proximoPagamento, titulos, hoje, multiEmpresa, salvando, erro, onFechar, onConfirmar, contasSugeridas = [], contasInfo = null }) {
+  const [conta, setConta] = useState(contasInfo?.favorita || '');
   // Ciclo: vencidas fora do banco + o que vence até a véspera do próximo dia de
   // pagamento (por empresa). Já vem tudo marcado.
   const doCiclo = (t) => t.situacao === 'a_incluir' && t.vencimentoEfetivo && t.vencimentoEfetivo <= cicloAte(t, dia);
@@ -1187,7 +1207,7 @@ function ModalMontarDia({ dia, cicloAte, proximoPagamento, titulos, hoje, multiE
           As que ainda não estão no banco ficam como <em>incluídas, aguardando autorização</em>.
           {noDia.length > 0 && <span className="block text-xs text-gray-600">{noDia.length} conta(s) já estão neste dia ({formatCurrency(soma(noDia))}).</span>}
         </p>
-        <CampoConta value={conta} onChange={setConta} sugestoes={contasSugeridas} id="conta-montar"
+        <CampoConta value={conta} onChange={setConta} sugestoes={contasSugeridas} contasInfo={contasInfo} total={soma(escolhidos)} id="conta-montar"
           ajuda="Opcional. Vale para todas as contas marcadas; com “Não informar”, as que já estão no banco mantêm a conta atual." />
         <div className="inline-flex w-full rounded-xl bg-gray-100 p-1 sm:w-auto" role="tablist">
           {[['ciclo', 'Ciclo do dia'], ['periodo', 'Escolher período']].map(([k, r]) => (
@@ -1277,12 +1297,13 @@ function ModalMontarDia({ dia, cicloAte, proximoPagamento, titulos, hoje, multiE
 // "No vencimento": cada título no seu vencimento (os já vencidos vão para a
 // data escolhida, padrão hoje). "Em outra data": todos na mesma data
 // (antecipa ou paga vencido depois).
-function ModalProgramar({ dados, hoje, salvando, erro, onFechar, onConfirmar, contasSugeridas = [] }) {
+function ModalProgramar({ dados, hoje, salvando, erro, onFechar, onConfirmar, contasSugeridas = [], contasInfo = null }) {
   const ts = dados?.ts || [];
   // Conta: se todos já têm a mesma, vem preenchida; senão em branco (= mantém a de cada um)
   const contasAtuais = [...new Set(ts.map(t => t.st?.conta_pagamento || ''))];
   const contaInicial = contasAtuais.length === 1 ? contasAtuais[0] : '';
-  const [conta, setConta] = useState(contaInicial);
+  // incluindo sem conta definida: já vem a favorita
+  const [conta, setConta] = useState(contaInicial || (dados?.acao === 'incluir' && contasAtuais.length === 1 ? contasInfo?.favorita || '' : ''));
   const vencidos = ts.filter(t => t.vencimentoEfetivo && t.vencimentoEfetivo < hoje);
   const unico = ts.length === 1 ? ts[0] : null;
   const inicial = unico?.dataPag || (ts.length > 0 && vencidos.length === ts.length ? hoje : '');
@@ -1360,7 +1381,7 @@ function ModalProgramar({ dados, hoje, salvando, erro, onFechar, onConfirmar, co
           </div>
         )}
         {passado && <p className="flex items-center gap-1.5 text-xs text-amber-800"><AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" /> A data escolhida já passou.</p>}
-        <CampoConta value={conta} onChange={setConta} sugestoes={contasSugeridas} id="conta-programar"
+        <CampoConta value={conta} onChange={setConta} sugestoes={contasSugeridas} contasInfo={contasInfo} total={soma(ts)} id="conta-programar"
           ajuda={contasAtuais.length > 1 ? 'Os títulos estão em contas diferentes: com “Não informar”, cada um mantém a sua.' : 'Por qual conta o banco vai pagar (opcional).'} />
         {erro && <p className="rounded-lg bg-red-50 p-2 text-sm text-red-700">Não foi possível salvar: {erro}</p>}
       </div>
@@ -1630,7 +1651,7 @@ const lerValor = (s) => {
   return Number.isFinite(n) ? n : 0;
 };
 
-function ModalAvulso({ inicial, empresas, empresaPadrao, dia, salvando, erro, onFechar, onSalvar, onExcluir, contasSugeridas = [] }) {
+function ModalAvulso({ inicial, empresas, empresaPadrao, dia, salvando, erro, onFechar, onSalvar, onExcluir, contasSugeridas = [], contasInfo = null }) {
   const editando = !!inicial?.id;
   const [f, setF] = useState(() => ({
     id: inicial?.id || null,
@@ -1642,7 +1663,7 @@ function ModalAvulso({ inicial, empresas, empresaPadrao, dia, salvando, erro, on
     vencimento: inicial?.vencimento || '',
     valor: inicial?.valor != null ? String(inicial.valor).replace('.', ',') : '',
     motivo: inicial?.motivo || '',
-    conta_pagamento: inicial?.conta_pagamento || '',
+    conta_pagamento: inicial?.conta_pagamento || (inicial?.id ? '' : contasInfo?.favorita || ''),
   }));
   const set = (k, v) => setF(x => ({ ...x, [k]: v }));
   const ehDda = f.tipo === 'dda_nao_pagar';
@@ -1707,7 +1728,7 @@ function ModalAvulso({ inicial, empresas, empresaPadrao, dia, salvando, erro, on
             <InputData value={f.dia_pagamento} onChange={e => e.target.value && set('dia_pagamento', e.target.value)} titulo="Dia de pagamento" className={inp} />
           </div>
         </div>
-        {!ehDda && <CampoConta value={f.conta_pagamento} onChange={v => set('conta_pagamento', v)} sugestoes={contasSugeridas} id="conta-avulso" ajuda="Conta usada pelo proprietário (opcional)." />}
+        {!ehDda && <CampoConta value={f.conta_pagamento} onChange={v => set('conta_pagamento', v)} sugestoes={contasSugeridas} contasInfo={contasInfo} total={lerValor(f.valor) || 0} id="conta-avulso" ajuda="Conta usada pelo proprietário (opcional)." />}
         <label className="block"><span className={rot}>{ehDda ? 'Motivo de não pagar' : 'Observação (opcional)'}</span>
           <textarea value={f.motivo} onChange={e => set('motivo', e.target.value)} maxLength={500} rows={3}
             className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100"
@@ -1840,19 +1861,105 @@ function RelatorioImpressao({ dia, titulo, secoes, multiEmpresa }) {
 // Texto livre com sugestões das contas já usadas (ex.: "Sicoob 12345-6").
 // Escolhe entre as contas bancárias do cadastro do cliente. Um valor antigo que
 // não está mais no cadastro continua aparecendo (marcado) para não se perder.
-function CampoConta({ value, onChange, sugestoes = [], id, ajuda }) {
+// contasInfo (migração 265): { info: Map conta → {saldo, saldo_em, …}, favorita,
+// salvarSaldo(conta, v), favoritar(conta, sim) }. total = o que sai da conta
+// com este pagamento (mostra o saldo depois).
+function CampoConta({ value, onChange, sugestoes = [], id, ajuda, contasInfo = null, total = null }) {
   const opcoes = value && !sugestoes.includes(value) ? [...sugestoes, value] : sugestoes;
+  const fav = contasInfo?.favorita || '';
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState(null);
+  const favoritar = async () => {
+    setOcupado(true); setErro(null);
+    try { await contasInfo.favoritar(value, fav !== value); }
+    catch (e) { setErro(e.message); }
+    finally { setOcupado(false); }
+  };
   return (
     <div>
-      <label htmlFor={id} className="mb-1 block text-xs font-semibold text-gray-700">Conta bancária do pagamento</label>
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <label htmlFor={id} className="block text-xs font-semibold text-gray-700">Conta bancária do pagamento</label>
+        {contasInfo && value && sugestoes.includes(value) && (
+          <button type="button" onClick={favoritar} disabled={ocupado} aria-pressed={fav === value}
+            title={fav === value ? 'Deixar de ser a conta favorita' : 'Já vir escolhida nos próximos pagamentos'}
+            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 transition disabled:opacity-50 ${fav === value ? 'bg-amber-50 text-amber-800 ring-amber-300' : 'bg-white text-gray-600 ring-gray-200 hover:bg-gray-50'}`}>
+            <Star className={`h-3 w-3 ${fav === value ? 'fill-amber-400 text-amber-500' : ''}`} aria-hidden="true" />
+            {fav === value ? 'Favorita' : 'Marcar como favorita'}
+          </button>
+        )}
+      </div>
       <select id={id} value={value} onChange={e => onChange(e.target.value)}
         className="h-10 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100">
         <option value="">— Não informar —</option>
-        {opcoes.map(c => <option key={c} value={c}>{c}{sugestoes.includes(c) ? '' : ' (fora do cadastro)'}</option>)}
+        {opcoes.map(c => <option key={c} value={c}>{c === fav ? '★ ' : ''}{c}{sugestoes.includes(c) ? '' : ' (fora do cadastro)'}</option>)}
       </select>
       {sugestoes.length === 0
         ? <p className="mt-1 text-[11px] text-amber-800">Nenhuma conta bancária no cadastro deste cliente. Cadastre em Clientes › Contas bancárias.</p>
         : ajuda && <p className="mt-1 text-[11px] text-gray-500">{ajuda}</p>}
+      {erro && <p className="mt-1 text-[11px] text-red-700">Não foi possível salvar: {erro}</p>}
+      {contasInfo && value && <SaldoConta key={value} conta={value} info={contasInfo.info.get(value)} total={total} onSalvar={contasInfo.salvarSaldo} />}
+    </div>
+  );
+}
+
+// Saldo atual da conta (informado à mão pela CCI) + quanto sobra depois do pagamento.
+function SaldoConta({ conta, info, total, onSalvar }) {
+  const saldo = info?.saldo ?? null;
+  const [editando, setEditando] = useState(false);
+  const [texto, setTexto] = useState(saldo != null ? String(saldo).replace('.', ',') : '');
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState(null);
+  const salvar = async () => {
+    setOcupado(true); setErro(null);
+    try {
+      await onSalvar(conta, texto.trim() ? lerValor(texto) : null);
+      setEditando(false);
+    } catch (e) { setErro(e.message); }
+    finally { setOcupado(false); }
+  };
+  const depois = saldo != null && total ? saldo - total : null;
+  const quando = info?.saldo_em ? new Date(info.saldo_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+  const inp = 'h-9 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 text-sm tabular-nums focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100';
+
+  if (editando) {
+    return (
+      <div className="mt-2 rounded-lg border border-gray-200 bg-gray-50 p-2.5">
+        <label htmlFor={`saldo-${conta}`} className="mb-1 block text-[11px] font-semibold text-gray-700">Saldo atual da conta (R$)</label>
+        <div className="flex gap-2">
+          <input id={`saldo-${conta}`} value={texto} onChange={e => setTexto(e.target.value)} inputMode="decimal" placeholder="0,00" autoFocus
+            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); salvar(); } if (e.key === 'Escape') { e.stopPropagation(); setEditando(false); } }}
+            className={inp} />
+          <button type="button" onClick={salvar} disabled={ocupado}
+            className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg bg-blue-700 px-3 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50">
+            {ocupado && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />} Salvar
+          </button>
+          <button type="button" onClick={() => setEditando(false)} className="h-9 shrink-0 rounded-lg border border-gray-200 bg-white px-3 text-sm font-semibold text-gray-700 hover:bg-gray-50">Cancelar</button>
+        </div>
+        <p className="mt-1 text-[11px] text-gray-500">Em branco apaga o saldo. Pode ser negativo (ex.: -1.500,00).</p>
+        {erro && <p className="mt-1 text-[11px] text-red-700">Não foi possível salvar: {erro}</p>}
+      </div>
+    );
+  }
+  return (
+    <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg bg-gray-50 px-3 py-2 text-xs">
+      {saldo == null ? (
+        <span className="text-gray-600">Saldo atual não informado.</span>
+      ) : (
+        <span className="text-gray-700">
+          Saldo atual: <strong className={`tabular-nums ${saldo < 0 ? 'text-red-700' : 'text-gray-900'}`}>{formatCurrency(saldo)}</strong>
+          {quando && <span className="text-gray-500"> · em {quando}{info?.saldo_por_nome ? ` por ${info.saldo_por_nome}` : ''}</span>}
+          {depois != null && (
+            <span className="block">
+              Depois deste pagamento: <strong className={`tabular-nums ${depois < 0 ? 'text-red-700' : 'text-emerald-700'}`}>{formatCurrency(depois)}</strong>
+              {depois < 0 && <span className="font-semibold text-red-700"> · saldo insuficiente</span>}
+            </span>
+          )}
+        </span>
+      )}
+      <button type="button" onClick={() => { setTexto(saldo != null ? String(saldo).replace('.', ',') : ''); setEditando(true); }}
+        className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:underline">
+        <Pencil className="h-3 w-3" aria-hidden="true" /> {saldo == null ? 'Informar saldo' : 'Atualizar saldo'}
+      </button>
     </div>
   );
 }

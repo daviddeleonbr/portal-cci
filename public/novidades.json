@@ -2,6 +2,25 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.52.0",
+      "data": "2026-12-11",
+      "resumo": "Contas a pagar: saldo atual da conta e conta favorita para os pagamentos.",
+      "itens": [
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Saldo atual da conta do pagamento",
+          "descricao": "Ao escolher a conta bancária de um pagamento, informe o saldo atual dela e veja na hora quanto sobra depois do pagamento, com aviso quando o saldo não for suficiente."
+        },
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Conta favorita para pagamentos",
+          "descricao": "Marque uma conta bancária como favorita e ela já vem escolhida quando você incluir contas no banco ou montar o pagamento do dia."
+        }
+      ]
+    },
+    {
       "versao": "1.51.0",
       "data": "2026-12-11",
       "resumo": "Menu e telas reorganizados: menu agrupado, telas emolduradas, abas padronizadas, filtros sempre à mão e agenda das tarefas renovada.",

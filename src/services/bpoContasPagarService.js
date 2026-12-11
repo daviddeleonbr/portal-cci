@@ -204,6 +204,62 @@ export async function listarContasBancariasCadastro({ tipo, empresas, redeId = n
   return [...new Set(contas.map(c => nome(c.descricao, c.conta_codigo)))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
 }
 
+// ─── Saldo e favorita das contas de pagamento (migração 265) ─
+// Por rede: { chave_api_id } (Webposto) ou { as_rede_id } (Autosystem).
+export function redeDasContas({ tipo, empresas, redeId = null }) {
+  if (tipo === 'autosystem') {
+    const id = redeId || (empresas || []).find(e => e.as_rede_id)?.as_rede_id;
+    return id ? { as_rede_id: id } : null;
+  }
+  const id = (empresas || []).find(e => e.chave_api_id)?.chave_api_id;
+  return id ? { chave_api_id: id } : null;
+}
+const COLS_CONTA_BANCO = 'id, chave_api_id, as_rede_id, conta, saldo, saldo_em, saldo_por_nome, favorita, updated_at';
+const filtroRede = (q, rede) => (rede.as_rede_id ? q.eq('as_rede_id', rede.as_rede_id) : q.eq('chave_api_id', rede.chave_api_id));
+
+// Map nome da conta → { saldo, saldo_em, saldo_por_nome, favorita }
+export async function listarInfoContas(rede) {
+  if (!rede) return new Map();
+  const { data, error } = await filtroRede(supabase.from('bpo_cp_conta_banco').select(COLS_CONTA_BANCO), rede);
+  if (error) throw error;
+  return new Map((data || []).map(r => [r.conta, { ...r, saldo: r.saldo == null ? null : Number(r.saldo) }]));
+}
+
+// Grava campos da linha da conta (cria se não existir). Sem upsert: os
+// índices únicos são parciais (XOR rede), e o PostgREST não os usa no onConflict.
+async function gravarConta(rede, conta, campos) {
+  const nome = limparConta(conta);
+  if (!rede || !nome) throw new Error('Conta inválida');
+  const { data: atual, error: e1 } = await filtroRede(supabase.from('bpo_cp_conta_banco').select('id'), rede).eq('conta', nome).maybeSingle();
+  if (e1) throw e1;
+  const q = atual
+    ? supabase.from('bpo_cp_conta_banco').update(campos).eq('id', atual.id)
+    : supabase.from('bpo_cp_conta_banco').insert({ ...rede, conta: nome, ...campos });
+  const { error } = await q;
+  if (error) throw error;
+}
+
+// CCI: saldo atual da conta (null = apaga).
+export async function salvarSaldoConta(rede, conta, saldo, { usuarioNome = '' } = {}) {
+  const v = saldo === null || saldo === '' || saldo === undefined ? null : Number(saldo);
+  if (v !== null && !Number.isFinite(v)) throw new Error('Saldo inválido');
+  await gravarConta(rede, conta, {
+    saldo: v,
+    saldo_em: v === null ? null : new Date().toISOString(),
+    saldo_por_nome: v === null ? null : (usuarioNome || null),
+  });
+}
+
+// CCI: conta favorita da rede (1 só). favorita=false desmarca.
+export async function definirContaFavorita(rede, conta, favorita = true) {
+  if (!rede) throw new Error('Rede não encontrada');
+  if (favorita) {
+    const { error } = await filtroRede(supabase.from('bpo_cp_conta_banco').update({ favorita: false }), rede).eq('favorita', true);
+    if (error) throw error;
+  }
+  await gravarConta(rede, conta, { favorita: !!favorita });
+}
+
 // CCI: muda a data de pagamento programada de títulos já incluídos.
 // dataPagamento null = volta a pagar no vencimento.
 // contaPagamento: undefined = mantém a conta de cada título; '' = limpa.

@@ -995,6 +995,8 @@ No relatório geral (`modeloSangrias`): por funcionário `aDepositar = apresenta
 
 **Conta bancária do pagamento (migração 245):** texto ≤ 120 (`limparConta`), escolhido entre as contas do cadastro do cliente (`listarContasBancariasCadastro`: Webposto = `cliente_contas_bancarias` ativas de tipo `bancaria`/`aplicacao`; Autosystem = `as_rede_conta_caixa_banco`). Só a CCI altera (trigger). No relatório, agrupa por conta; sem conta vai por último (`agruparPorConta`).
 
+**Saldo atual e conta favorita (migração 265, `bpo_cp_conta_banco`, por rede):** no campo de conta (incluir no banco, montar pagamento do dia, pagamento do proprietário) a CCI pode **informar o saldo atual** da conta escolhida (à mão; grava quando e quem) e vê **"Depois deste pagamento" = saldo − total dos títulos do modal** (vermelho + "saldo insuficiente" se negativo; não desconta outros pagamentos já incluídos). A **favorita** (1 por rede, só entre as contas do cadastro) já vem escolhida ao incluir no banco títulos sem conta, ao montar o pagamento do dia e num pagamento novo do proprietário; marca/desmarca no próprio campo. Só a CCI grava; o cliente só lê.
+
 **Contas fora do sistema / avulsos (migração 244, `salvarAvulso`, `TIPOS_AVULSO`):**
 - `incluida_proprietario` — pagamento que o próprio proprietário agendou no banco; pode ter conta bancária.
 - `dda_nao_pagar` — boleto que apareceu no DDA e **não** será pago; **motivo obrigatório** (CHECK `bpo_cp_avulso_motivo_dda`); conta bancária sempre `null`.

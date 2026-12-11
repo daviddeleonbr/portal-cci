@@ -1,6 +1,6 @@
 # Banco de dados — Portal CCI
 
-> Estado analisado: migrations `001` → `249` (247 arquivos; não existem `024` e `136`), commit `598f41c` + migrations 246–249 (pendências; 248–249 = endurecimento de segurança), 03/12/2026. Atualizações pontuais depois disso: 253 (05/12/2026 — fecha `ofx_correlacoes_listar`, ver Parte C); 254 (05/12/2026 — limite do gerente cliente e revogação de sessões na troca de senha); 261 (10/12/2026 — Manifestação de Notas fase 1: RPCs de status, histórico, sincronização no servidor, ver §8); 262 (10/12/2026 — fase 2: quem está lançando, validade/observação, embalagem lembrada, regras por rede); 263 (10/12/2026 — fase 3: XML da nota, vínculos, conferência pelo XML); 264 (10/12/2026 — fase 4: certificados A1 no Vault e SEFAZ).
+> Estado analisado: migrations `001` → `249` (247 arquivos; não existem `024` e `136`), commit `598f41c` + migrations 246–249 (pendências; 248–249 = endurecimento de segurança), 03/12/2026. Atualizações pontuais depois disso: 253 (05/12/2026 — fecha `ofx_correlacoes_listar`, ver Parte C); 254 (05/12/2026 — limite do gerente cliente e revogação de sessões na troca de senha); 261 (10/12/2026 — Manifestação de Notas fase 1: RPCs de status, histórico, sincronização no servidor, ver §8); 262 (10/12/2026 — fase 2: quem está lançando, validade/observação, embalagem lembrada, regras por rede); 263 (10/12/2026 — fase 3: XML da nota, vínculos, conferência pelo XML); 264 (10/12/2026 — fase 4: certificados A1 no Vault e SEFAZ); 265 (11/12/2026 — `bpo_cp_conta_banco`: saldo e favorita das contas de pagamento).
 > **Fonte:** o estado final foi **derivado das migrations** em `supabase/migrations/`, aplicadas em ordem (parser de statements + revisão manual dos blocos `DO $$`). Não há arquivo de schema base nem dump do banco no repositório.
 > Legenda: **(inferido)** = não explícito no SQL · ⚠ = inconsistência/risco · ❓ = depende do estado real do banco (objetos criados pelo painel, ACLs default do Supabase).
 > Regras de negócio que usam estas tabelas → [BUSINESS_RULES.md](BUSINESS_RULES.md). Problemas abertos → [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).
@@ -124,7 +124,7 @@ Convenções nas tabelas de colunas: `NN` = NOT NULL; `PK`; `UQ` = unique na col
 - **4. Autosystem — classificações por rede**: `as_rede_grupo_produto`, `as_rede_conta_categoria`, `as_rede_produto_mix`, `as_rede_conta_caixa_banco`, `as_rede_conta_aplicacao`, `as_rede_categoria_prefixo`, `as_rede_conta_cartao`
 - **5. DRE / Fluxo de Caixa — máscaras e mapeamentos**: `mascaras_dre`, `grupos_dre`, `mapeamento_contas`, `mapeamento_empresa_contas`, `mapeamento_manual_contas`, `mapeamento_vendas_dre`, `mapeamento_vendas_autosystem`, `mascaras_fluxo_caixa`, `grupos_fluxo_caixa`, `mapeamento_contas_fluxo`, `mapeamento_empresa_contas_fluxo`, `mapeamento_manual_contas_fluxo`, `mascara_dre_rede`, `mascara_fluxo_rede`
 - **6. Exportação contábil (admin N3)**: `plano_contabil`, `plano_contabil_conta`, `plano_contabil_rede`, `de_para_mapa`, `de_para_conta_passagem`, `de_para_regra`, `historico_regra`, `de_para_exclusao`
-- **7. BPO — conciliação, caixa, contas a pagar/receber, sangrias**: `extratos_bancarios`, `ofx_correlacao`, `ofx_correlacao_item`, `cliente_sangrias_fechamento`, `cliente_sangrias_reabertura`, `cliente_conferencia_recebimentos`, `cliente_conferencia_recebimentos_rascunho`, `outra_conta_pagar`, `outra_conta_arquivo`, `bpo_contas_pagar_status`, `bpo_contas_pagar_config`, `bpo_contas_pagar_avulsos`, `bpo_cartao_catalogo`, `bpo_layout_arquivo_cartao`
+- **7. BPO — conciliação, caixa, contas a pagar/receber, sangrias**: `extratos_bancarios`, `ofx_correlacao`, `ofx_correlacao_item`, `cliente_sangrias_fechamento`, `cliente_sangrias_reabertura`, `cliente_conferencia_recebimentos`, `cliente_conferencia_recebimentos_rascunho`, `outra_conta_pagar`, `outra_conta_arquivo`, `bpo_contas_pagar_status`, `bpo_contas_pagar_config`, `bpo_contas_pagar_avulsos`, `bpo_cp_conta_banco`, `bpo_cartao_catalogo`, `bpo_layout_arquivo_cartao`
 - **8. NF / Manifestação**: `nf_manifestacao`, `nf_manifestacao_produto`, `nf_manifestacao_arquivo`
 - **9. LMC (gerencial)**: `lmc_real`, `lmc_real_dia`, `lmc_real_historico`
 - **10. Operação do cliente — pendências e pedidos de compra**: `cci_pendencias`, `cci_pendencia_resposta`, `cci_pendencia_anexo`, `cci_pendencia_visualizacao`, `cci_pedidos_compra`, `cci_pedidos_compra_item`
@@ -1963,6 +1963,33 @@ Convenções nas tabelas de colunas: `NN` = NOT NULL; `PK`; `UQ` = unique na col
 - `bpo_cp_avulsos_upd`: for update using (cci_is_admin()) with check (cci_is_admin()) (244)
 - `bpo_cp_avulsos_del`: for delete using (cci_is_admin()) (244)
 **Realtime:** publicada em `supabase_realtime` (244, bloco DO)
+
+### `bpo_cp_conta_banco`
+
+**Propósito:** Dados da CCI sobre cada conta bancária de pagamento da rede, identificada pelo **nome** (mesmo texto de `conta_pagamento`): saldo atual informado à mão e a conta favorita (já vem escolhida ao incluir no banco).  
+**Migrations:** 265
+
+| Coluna | Tipo | NN | Default | PK/UQ/FK | Check / gerada | Mig | Obs |
+|---|---|---|---|---|---|---|---|
+| `id` | uuid | ✔ | `gen_random_uuid()` | PK |  | 265 |  |
+| `chave_api_id` | uuid |  |  | → chaves_api(id) ON DELETE CASCADE |  | 265 | Webposto |
+| `as_rede_id` | uuid |  |  | → as_rede(id) ON DELETE CASCADE |  | 265 | Autosystem |
+| `conta` | text | ✔ |  |  | 1–120 chars | 265 | nome da conta |
+| `saldo` | numeric(16,2) |  |  |  |  | 265 | null = não informado |
+| `saldo_em` | timestamptz |  |  |  |  | 265 |  |
+| `saldo_por_nome` | text |  |  |  |  | 265 |  |
+| `favorita` | boolean | ✔ | `false` |  |  | 265 | 1 por rede |
+| `updated_at` | timestamptz | ✔ | `now()` |  |  | 265 |  |
+
+**Constraints de tabela:** `bpo_cp_conta_banco_rede_xor check ((chave_api_id is null) <> (as_rede_id is null))` (265)
+
+**Índices:** únicos parciais `uq_bpo_cp_conta_banco_wp` (chave_api_id, conta), `uq_bpo_cp_conta_banco_as` (as_rede_id, conta), `uq_bpo_cp_conta_banco_fav_wp` (chave_api_id) where favorita, `uq_bpo_cp_conta_banco_fav_as` (as_rede_id) where favorita (265). Por serem parciais, o serviço faz select → update/insert (sem upsert).
+
+**Triggers:** `trg_bpo_cp_conta_banco_carimbo` — before insert or update → `bpo_cp_conta_banco_carimbo()` (updated_at) (265)
+
+**RLS:** habilitado (265)
+- `bpo_cp_conta_banco_sel`: for select using (cci_is_admin() or cci_rede_bate(chave_api_id, as_rede_id)) (265)
+- `bpo_cp_conta_banco_ins` / `_upd` / `_del`: só `cci_is_admin()` (265)
 
 ### `bpo_cartao_catalogo`
 
