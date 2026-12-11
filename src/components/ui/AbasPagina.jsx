@@ -30,6 +30,12 @@ import { useEffect, useId, useLayoutEffect, useRef } from 'react';
 // index.css pinta `.bg-white` de #1e293b — a mesma dos cartões de dentro; aqui o
 // painel fica um tom abaixo para os cartões internos se destacarem.
 const FUNDO = 'bg-[#ffffff] dark:bg-[#172133]';
+// Aba inativa: no claro, fundo cinza mais marcado + borda leve + texto mais forte
+// (o cinza-100 sumia sobre o fundo da página). Cores explícitas: o index.css
+// repinta bg-gray-* no escuro. No escuro: um tom ACIMA do painel (#172133) com
+// borda e texto claros — antes quase sumia no fundo.
+const INATIVA = 'border-gray-300/70 border-b-0 bg-[#e4e9ef] text-[#4b5563] hover:bg-[#d9e0e8] hover:text-[#111827] '
+  + 'dark:border-slate-600/50 dark:bg-[#243045] dark:text-[#cbd5e1] dark:hover:bg-[#2d3b53] dark:hover:text-white';
 
 export default function AbasPagina({
   abas, ativa, onTrocar, rotulo = 'Seções da página',
@@ -74,7 +80,7 @@ export default function AbasPagina({
                   // Fundo explícito (não `bg-white`): no escuro o index.css pinta todo
                   // `button.bg-white` com a cor de campo e a aba destoaria do cartão (#1e293b).
                   ? `border-x border-b-0 border-t-0 border-gray-200/80 font-semibold text-gray-900 shadow-[inset_0_2px_0_0_var(--color-teal-600)] dark:border-slate-700/70 ${FUNDO} ${comPainel ? 'aba-pasta-ativa' : ''}`
-                  : 'border-transparent bg-gray-100/70 font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-800'}`}>
+                  : `font-medium ${INATIVA}`}`}>
                 {Icone && <Icone className={`h-3.5 w-3.5 shrink-0 ${sel ? 'text-teal-600' : 'opacity-80'}`} strokeWidth={sel ? 2.25 : 2} aria-hidden="true" />}
                 {a.rotulo}
                 {n > 0 && (
