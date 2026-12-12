@@ -888,7 +888,8 @@ function Footer() {
             <p className="text-[11px] uppercase tracking-[0.18em] text-slate-500 mb-4">CCI</p>
             <ul className="space-y-2.5 text-[13px]">
               <li><Link to="/" className="text-slate-300 hover:text-white transition-colors">Site institucional</Link></li>
-              <li><Link to="/portais" className="text-slate-300 hover:text-white transition-colors">Acessar portal</Link></li>
+              <li><Link to="/cliente/login" className="text-slate-300 hover:text-white transition-colors">Portal do Cliente</Link></li>
+              <li><Link to="/admin" className="text-slate-300 hover:text-white transition-colors">Portal Admin</Link></li>
             </ul>
           </div>
         </div>

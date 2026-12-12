@@ -1,6 +1,8 @@
 // Filtros sempre à mão: envolve a barra/cartão de filtros de uma tela. Quando ela
-// some ao rolar (passa para cima do cabeçalho), aparece no canto superior direito
-// um botão redondo de vidro líquido com o ícone de filtros. Clicar nele faz a
+// some ao rolar (passa para cima do cabeçalho), ela "vira" o botão: uma pílula de
+// vidro com o ícone na cor da marca + "Filtros" nasce com a largura e a posição
+// da barra e encolhe até o canto superior direito (e faz o caminho de volta
+// quando a barra reaparece). Clicar nele faz a
 // PRÓPRIA barra flutuar num painel de vidro logo abaixo do botão — é o mesmo
 // elemento (só muda o posicionamento), então nada é remontado: valores, buscas
 // e seleções continuam como estão. O lugar dela na página fica reservado
@@ -10,19 +12,25 @@
 //
 // Uso: <FiltrosFlutuantes>{barra de filtros}</FiltrosFlutuantes>
 //   rotulo → nome acessível ("Filtros" por padrão)
-//   ativos → nº de filtros aplicados (bolinha no botão; opcional)
+//   ativos → aceito por compatibilidade; o botão não mostra mais contador
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { SlidersHorizontal, X } from 'lucide-react';
+// `Motion` (maiúsculo): o lint não enxerga `motion.div` em JSX como uso da variável
+import { AnimatePresence, motion as Motion, useReducedMotion } from 'framer-motion';
 import VidroLiquido from './VidroLiquido';
 
 const TOPO = 64; // altura do cabeçalho (h-16): abaixo disso a barra está "visível"
+const MOLA = { type: 'spring', stiffness: 360, damping: 34, mass: 0.9 };
 
-export default function FiltrosFlutuantes({ children, rotulo = 'Filtros', ativos = 0, className = '' }) {
+export default function FiltrosFlutuantes({ children, rotulo = 'Filtros', className = '' }) {
   const ref = useRef(null);
   const [fora, setFora] = useState(false);       // a barra saiu da tela (para cima)
   const [aberto, setAberto] = useState(false);   // flutuando
   const [reserva, setReserva] = useState(null);  // altura reservada na página enquanto flutua
+  // De onde o botão "nasce": largura e recuo à direita da barra na tela
+  const [origem, setOrigem] = useState(null);
+  const semMovimento = useReducedMotion();
 
   // Saiu da tela? Observa a posição (a barra pode mudar de altura).
   useEffect(() => {
@@ -37,6 +45,8 @@ export default function FiltrosFlutuantes({ children, rotulo = 'Filtros', ativos
         const r = alvo?.getBoundingClientRect();
         if (!r) return;
         const saiu = r.bottom < TOPO + 8;
+        const w = Math.round(r.width); const d = Math.round(window.innerWidth - r.right);
+        setOrigem(o => (o && o.w === w && o.d === d ? o : { w, d }));
         setFora(saiu);
         if (!saiu) setAberto(false); // voltou à vista: ela desce para o lugar dela
       });
@@ -86,22 +96,36 @@ export default function FiltrosFlutuantes({ children, rotulo = 'Filtros', ativos
         )}
       </div>
 
-      {fora && createPortal(
-        <div className="no-print fixed right-4 top-[4.75rem] z-[45] lg:right-9">
-          <VidroLiquido raio={22} className="vidro-entra">
-            <button type="button" onClick={() => (aberto ? setAberto(false) : abrir())}
-              aria-expanded={aberto} aria-label={aberto ? `Fechar ${rotulo.toLowerCase()}` : `Abrir ${rotulo.toLowerCase()}`}
-              title={rotulo}
-              className="relative flex h-11 w-11 items-center justify-center rounded-full transition-transform active:scale-95">
-              {aberto ? <X className="h-5 w-5" aria-hidden="true" /> : <SlidersHorizontal className="h-5 w-5" aria-hidden="true" />}
-              {ativos > 0 && !aberto && (
-                <span className="absolute -right-0.5 -top-0.5 min-w-[1.125rem] rounded-full bg-teal-600 px-1 text-center text-[10px] font-bold leading-[1.125rem] text-white">
-                  {ativos}
-                </span>
-              )}
-            </button>
-          </VidroLiquido>
-        </div>,
+      {createPortal(
+        <AnimatePresence>
+          {fora && (() => {
+            // Canto superior direito (mesmo recuo do painel: right-4 / lg:right-9)
+            const direita = typeof window !== 'undefined' && window.innerWidth >= 1024 ? 36 : 16;
+            // A barra "vira" o botão: começa com a largura/posição dela e encolhe até a pílula
+            const daBarra = semMovimento || !origem
+              ? { opacity: 0 }
+              : { opacity: 0, y: -14, width: origem.w, right: origem.d, borderRadius: 16 };
+            return (
+              <Motion.div key="botao-filtros"
+                className="vidro-liquido no-print top-[4.75rem] z-[45]"
+                // position no style: a classe .vidro-liquido põe `relative` e ganharia do `fixed` do Tailwind
+                style={{ position: 'fixed', right: direita, borderRadius: 22 }}
+                initial={daBarra}
+                animate={{ opacity: 1, y: 0, width: 'auto', right: direita, borderRadius: 22 }}
+                exit={daBarra}
+                transition={{ ...MOLA, opacity: { duration: 0.22 } }}>
+                <button type="button" onClick={() => (aberto ? setAberto(false) : abrir())}
+                  aria-expanded={aberto} aria-label={aberto ? `Fechar ${rotulo.toLowerCase()}` : `Abrir ${rotulo.toLowerCase()}`}
+                  className="group/filtros flex h-11 items-center gap-2 whitespace-nowrap rounded-full pl-1.5 pr-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-500/60">
+                  <span className="vidro-acao flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-transform group-hover/filtros:scale-105">
+                    {aberto ? <X className="h-4 w-4" aria-hidden="true" /> : <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />}
+                  </span>
+                  <span className="text-[13px] font-semibold">{aberto ? 'Fechar' : rotulo}</span>
+                </button>
+              </Motion.div>
+            );
+          })()}
+        </AnimatePresence>,
         document.body,
       )}
     </>

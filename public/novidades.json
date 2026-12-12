@@ -2,6 +2,31 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.53.0",
+      "data": "2026-12-12",
+      "resumo": "Telas de entrada renovadas, escolha do portal direto no site e botão de filtros mais visível.",
+      "itens": [
+        {
+          "tipo": "melhoria",
+          "publico": "todos",
+          "titulo": "Nova tela de entrada",
+          "descricao": "O login ganhou um visual novo, com destaques do portal. \"Lembrar meu e-mail\" agora guarda o seu e-mail neste aparelho, e há aviso quando o Caps Lock está ligado."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "todos",
+          "titulo": "Escolha do portal no próprio site",
+          "descricao": "Em \"Acessar portal\", na página inicial, as opções Portal do Cliente e Portal Admin aparecem ali mesmo — sem passar por outra tela."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "todos",
+          "titulo": "Botão de filtros mais visível",
+          "descricao": "Ao rolar a tela, a barra de filtros se transforma no botão \"Filtros\", no canto superior direito. Toque nele para filtrar sem voltar ao topo."
+        }
+      ]
+    },
+    {
       "versao": "1.52.2",
       "data": "2026-12-11",
       "resumo": "O relatório do pagamento para o WhatsApp mostra o saldo de cada conta.",

@@ -7,7 +7,6 @@ import ManifestoPortal from './components/layout/ManifestoPortal';
 
 // Landing
 import LandingPage from './pages/LandingPage';
-const LandingPortal = lazyComRetry(() => import('./pages/LandingPortal'));
 const LandingVisor360 = lazyComRetry(() => import('./pages/LandingVisor360'));
 const LandingBpoFinanceiro = lazyComRetry(() => import('./pages/LandingBpoFinanceiro'));
 const PoliticaPrivacidade = lazyComRetry(() => import('./pages/PoliticaPrivacidade'));
@@ -138,7 +137,8 @@ export default function App() {
         {/* Rota /solicitar-orcamento desativada temporariamente — uso futuro */}
         {/* <Route path="/solicitar-orcamento" element={<SolicitarOrcamento />} /> */}
         {/* Seletor de portais (admin / cliente) */}
-        <Route path="/portais" element={<LandingPortal />} />
+        {/* A tela de escolha do portal saiu: a escolha é feita no "Acessar portal" do site (MenuAcessarPortal) */}
+        <Route path="/portais" element={<Navigate to="/" replace />} />
         {/* Seletor do Visor360 (webposto / autosystem) */}
         <Route path="/visor360" element={<LandingVisor360 />} />
 

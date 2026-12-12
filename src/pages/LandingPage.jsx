@@ -11,8 +11,9 @@ import {
   Wallet, Briefcase, FileBarChart, Database, Bot, LineChart, TrendingUp,
   TrendingDown, AlertTriangle, Clock, Users2, Target,
   Phone, Mail, ChevronRight, Star, PieChart, Activity,
-  MessageCircle, X, Loader2, Menu, LogIn,
+  MessageCircle, X, Loader2, Menu,
 } from 'lucide-react';
+import MenuAcessarPortal from '../components/auth/MenuAcessarPortal';
 import * as cciContatoService from '../services/cciContatoService';
 
 // Custom event para abrir o modal de "Agendar diagnóstico" de qualquer
@@ -148,10 +149,8 @@ function Navbar() {
 
           {/* Desktop */}
           <div className="hidden lg:flex items-center gap-3">
-            <Link to="/portais"
-              className="whitespace-nowrap text-[13px] text-slate-300 hover:text-white transition-colors px-3 py-2">
-              Acessar portal
-            </Link>
+            {/* Abre ali mesmo a escolha do portal (cliente / admin) */}
+            <MenuAcessarPortal variante="texto" />
             <button type="button" onClick={dispararAgendar}
               className="group relative inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-blue-600 px-4 py-2 text-[13px] font-semibold text-white shadow-lg shadow-blue-500/30 hover:shadow-blue-500/50 transition-all hover:scale-[1.02]">
               <span className="absolute inset-0 rounded-full bg-blue-500 opacity-0 group-hover:opacity-100 blur-md transition-opacity -z-10" />
@@ -162,11 +161,7 @@ function Navbar() {
 
           {/* Celular / tablet */}
           <div className="flex lg:hidden items-center gap-2">
-            <Link to="/portais"
-              className="inline-flex h-11 items-center gap-1.5 whitespace-nowrap rounded-full bg-blue-600 px-3.5 min-[360px]:px-4 text-[13.5px] font-semibold text-white active:bg-blue-700 transition-colors">
-              <LogIn className="hidden min-[360px]:block h-4 w-4" aria-hidden="true" />
-              Acessar portal
-            </Link>
+            <MenuAcessarPortal variante="botao" />
             <button type="button" onClick={() => setMenuAberto(v => !v)}
               aria-label={menuAberto ? 'Fechar menu' : 'Abrir menu'} aria-expanded={menuAberto} aria-controls="menu-landing"
               className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-white/5 text-slate-100 active:bg-white/10 transition-colors">
