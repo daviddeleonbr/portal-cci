@@ -168,6 +168,24 @@ html:not(.dark) .app-bg-cliente { background-color: #f1f5f9; }
    arquivo e a variante `dark:` ignoram tudo dentro de .folha-clara. */
 .folha-clara { color-scheme: light; color: #111827; }
 
+/* Campos das telas de entrada (login, criar/redefinir senha): o preenchimento
+   automático do Chrome/Edge pinta o campo de claro (não dá para trocar o fundo
+   dele); uma sombra interna da cor do campo cobre esse fundo e o texto fica claro.
+   No foco, a mesma sombra + o anel verde (o box-shadow substitui o ring). */
+.campo-login:-webkit-autofill,
+.campo-login:-webkit-autofill:hover {
+  -webkit-text-fill-color: #ffffff;
+  caret-color: #ffffff;
+  box-shadow: 0 0 0 1000px #10171e inset;
+  transition: background-color 600000s 0s, color 600000s 0s;
+}
+.campo-login:-webkit-autofill:focus {
+  -webkit-text-fill-color: #ffffff;
+  caret-color: #ffffff;
+  box-shadow: 0 0 0 1000px #121a21 inset, 0 0 0 4px rgba(47, 135, 127, 0.15);
+  transition: background-color 600000s 0s, color 600000s 0s;
+}
+
 /* Moldura do conteúdo (MolduraConteudo.jsx): a sombra pinta, com a cor do
    menu/cabeçalho (bg-white → #1e293b no escuro), tudo fora do painel. */
 .moldura-conteudo { box-shadow: 0 0 0 100vmax #ffffff; border-color: rgba(226, 232, 240, 0.9); }
