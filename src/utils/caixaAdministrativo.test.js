@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detalharSangrias, agruparConciliacoesPorDeposito, agruparEntradasPorTurno, agruparLinhasPorTurno } from './caixaAdministrativo';
+import { detalharSangrias, agruparConciliacoesPorDeposito, agruparEntradasPorTurno, agruparLinhasPorTurno, filtrarNaoConciliados } from './caixaAdministrativo';
 
 // Dados reais (resumidos) da Dona Rosa II em 23/11/2026: 2º turno, caixa 3169593,
 // transferência de 4.740,00 para o CAIXA ESCRITORIO (conta 81879) = 3 sangrias.
@@ -125,5 +125,34 @@ describe('agruparLinhasPorTurno', () => {
     expect(linhas[0]).toMatchObject({ valor: 1700.1, saldo: 1700.1, sangria: null });
     expect(linhas[0].turno.sangrias).toHaveLength(2);
     expect(linhas[1].turno).toBeUndefined();
+  });
+});
+
+describe('filtrarNaoConciliados', () => {
+  const l = (chaveItem, tipo, valor, data, saldo) => ({ chaveItem, tipo, valor, data, saldo });
+  const bloco = (dias) => ({ chave: 'x', dias, linhas: dias.flatMap(d => d.linhas), entradas: 999, saidas: 999 });
+  const feitas = new Set(['a', 'b', 's1']);
+  const conciliada = (x) => feitas.has(x.chaveItem);
+
+  it('tira os conciliados e os dias vazios, e soma só o que falta, mantendo o saldo real', () => {
+    const r = filtrarNaoConciliados(bloco([
+      { data: '2026-12-07', linhas: [l('a', 'debito', 10, '2026-12-07', 0), l('b', 'credito', 5, '2026-12-07', 5)] },
+      { data: '2026-12-08', linhas: [l('a', 'credito', 7, '2026-12-08', 12), l('c', 'credito', 0.1, '2026-12-08', 12.1), l('d', 'credito', 0.2, '2026-12-08', 12.3), l('e', 'debito', 3, '2026-12-08', 9.3)] },
+    ]), conciliada);
+    expect(r.dias.map(d => d.data)).toEqual(['2026-12-08']);
+    expect(r.linhas.map(x => [x.chaveItem, x.saldo])).toEqual([['c', 12.1], ['d', 12.3], ['e', 9.3]]);
+    expect([r.entradas, r.saidas, r.dias[0].entradas]).toEqual([0.3, 3, 0.3]);
+  });
+
+  it('turno conciliado em parte continua na lista e soma só as sangrias que faltam', () => {
+    const turno = { ...l('t', 'credito', 100, '2026-12-08', 100), turno: { sangrias: [l('s1', 'credito', 60), l('s2', 'credito', 40)] } };
+    const r = filtrarNaoConciliados(bloco([{ data: '2026-12-08', linhas: [turno] }]), conciliada);
+    expect(r.linhas).toHaveLength(1);
+    expect(r.entradas).toBe(40);
+  });
+
+  it('tudo conciliado: bloco vazio', () => {
+    const r = filtrarNaoConciliados(bloco([{ data: '2026-12-07', linhas: [l('a', 'debito', 10, '2026-12-07', 0)] }]), conciliada);
+    expect([r.dias, r.linhas, r.entradas, r.saidas]).toEqual([[], [], 0, 0]);
   });
 });

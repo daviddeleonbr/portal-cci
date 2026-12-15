@@ -18,7 +18,7 @@ import * as contasBancariasService from '../services/clienteContasBancariasServi
 import { formatCurrency } from '../utils/format';
 import { useAnonimizador } from '../services/anonimizarService';
 import SeletorRedeBPO from '../components/ui/SeletorRedeBPO';
-import { detalharSangrias, agruparConciliacoesPorDeposito, agruparEntradasPorTurno, agruparLinhasPorTurno, chaveTurno } from '../utils/caixaAdministrativo';
+import { detalharSangrias, agruparConciliacoesPorDeposito, agruparEntradasPorTurno, agruparLinhasPorTurno, chaveTurno, filtrarNaoConciliados } from '../utils/caixaAdministrativo';
 
 function toLocalDateStr(d) {
   const y = d.getFullYear();
@@ -125,6 +125,8 @@ export default function BpoCaixaAdministrativo({ portal = 'admin' }) {
   // Vale p/ o Extrato e o relatório; no Extrato também define como a conciliação é gravada
   // (cada sangria ou o turno inteiro, chave m:<movimento>).
   const [modoSangria, setModoSangria] = useState('sangria');
+  // Extrato só com o que falta conciliar (filtro de tela, não recarrega)
+  const [soPendentes, setSoPendentes] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -553,6 +555,12 @@ export default function BpoCaixaAdministrativo({ portal = 'admin' }) {
     return { ...b, dias, linhas: dias.flatMap(d => d.linhas) };
   })), [contasComMovimento, modoSangria]);
 
+  // O que aparece na tabela (a seleção e os totais do cabeçalho seguem nos blocos inteiros)
+  const blocosVisiveis = useMemo(
+    () => (soPendentes ? blocosExtrato.map(b => filtrarNaoConciliados(b, l => !!concLinha(l))) : blocosExtrato),
+    [blocosExtrato, soPendentes, concLinha],
+  );
+
   // Totais por bloco: entradas já conciliadas × pendentes (do período na tela).
   const resumoConciliacao = useMemo(() => {
     const r = new Map();
@@ -646,14 +654,19 @@ export default function BpoCaixaAdministrativo({ portal = 'admin' }) {
           baixo entre o header e a barra. O vidro fica numa camada de FUNDO (absolute):
           ele tem overflow hidden, e por cima cortaria os menus da rede e das contas. */}
       <div className="sticky top-16 z-20 mb-4 -mt-4 pt-4 sm:-mt-6 sm:pt-6 lg:-mt-6 lg:pt-6">
-        <div aria-hidden="true" className="absolute inset-x-0 top-0 h-4 sm:h-6 lg:h-8 bg-[#f8fafc] dark:bg-[#0b1220]" />
+        {/* mesma cor do fundo de cada portal (.app-bg / .app-bg-cliente no index.css) */}
+        <div aria-hidden="true" className={`absolute inset-x-0 top-0 h-4 sm:h-6 lg:h-8 dark:bg-[#0b1220] ${ehCliente ? 'bg-[#f1f5f9]' : 'bg-[#f8fafc]'}`} />
         <div className="relative">
-        <VidroLiquido raio={16} aria-hidden="true" style={{ position: 'absolute', inset: 0 }} />
+        <VidroLiquido raio={16} className="vidro-barra" aria-hidden="true" style={{ position: 'absolute', inset: 0 }} />
         <div className="relative z-[1] p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1fr_150px_150px_auto] gap-3 items-end">
           <div>
             <label className={lblFiltro}>Rede</label>
             {ehCliente ? (
-              <div className={`${inpFiltro} flex items-center truncate`}>{redeSel?.nome || 'Rede'}</div>
+              // fixa (a do login): sem cara de campo editável
+              <div className="flex h-10 items-center gap-2 rounded-lg bg-gray-100 px-3 text-sm font-medium text-gray-800 dark:bg-white/[0.06] dark:text-gray-100">
+                <Building2 className="h-4 w-4 shrink-0 text-gray-500" aria-hidden="true" />
+                <span className="truncate">{redeSel?.nome || 'Rede'}</span>
+              </div>
             ) : (
               <SeletorRedeBPO
                 chavesApi={chavesApi}
@@ -743,26 +756,22 @@ export default function BpoCaixaAdministrativo({ portal = 'admin' }) {
           abas={[{ id: 'extrato', rotulo: 'Extrato', Icon: Wallet },
             { id: 'conciliacoes', rotulo: 'Conciliações por depósito', Icon: Layers }]}
           direita={(
-            <div className="inline-flex flex-wrap items-center gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">Sangrias</span>
-              <div role="radiogroup" aria-label="Exibir sangrias" className="inline-flex gap-1 rounded-lg bg-gray-100 p-0.5">
-                {[{ k: 'sangria', label: 'Por sangria' }, { k: 'turno', label: 'Agrupadas por turno' }].map(({ k, label }) => (
-                  <button key={k} type="button" role="radio" aria-checked={modoSangria === k}
-                    onClick={() => { if (modoSangria !== k) { setModoSangria(k); limparSelecao(); } }}
-                    title={k === 'turno' ? 'Uma linha por turno; ao conciliar, o turno entra inteiro' : 'Uma linha por sangria; ao conciliar, cada sangria entra separada'}
-                    className={`rounded-md px-3 py-1 text-[12px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
-                      modoSangria === k ? 'bg-white font-semibold text-gray-900 shadow-sm ring-1 ring-black/5' : 'font-medium text-gray-500 hover:text-gray-800'}`}>
-                    {label}
-                  </button>
-                ))}
-              </div>
+            <div className="inline-flex flex-wrap items-center gap-x-4 gap-y-2">
+              {visao === 'extrato' && (
+                <Segmentado rotulo="Mostrar" valor={soPendentes ? 'pendentes' : 'todos'} onChange={k => setSoPendentes(k === 'pendentes')}
+                  opcoes={[{ k: 'todos', label: 'Todos' },
+                    { k: 'pendentes', label: 'Não conciliados', dica: 'Só as entradas e saídas que ainda faltam conciliar' }]} />
+              )}
+              <Segmentado rotulo="Sangrias" valor={modoSangria} onChange={k => { setModoSangria(k); limparSelecao(); }}
+                opcoes={[{ k: 'sangria', label: 'Por sangria', dica: 'Uma linha por sangria; ao conciliar, cada sangria entra separada' },
+                  { k: 'turno', label: 'Agrupadas por turno', dica: 'Uma linha por turno; ao conciliar, o turno entra inteiro' }]} />
             </div>
           )}>
           {visao === 'conciliacoes' ? (
             <RelatorioConciliacoes blocos={relatorioConciliacoes} mostrarEmpresa={variasEmpresasRel} de={dataInicial} ate={dataFinal} modoEntradas={modoSangria} />
           ) : (
           <div className="space-y-5">
-            {blocosExtrato.map(b => (
+            {blocosVisiveis.map(b => (
               // Card com altura da janela (abaixo da barra de filtros fixa; 15rem = header + padding
               // + barra + margens, p/ a página não rolar com uma conta só): fica parado e só as
               // linhas rolam por dentro; cabeçalho das colunas e "Total do período" ficam presos.
@@ -786,9 +795,14 @@ export default function BpoCaixaAdministrativo({ portal = 'admin' }) {
                         A conciliar {formatCurrency(resumoConciliacao.get(b.chave).pend)}
                       </span>
                     )}
-                    <span className="text-gray-400">{b.linhas.length} lançamento{b.linhas.length !== 1 ? 's' : ''}</span>
+                    <span className="text-gray-400">{b.linhas.length} {soPendentes ? (b.linhas.length !== 1 ? 'não conciliados' : 'não conciliado') : `lançamento${b.linhas.length !== 1 ? 's' : ''}`}</span>
                   </span>
                 </div>
+                {soPendentes && b.linhas.length === 0 ? (
+                  <p className="flex items-center justify-center gap-2 px-5 py-10 text-sm text-gray-600">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" /> Tudo conciliado nesta conta no período.
+                  </p>
+                ) : (
                 <div className="min-h-0 flex-1 overflow-auto overscroll-contain">
                   <table className="w-full text-sm">
                     <thead className="sticky top-0 z-10">
@@ -799,18 +813,18 @@ export default function BpoCaixaAdministrativo({ portal = 'admin' }) {
                         <th className="text-left px-3 py-2.5">Conta</th>
                         <th className="text-right px-3 py-2.5 w-[140px]">Entrada</th>
                         <th className="text-right px-3 py-2.5 w-[140px]">Saída</th>
-                        <th className="text-right px-5 py-2.5 w-[150px]">Saldo</th>
+                        <th className="text-right px-5 py-2.5 w-[150px]" title={soPendentes ? 'Saldo real da conta depois do lançamento (inclui os conciliados, que estão ocultos)' : undefined}>Saldo</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-50">
-                      <tr className="bg-blue-50/30">
+                      {!soPendentes && <tr className="bg-blue-50/30">
                         <td className="px-5 py-2 text-[12px] text-gray-500 font-mono">{formatDataBR(dataInicial)}</td>
                         <td className="px-3 py-2 text-[12px] font-semibold text-gray-700" colSpan={5}>
                           Saldo anterior
                           {b.semSaldoApi && <span className="ml-2 font-normal text-amber-600" title="A API não informou o saldo desta conta no período; o saldo composto parte de zero.">(sem saldo informado pela API — considerado 0)</span>}
                         </td>
                         <td className={`px-5 py-2 text-right font-mono tabular-nums text-[12.5px] font-semibold ${b.saldoAnterior < 0 ? 'text-red-600' : 'text-gray-800'}`}>{formatCurrency(b.saldoAnterior)}</td>
-                      </tr>
+                      </tr>}
                       {b.dias.map(d => (
                         <React.Fragment key={d.data}>
                           <tr className="bg-gray-50 border-t border-gray-200">
@@ -898,24 +912,25 @@ export default function BpoCaixaAdministrativo({ portal = 'admin' }) {
                           })}
                           {/* bg-blue-50/40 não tem conversão no tema escuro do index.css: dark explícito */}
                           <tr className="bg-blue-50/40 dark:bg-[rgba(47,135,127,0.16)] dark:border-y dark:border-white/5 text-[12px] font-semibold">
-                            <td className="px-5 py-2 text-gray-700" colSpan={4}>Total do dia {formatDataBR(d.data)}</td>
+                            <td className="px-5 py-2 text-gray-700" colSpan={4}>{soPendentes ? 'Não conciliado em' : 'Total do dia'} {formatDataBR(d.data)}</td>
                             <td className="px-3 py-2 text-right font-mono tabular-nums text-emerald-700">{d.entradas ? formatCurrency(d.entradas) : '—'}</td>
                             <td className="px-3 py-2 text-right font-mono tabular-nums text-red-600">{d.saidas ? formatCurrency(d.saidas) : '—'}</td>
-                            <td className={`px-5 py-2 text-right font-mono tabular-nums ${d.saldo < 0 ? 'text-red-600' : 'text-gray-900'}`} title="Saldo no fim do dia">{formatCurrency(d.saldo)}</td>
+                            <td className={`px-5 py-2 text-right font-mono tabular-nums ${d.saldo < 0 ? 'text-red-600' : 'text-gray-900'}`} title="Saldo no fim do dia">{soPendentes ? '' : formatCurrency(d.saldo)}</td>
                           </tr>
                         </React.Fragment>
                       ))}
                     </tbody>
                     <tfoot className="sticky bottom-0 z-10">
                       <tr className="border-t border-gray-200 bg-gray-50 text-[12.5px] font-semibold shadow-[0_-1px_0_rgba(0,0,0,0.06)]">
-                        <td className="px-5 py-2.5 text-gray-700" colSpan={4}>Total do período</td>
+                        <td className="px-5 py-2.5 text-gray-700" colSpan={4}>{soPendentes ? 'Total não conciliado' : 'Total do período'}</td>
                         <td className="px-3 py-2.5 text-right font-mono tabular-nums text-emerald-700">{formatCurrency(b.entradas)}</td>
                         <td className="px-3 py-2.5 text-right font-mono tabular-nums text-red-600">{formatCurrency(b.saidas)}</td>
-                        <td className={`px-5 py-2.5 text-right font-mono tabular-nums ${b.saldoFinal < 0 ? 'text-red-600' : 'text-gray-900'}`}>{formatCurrency(b.saldoFinal)}</td>
+                        <td className={`px-5 py-2.5 text-right font-mono tabular-nums ${b.saldoFinal < 0 ? 'text-red-600' : 'text-gray-900'}`}>{soPendentes ? '' : formatCurrency(b.saldoFinal)}</td>
                       </tr>
                     </tfoot>
                   </table>
                 </div>
+                )}
               </div>
             ))}
           </div>
@@ -966,6 +981,25 @@ export default function BpoCaixaAdministrativo({ portal = 'admin' }) {
         conciliacao={concLinha(detalheMov)}
         podeDesfazer={(c) => !ehCliente || c?.criado_por_tipo === 'cliente'}
         onDesfazer={async (id) => { await desfazerConciliacao(id); setDetalheMov(null); }} />
+    </div>
+  );
+}
+
+// Escolha entre poucas opções, na linha das abas
+function Segmentado({ rotulo, valor, onChange, opcoes }) {
+  return (
+    <div className="inline-flex flex-wrap items-center gap-2">
+      <span className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">{rotulo}</span>
+      <div role="radiogroup" aria-label={rotulo} className="inline-flex gap-1 rounded-lg bg-gray-100 p-0.5">
+        {opcoes.map(({ k, label, dica }) => (
+          <button key={k} type="button" role="radio" aria-checked={valor === k} title={dica}
+            onClick={() => { if (valor !== k) onChange(k); }}
+            className={`rounded-md px-3 py-1 text-[12px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+              valor === k ? 'bg-white font-semibold text-gray-900 shadow-sm ring-1 ring-black/5' : 'font-medium text-gray-500 hover:text-gray-800'}`}>
+            {label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

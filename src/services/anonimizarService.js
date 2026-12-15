@@ -5,11 +5,18 @@
 import { useSyncExternalStore } from 'react';
 import { nomeEmpresa } from '../utils/nomeEmpresa';
 import { useUsarApelido } from '../lib/apelidoPref';
+import { getClienteSession } from '../lib/auth';
 
 const STORAGE_KEY = 'cci_modo_demo';
 
+// O botão "Demo" é do portal da CCI, mas a chave fica no navegador inteiro: no portal
+// do cliente só vale na demonstração aberta pela CCI (`_demo`). Num login de cliente de
+// verdade a máscara nunca entra (ele nem teria onde desligar).
 function getAtivo() {
-  try { return localStorage.getItem(STORAGE_KEY) === '1'; } catch (_) { return false; }
+  try {
+    if (localStorage.getItem(STORAGE_KEY) !== '1') return false;
+    return !/^\/cliente(\/|$)/.test(window.location.pathname) || !!getClienteSession()?._demo;
+  } catch (_) { return false; }
 }
 
 function setAtivo(v) {

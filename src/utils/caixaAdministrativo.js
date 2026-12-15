@@ -209,3 +209,19 @@ export function agruparLinhasPorTurno(linhas = []) {
   });
   return out;
 }
+
+// Extrato "só não conciliados": tira dos dias as linhas com `conciliada(l)` e os dias que
+// ficarem vazios; entradas/saídas do dia e do bloco passam a somar só o que falta conciliar.
+// Turno com parte das sangrias conciliadas continua na lista, mas soma só as que faltam.
+// O saldo de cada linha não muda: é o saldo real da conta depois daquele lançamento.
+export function filtrarNaoConciliados(bloco, conciliada) {
+  const pendenteCent = (l) => (l.turno ? l.turno.sangrias.filter(s => !conciliada(s)) : [l])
+    .reduce((t, x) => t + centavos(x.valor), 0);
+  const somar = (linhas, tipo) => linhas.filter(l => l.tipo === tipo).reduce((t, l) => t + pendenteCent(l), 0) / 100;
+  const dias = bloco.dias
+    .map(d => ({ ...d, linhas: d.linhas.filter(l => !conciliada(l)) }))
+    .filter(d => d.linhas.length > 0)
+    .map(d => ({ ...d, entradas: somar(d.linhas, 'credito'), saidas: somar(d.linhas, 'debito') }));
+  const linhas = dias.flatMap(d => d.linhas);
+  return { ...bloco, dias, linhas, entradas: somar(linhas, 'credito'), saidas: somar(linhas, 'debito') };
+}

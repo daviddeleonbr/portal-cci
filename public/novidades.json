@@ -2,6 +2,31 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.55.0",
+      "data": "2026-12-14",
+      "resumo": "Caixa Administrativo: veja só o que falta conciliar.",
+      "itens": [
+        {
+          "tipo": "novidade",
+          "publico": "todos",
+          "titulo": "Só os não conciliados",
+          "descricao": "No Extrato do Caixa Administrativo, escolha \"Não conciliados\" para ver apenas as entradas e saídas que ainda faltam conciliar, com o total delas por dia e no período."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "todos",
+          "titulo": "Filtros do Caixa Administrativo mais leves",
+          "descricao": "A barra de filtros ficou com visual mais limpo e sombra suave."
+        },
+        {
+          "tipo": "correcao",
+          "publico": "admin",
+          "titulo": "Nome real das empresas no portal do cliente",
+          "descricao": "O botão \"Demo\" da CCI não troca mais o nome das empresas quando um cliente entra no portal pelo mesmo navegador. Na demonstração aberta pela CCI, continua valendo."
+        }
+      ]
+    },
+    {
       "versao": "1.54.0",
       "data": "2026-12-14",
       "resumo": "Você decide se o resumo do dia abre sozinho, e ficou mais fácil anexar o comprovante nas contas a pagar.",

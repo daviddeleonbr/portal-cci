@@ -594,6 +594,15 @@ html.dark .vidro-liquido:not(:where(.folha-clara, .folha-clara *)) {
   --vidro-icone-fundo: rgba(94, 196, 184, 0.18);
   --vidro-icone: #7dd3c7;
 }
+/* Barra apoiada na página (filtros fixos): sombra de cartão, sem o efeito "flutuando"
+   dos avisos, e sem o reflexo que atravessa ao abrir */
+.vidro-liquido.vidro-barra {
+  --vidro-sombra: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px -6px rgba(15, 23, 42, 0.1);
+}
+html.dark .vidro-liquido.vidro-barra:not(:where(.folha-clara, .folha-clara *)) {
+  --vidro-sombra: 0 1px 2px rgba(0, 0, 0, 0.25), 0 4px 12px -6px rgba(0, 0, 0, 0.4);
+}
+.vidro-barra::after { display: none; }
 /* Com refração o desfoque é menor, senão a lente da borda não aparece */
 .vidro-liquido.vidro-refrata {
   backdrop-filter: var(--vidro-filtro) blur(5px) saturate(1.6);
