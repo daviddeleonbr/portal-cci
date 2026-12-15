@@ -9,13 +9,15 @@
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  X, Mail, Network, Building2, LayoutGrid, KeyRound, Eye, EyeOff, Loader2, Check, Lock, ShieldCheck, ChevronDown, CircleCheck, Type,
+  X, Mail, Network, Building2, LayoutGrid, KeyRound, Eye, EyeOff, Loader2, Check, Lock, ShieldCheck, ChevronDown, CircleCheck, Type, Newspaper,
 } from 'lucide-react';
 import { useClienteSession } from '../../../hooks/useAuth';
 import { trocarEmpresaAtiva } from '../../../lib/auth';
 import { PERMISSOES_CLIENTE, alterarMinhaSenha } from '../../../services/usuariosSistemaService';
 import { VERSAO_ATUAL } from '../../../lib/novidades';
 import { TAMANHOS_TEXTO, useTamanhoTexto, definirTamanhoTexto } from '../../../lib/tamanhoTexto';
+import { definirResumoAoAbrir, useResumoAoAbrir } from '../../../lib/resumoAoAbrir';
+import { PERMISSOES_RESUMO } from '../../../services/resumoDiaService';
 
 const nomeEmp = (c) => c?.razao_social || c?.nome || 'Empresa';
 
@@ -72,6 +74,7 @@ export default function PerfilModalCliente({ onClose }) {
           {/* Dados e acessos */}
           <div className="space-y-5 border-gray-100 px-4 md:px-6 py-4 md:py-5 md:border-r">
             <SeletorTamanhoTexto />
+            {PERMISSOES_RESUMO.some(p => perms.has(p)) && <OpcaoResumoAoAbrir usuarioId={u.id} />}
             {rede && <Info icon={<Network className="h-4 w-4" />} titulo="Rede">{rede}</Info>}
             <Info icon={<LayoutGrid className="h-4 w-4" />} titulo="Páginas">
               {paginas.length} de {PERMISSOES_CLIENTE.length} páginas
@@ -165,6 +168,29 @@ function SeletorTamanhoTexto() {
         })}
       </div>
       <p className="mt-1.5 text-xs text-gray-600">Vale para todo o portal neste aparelho.</p>
+    </div>
+  );
+}
+
+// Resumo de ontem: abrir sozinho ao entrar? (ver src/lib/resumoAoAbrir.js)
+function OpcaoResumoAoAbrir({ usuarioId }) {
+  const ligado = useResumoAoAbrir(usuarioId);
+  return (
+    <div>
+      <p className="mb-1.5 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-gray-600">
+        <Newspaper className="h-4 w-4" aria-hidden="true" /> Resumo do dia
+      </p>
+      <label className="flex min-h-[48px] cursor-pointer select-none items-center gap-3 rounded-xl border border-gray-200 bg-white px-3 py-2 hover:bg-gray-50">
+        <span className="min-w-0 flex-1 text-sm text-gray-900">Mostrar ao abrir o app</span>
+        <span className="relative inline-flex flex-shrink-0">
+          <input type="checkbox" role="switch" className="peer sr-only" checked={ligado} onChange={e => definirResumoAoAbrir(usuarioId, e.target.checked)} />
+          <span className="h-6 w-11 rounded-full bg-gray-300 transition-colors peer-checked:bg-blue-600 peer-focus-visible:ring-2 peer-focus-visible:ring-blue-400 peer-focus-visible:ring-offset-2" />
+          <span className="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5" />
+        </span>
+      </label>
+      <p className="mt-1.5 text-xs text-gray-600">
+        {ligado ? 'Abre sozinho quando você entra. Vale neste aparelho.' : 'Não abre sozinho neste aparelho. Para ver, use o botão de resumo no topo.'}
+      </p>
     </div>
   );
 }

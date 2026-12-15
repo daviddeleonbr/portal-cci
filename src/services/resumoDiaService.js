@@ -8,6 +8,7 @@
 import * as fechamentoService from './fechamentoCaixaService';
 import { buscarEmAberto } from './bpoContasReceberService';
 import { hojeBR } from '../utils/dataBR';
+import { lerResumoAoAbrir } from '../lib/resumoAoAbrir';
 import { formatCurrency } from '../utils/format';
 
 const MAX_EMPRESAS = 12;   // rede grande: resume as 12 primeiras
@@ -22,8 +23,9 @@ export const EVENTO_ABRIR_RESUMO = 'cci:abrir-resumo-dia';
 export const abrirResumoDia = () => window.dispatchEvent(new Event(EVENTO_ABRIR_RESUMO));
 
 // ─── Controle de exibição ─────────────────────────────────────
-// Todo dia o resumo abre pelo menos uma vez ao entrar. "Não mostrar mais hoje"
-// guarda a data (por usuário, no aparelho) e vale só até virar o dia.
+// Todo dia o resumo abre pelo menos uma vez ao entrar, se o usuário não desligou
+// "Mostrar ao abrir o app" (lib/resumoAoAbrir). "Não mostrar mais hoje" guarda a
+// data (por usuário, no aparelho) e vale só até virar o dia.
 const chavePref = (usuarioId) => `cci-resumo-dia:${usuarioId}`;
 
 export function ocultarHoje(usuarioId) {
@@ -36,11 +38,11 @@ function ocultoHoje(usuarioId) {
   catch { return false; }
 }
 
-// Abre sozinho ao entrar? Se tem algum acesso e não foi ocultado hoje.
+// Abre sozinho ao entrar? Se tem algum acesso, não desligou e não foi ocultado hoje.
 export function deveAbrirAoEntrar(usuario) {
   if (!usuario?.id) return false;
   if (!PERMISSOES_RESUMO.some(p => (usuario.permissoes || []).includes(p))) return false;
-  return !ocultoHoje(usuario.id);
+  return lerResumoAoAbrir(usuario.id) && !ocultoHoje(usuario.id);
 }
 
 // ─── Montagem ─────────────────────────────────────────────────

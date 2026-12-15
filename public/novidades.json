@@ -2,6 +2,25 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.54.0",
+      "data": "2026-12-14",
+      "resumo": "Você decide se o resumo do dia abre sozinho, e ficou mais fácil anexar o comprovante nas contas a pagar.",
+      "itens": [
+        {
+          "tipo": "novidade",
+          "publico": "cliente",
+          "titulo": "Resumo do dia só quando você quiser",
+          "descricao": "Em Meu perfil ou no rodapé do resumo, desligue \"Mostrar ao abrir o app\" para ele não abrir sozinho. O resumo continua no botão do topo. A escolha vale para o aparelho em uso."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "cliente",
+          "titulo": "Comprovante em destaque",
+          "descricao": "Ao registrar uma conta a pagar, o espaço para anexar o comprovante ficou maior e mais visível, e avisa quando o arquivo foi anexado."
+        }
+      ]
+    },
+    {
       "versao": "1.53.0",
       "data": "2026-12-12",
       "resumo": "Telas de entrada renovadas, escolha do portal direto no site e botão de filtros mais visível.",

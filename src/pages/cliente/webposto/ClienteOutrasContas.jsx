@@ -6,7 +6,7 @@ import { motion } from 'framer-motion';
 import {
   Receipt, Plus, Loader2, AlertCircle, Search,
   Calendar, Trash2, Upload, File, Download, X, CheckCircle2,
-  Info, Clock, Camera, ChevronDown, Pencil,
+  Info, Clock, Camera, ChevronDown, Pencil, Paperclip,
 } from 'lucide-react';
 import PageHeader from '../../../components/ui/PageHeader';
 import FiltrosFlutuantes from '../../../components/ui/FiltrosFlutuantes';
@@ -645,15 +645,31 @@ function ModalNovaConta({ cliente, conta = null, onClose, onCriada, onErro }) {
               className={`${CLS_INPUT} !h-auto py-2.5`} />
           </label>
 
-          {/* Anexo opcional */}
-          <div>
-            <span className={`${CLS_LABEL} block mb-1`}>{corrigindo ? 'Novo comprovante (opcional)' : 'Comprovante (opcional)'}</span>
-            {corrigindo && anexosAtuais > 0 && (
-              <p className="mb-1.5 text-xs text-gray-600 dark:text-gray-400">{anexosAtuais} comprovante(s) já anexado(s) continuam na conta.</p>
-            )}
+          {/* Comprovante: opcional, mas em card destacado para não passar despercebido */}
+          <div role="group" aria-labelledby="titulo-comprovante"
+            className={`rounded-xl border-2 p-3.5 transition-colors ${arquivo
+              ? 'border-emerald-300 dark:border-emerald-500/40 bg-emerald-50 dark:bg-emerald-500/10'
+              : 'border-dashed border-blue-300 dark:border-blue-500/40 bg-blue-50 dark:bg-blue-500/10'}`}>
+            <div className="mb-3 flex items-start gap-3">
+              <span className={`flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg text-white ${arquivo ? 'bg-emerald-600' : 'bg-blue-700'}`}>
+                {arquivo ? <CheckCircle2 className="h-5 w-5" aria-hidden="true" /> : <Paperclip className="h-5 w-5" aria-hidden="true" />}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p id="titulo-comprovante" className="text-[15px] font-semibold text-gray-900 dark:text-gray-100">
+                  {arquivo ? 'Comprovante anexado' : corrigindo ? 'Anexar novo comprovante' : 'Anexar comprovante'}
+                  {!arquivo && <span className="ml-1.5 text-xs font-normal text-gray-600 dark:text-gray-400">(opcional)</span>}
+                </p>
+                <p className="mt-0.5 text-[13px] leading-snug text-gray-600 dark:text-gray-400">
+                  {arquivo ? 'Será enviado junto com a conta.' : 'Boleto, recibo ou comprovante, em foto ou PDF.'}
+                </p>
+                {corrigindo && anexosAtuais > 0 && (
+                  <p className="mt-1 text-xs text-gray-600 dark:text-gray-400">{anexosAtuais} comprovante(s) já anexado(s) continuam na conta.</p>
+                )}
+              </div>
+            </div>
             {arquivo ? (
-              <div className="flex items-center gap-3 pl-3 min-h-[52px] rounded-lg border border-blue-200 dark:border-blue-500/40 bg-blue-50 dark:bg-blue-500/10">
-                <File className="h-5 w-5 text-blue-700 dark:text-blue-400 flex-shrink-0" />
+              <div className="flex items-center gap-3 pl-3 min-h-[52px] rounded-lg border border-emerald-200 dark:border-emerald-500/30 bg-white dark:bg-slate-800">
+                <File className="h-5 w-5 text-emerald-700 dark:text-emerald-400 flex-shrink-0" />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm text-gray-900 dark:text-gray-100 truncate">{arquivo.name}</p>
                   <p className="text-[11px] text-gray-600 dark:text-gray-400">{tamanhoArquivo}</p>
@@ -665,12 +681,12 @@ function ModalNovaConta({ cliente, conta = null, onClose, onCriada, onErro }) {
               <div className="grid grid-cols-2 gap-2">
                 {/* Câmera só no celular (no desktop o "capture" é ignorado e viraria um botão duplicado) */}
                 <button type="button" onClick={() => inputCameraRef.current?.click()}
-                  className="sm:hidden inline-flex items-center justify-center gap-2 h-12 rounded-lg border border-dashed border-gray-300 dark:border-white/15 text-gray-700 dark:text-gray-300 text-sm font-medium active:bg-gray-50">
-                  <Camera className="h-4 w-4" /> Tirar foto
+                  className="sm:hidden inline-flex items-center justify-center gap-2 h-12 rounded-lg border border-blue-600 dark:border-blue-400/60 bg-white dark:bg-slate-800 text-blue-800 dark:text-blue-300 text-sm font-semibold shadow-sm active:bg-blue-100">
+                  <Camera className="h-5 w-5" /> Tirar foto
                 </button>
                 <button type="button" onClick={() => inputFileRef.current?.click()}
-                  className="sm:col-span-2 inline-flex items-center justify-center gap-2 h-12 sm:h-11 rounded-lg border border-dashed border-gray-300 dark:border-white/15 text-gray-700 dark:text-gray-300 text-sm font-medium hover:border-blue-400 hover:bg-blue-50/30 active:bg-gray-50">
-                  <Upload className="h-4 w-4" /> <span className="sm:hidden">Arquivo</span><span className="hidden sm:inline">Anexar comprovante</span>
+                  className="sm:col-span-2 inline-flex items-center justify-center gap-2 h-12 sm:h-11 rounded-lg border border-blue-600 dark:border-blue-400/60 bg-white dark:bg-slate-800 text-blue-800 dark:text-blue-300 text-sm font-semibold shadow-sm hover:bg-blue-100 active:bg-blue-100">
+                  <Upload className="h-5 w-5" /> <span className="sm:hidden">Arquivo</span><span className="hidden sm:inline">Escolher arquivo</span>
                 </button>
               </div>
             )}

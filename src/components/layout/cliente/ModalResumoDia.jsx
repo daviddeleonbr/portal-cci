@@ -1,6 +1,7 @@
 // RESUMO DE ONTEM — abre sozinho ao entrar no portal (1x por dia), com os
 // principais pontos do dia anterior da rede: vendas, caixa, recebimentos,
-// destaques e clientes a prazo vencidos. Todo dia aparece pelo menos uma vez;
+// destaques e clientes a prazo vencidos. Todo dia aparece pelo menos uma vez,
+// a não ser que o usuário desligue "Mostrar ao abrir o app" (aqui ou em Meu perfil);
 // "Não mostrar mais hoje" esconde só até o dia seguinte (no aparelho). Reabre
 // pelo botão do cabeçalho (evento `cci:abrir-resumo-dia`). Cálculo em resumoDiaService.
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -16,6 +17,7 @@ import { useTheme } from '../../../hooks/useTheme';
 import { formatCurrency } from '../../../utils/format';
 import { hojeBR, TZ_BR } from '../../../utils/dataBR';
 import * as resumoService from '../../../services/resumoDiaService';
+import { definirResumoAoAbrir, useResumoAoAbrir } from '../../../lib/resumoAoAbrir';
 
 // Cores das categorias de venda — ordem fixa (validadas p/ daltonismo; claro/escuro)
 const COR_CAT = {
@@ -60,6 +62,7 @@ export default function ModalResumoDia() {
   const [resumo, setResumo] = useState(null);
   const [erro, setErro] = useState(null);
   const [naoMostrarHoje, setNaoMostrarHoje] = useState(false);
+  const aoAbrir = useResumoAoAbrir(usuario?.id);
   const sessaoRef = useRef(session);
   useEffect(() => { sessaoRef.current = session; });
 
@@ -298,14 +301,12 @@ export default function ModalResumoDia() {
 
             {/* ── Rodapé ── */}
             <footer className="flex shrink-0 flex-col gap-3 border-t border-gray-200/80 bg-white px-4 pb-[calc(0.85rem+env(safe-area-inset-bottom))] pt-3 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:pb-3.5">
-              <label className="flex cursor-pointer select-none items-center gap-2.5 text-[12.5px] text-gray-600">
-                <span className="relative inline-flex">
-                  <input type="checkbox" className="peer sr-only" checked={naoMostrarHoje} onChange={e => setNaoMostrarHoje(e.target.checked)} />
-                  <span className="h-5 w-9 rounded-full bg-gray-300 transition-colors peer-checked:bg-blue-600 peer-focus-visible:ring-2 peer-focus-visible:ring-blue-400 peer-focus-visible:ring-offset-2" />
-                  <span className="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform peer-checked:translate-x-4" />
-                </span>
-                Não mostrar mais hoje
-              </label>
+              <div className="flex flex-col gap-2.5">
+                <Chave rotulo="Mostrar ao abrir o app" ligado={aoAbrir} onChange={v => definirResumoAoAbrir(usuario.id, v)} />
+                {aoAbrir
+                  ? <Chave rotulo="Não mostrar mais hoje" ligado={naoMostrarHoje} onChange={setNaoMostrarHoje} />
+                  : <p className="text-[11.5px] leading-snug text-gray-500">Para ver o resumo, use o botão no topo do app.</p>}
+              </div>
               <div className="flex gap-2">
                 {perms.has('fechamento_caixa') && (
                   <Link to={`${prefixo}/fechamento-caixa`} onClick={fechar}
@@ -327,6 +328,19 @@ export default function ModalResumoDia() {
 }
 
 // ─── Peças ────────────────────────────────────────────────────
+function Chave({ rotulo, ligado, onChange }) {
+  return (
+    <label className="flex cursor-pointer select-none items-center gap-2.5 text-[12.5px] text-gray-600">
+      <span className="relative inline-flex">
+        <input type="checkbox" role="switch" className="peer sr-only" checked={ligado} onChange={e => onChange(e.target.checked)} />
+        <span className="h-5 w-9 rounded-full bg-gray-300 transition-colors peer-checked:bg-blue-600 peer-focus-visible:ring-2 peer-focus-visible:ring-blue-400 peer-focus-visible:ring-offset-2" />
+        <span className="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform peer-checked:translate-x-4" />
+      </span>
+      {rotulo}
+    </label>
+  );
+}
+
 function Bloco({ titulo, Icone, acao, children }) {
   return (
     <section className="rounded-2xl border border-gray-200/70 bg-white p-4 shadow-sm">
