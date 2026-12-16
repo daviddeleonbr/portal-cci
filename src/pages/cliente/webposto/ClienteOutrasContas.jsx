@@ -16,6 +16,7 @@ import { useClienteSession } from '../../../hooks/useAuth';
 import * as ocService from '../../../services/outraContaService';
 import { formatCurrency } from '../../../utils/format';
 import CampoData from '../../../components/ui/CampoData';
+import CampoTextoLista from '../../../components/ui/CampoTextoLista';
 import IndicadorAtualizado from '../../../components/ui/IndicadorAtualizado';
 import { useAtualizacaoAutomatica } from '../../../hooks/useAtualizacaoAutomatica';
 
@@ -369,7 +370,7 @@ function CardConta({ conta, onExcluir, onCorrigir }) {
         {conta.tem_nota_fiscal && <span className="inline-flex px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-500/15 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">Com NF</span>}
       </div>
       {conta.status === 'devolvida' && conta.motivo_devolucao && (
-        <p className="mt-2 rounded-lg bg-rose-50 dark:bg-rose-500/10 px-3 py-2 text-[13px] text-rose-800 dark:text-rose-300">
+        <p className="mt-2 rounded-lg bg-rose-50 dark:bg-rose-500/10 px-3 py-2 text-[13px] text-rose-800 dark:text-rose-300 whitespace-pre-wrap break-words">
           <strong>Motivo:</strong> {conta.motivo_devolucao}
         </p>
       )}
@@ -552,7 +553,7 @@ function ModalNovaConta({ cliente, conta = null, onClose, onCriada, onErro }) {
           {corrigindo && conta.motivo_devolucao && (
             <div className="rounded-xl border border-rose-200 dark:border-rose-500/30 bg-rose-50 dark:bg-rose-500/10 px-3 py-2.5">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-rose-700 dark:text-rose-300">Motivo da devolução</p>
-              <p className="mt-0.5 text-sm text-rose-900 dark:text-rose-200">{conta.motivo_devolucao}</p>
+              <p className="mt-0.5 text-sm text-rose-900 dark:text-rose-200 whitespace-pre-wrap break-words">{conta.motivo_devolucao}</p>
               <p className="mt-1 text-xs text-rose-700/90 dark:text-rose-300/80">Corrija os dados abaixo ou responda à CCI no campo <strong>Observação</strong>.</p>
             </div>
           )}
@@ -638,12 +639,10 @@ function ModalNovaConta({ cliente, conta = null, onClose, onCriada, onErro }) {
             </div>
           </fieldset>
 
-          <label className="block">
-            <span className={CLS_LABEL}>Observação</span>
-            <textarea value={observacao} onChange={e => setObservacao(e.target.value)} rows={3}
-              placeholder="Informações adicionais para a CCI"
-              className={`${CLS_INPUT} !h-auto py-2.5`} />
-          </label>
+          <CampoTextoLista id="conta-observacao" rotulo="Observação" valor={observacao} onChange={setObservacao}
+            placeholder="Informações adicionais para a CCI"
+            dica="Um item por linha: toque em Lista e use Enter para o próximo. A CCI vê do jeito que você organizar."
+            classeRotulo={CLS_LABEL} classeCampo={`${CLS_INPUT} !h-auto py-2.5`} />
 
           {/* Comprovante: opcional, mas em card destacado para não passar despercebido */}
           <div role="group" aria-labelledby="titulo-comprovante"
@@ -758,7 +757,13 @@ function ResumoConta({ valor, descricao, categoria, dataPgto, formaPgto, temNota
         {linha('Data do pagamento', dataPgto ? fmtData(dataPgto) : '')}
         {linha('Forma de pagamento', forma)}
         {linha('Beneficiário', [benefNome, benefDoc && `${benefTipo === 'pf' ? 'CPF' : 'CNPJ'} ${benefDoc}`].filter(Boolean).join(' · '))}
-        {linha('Observação', observacao)}
+        {/* Observação ocupa a largura toda e mantém as linhas como foram digitadas */}
+        {observacao ? (
+          <div className="py-2.5 border-b border-gray-100 dark:border-white/10">
+            <dt className="text-sm text-gray-600 dark:text-gray-400">Observação</dt>
+            <dd className="mt-1 text-sm font-medium text-gray-900 dark:text-gray-100 whitespace-pre-wrap break-words">{observacao}</dd>
+          </div>
+        ) : linha('Observação', '')}
         {linha('Comprovante', [anexosAtuais > 0 && `${anexosAtuais} já anexado(s)`, arquivo && `novo: ${arquivo.name} (${tamanhoArquivo})`].filter(Boolean).join(' · '), 'Sem anexo')}
       </dl>
     </div>

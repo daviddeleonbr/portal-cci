@@ -2,6 +2,25 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.57.0",
+      "data": "2026-12-16",
+      "resumo": "Outras contas a pagar: observação organizada em linhas e listas.",
+      "itens": [
+        {
+          "tipo": "novidade",
+          "publico": "cliente",
+          "titulo": "Lista na observação",
+          "descricao": "Ao registrar uma conta em Outras Contas, toque em \"Lista\" na Observação e use Enter para o próximo item. A CCI recebe o texto do jeito que você organizou."
+        },
+        {
+          "tipo": "correcao",
+          "publico": "admin",
+          "titulo": "Observação com as linhas do cliente",
+          "descricao": "Os detalhes da conta em Outras Contas a Pagar agora mostram a observação com as quebras de linha que o cliente digitou, inclusive nas contas antigas."
+        }
+      ]
+    },
+    {
       "versao": "1.56.0",
       "data": "2026-12-16",
       "resumo": "No computador, as notificações agora aparecem na tela, com um som suave.",
