@@ -941,7 +941,7 @@ export default function BpoCaixaAdministrativo({ portal = 'admin' }) {
 
       {/* Barra de conciliação: aparece com algo marcado. "Saldo conciliado" = entradas − saídas marcadas. */}
       {linhasSel.length > 0 && (
-        <div className="fixed bottom-5 left-1/2 z-30 w-[min(860px,calc(100%-2rem))] -translate-x-1/2">
+        <div data-barra-inferior className="fixed bottom-5 left-1/2 z-30 w-[min(860px,calc(100%-2rem))] -translate-x-1/2">
           <VidroLiquido raio={18} className="vidro-entra">
             <div className="relative z-[2] flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3">
               <div className="min-w-0">

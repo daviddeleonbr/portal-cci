@@ -633,6 +633,14 @@ html.dark .vidro-liquido.vidro-barra:not(:where(.folha-clara, .folha-clara *)) {
   transform: translateX(-140%) skewX(-18deg);
   animation: vidro-reflexo 1.5s 0.45s ease-out 1 both;
 }
+/* Avisos de notificação (AvisosNotificacao): embaixo, no centro. Abaixo de lg ficam acima
+   do menu inferior do cliente; com outra barra embaixo, sobem para não cobri-la. */
+.avisos-notificacao { bottom: calc(5rem + env(safe-area-inset-bottom)); }
+body:has([data-barra-inferior]) .avisos-notificacao { bottom: calc(10.5rem + env(safe-area-inset-bottom)); }
+@media (min-width: 1024px) {
+  .avisos-notificacao { bottom: 1.5rem; }
+  body:has([data-barra-inferior]) .avisos-notificacao { bottom: 7rem; }
+}
 .vidro-pop { animation: vidro-pop 0.16s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
 .vidro-pop::after { animation: none; }
 @keyframes vidro-pop { from { opacity: 0; transform: scale(0.96) translateY(-4px); } to { opacity: 1; transform: none; } }

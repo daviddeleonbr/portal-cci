@@ -1,42 +1,24 @@
 // Sino de notificações reutilizável (admin e cliente).
 // Mostra contador, dropdown com lista, marca como lida ao clicar, e
 // permite "marcar todas como lidas". Polling a cada 60s pra refrescar.
+// No computador, a notificação que chega também aparece embaixo, no centro da
+// tela (AvisosNotificacao), com um som suave (lib/somNotificacao); no celular quem avisa é o push.
 
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Bell, BellRing, Check, CheckCheck, Info, AlertTriangle, CircleAlert, CircleCheck, Loader2, Smartphone, X,
-  ArrowUpRight, ArrowDownLeft, FileText, Receipt, ListChecks, Coins, ClipboardCheck, Megaphone, MessageSquareWarning } from 'lucide-react';
+import { Bell, BellRing, CheckCheck, Loader2, Smartphone, Volume2, VolumeX, X } from 'lucide-react';
 import { useEhCelular } from '../../hooks/useEhCelular';
 import * as notificacoesService from '../../services/notificacoesService';
 import * as pushService from '../../services/pushService';
 import { useAtualizacaoAutomatica } from '../../hooks/useAtualizacaoAutomatica';
 import { sincronizarPermissoes } from '../../lib/auth';
 import Toast from './Toast';
-
-const COR_TIPO = {
-  info:    { Icon: Info,         color: 'text-blue-500',    bg: 'bg-blue-50' },
-  sucesso: { Icon: CircleCheck,  color: 'text-emerald-500', bg: 'bg-emerald-50' },
-  aviso:   { Icon: AlertTriangle,color: 'text-amber-500',   bg: 'bg-amber-50' },
-  erro:    { Icon: CircleAlert,  color: 'text-red-500',     bg: 'bg-red-50' },
-};
-
-// De onde veio a notificação — pelo link (vale também p/ as antigas).
-const ORIGENS = [
-  { key: 'contas_pagar', label: 'Contas a pagar', Icon: ArrowUpRight, re: /\/bpo\/contas-pagar/ },
-  { key: 'contas_receber', label: 'Contas a receber', Icon: ArrowDownLeft, re: /\/bpo\/contas-receber/ },
-  { key: 'notas', label: 'Notas fiscais', Icon: FileText, re: /\/notas-fiscais|\/fiscal\/manifestacao/ },
-  { key: 'outras_contas', label: 'Outras contas', Icon: Receipt, re: /\/outras-contas/ },
-  { key: 'tarefas', label: 'Tarefas', Icon: ListChecks, re: /\/tarefas/ },
-  { key: 'pendencias', label: 'Pendências', Icon: MessageSquareWarning, re: /\/pendencias/ },
-  { key: 'sangrias', label: 'Sangrias', Icon: Coins, re: /\/sangrias/ },
-  { key: 'fechamento_caixa', label: 'Fechamento de caixa', Icon: ClipboardCheck, re: /\/fechamento-caixa|\/conferencia-recebimentos/ },
-];
-const ORIGEM_GERAL = { key: 'geral', label: 'Avisos da CCI', Icon: Megaphone };
-function origemDe(n) {
-  return ORIGENS.find(o => o.re.test(n?.link || '')) || ORIGEM_GERAL;
-}
+import AvisosNotificacao from './AvisosNotificacao';
+import { COR_TIPO, ORIGENS, ORIGEM_GERAL, origemDe } from '../../lib/notificacoesVisual';
+import { separarNovas } from '../../utils/avisosNotificacao';
+import { definirSomLigado, tocarSomNotificacao, useSomLigado } from '../../lib/somNotificacao';
 
 function tempoRelativo(iso) {
   if (!iso) return '';
@@ -94,22 +76,45 @@ export default function NotificacoesBell({ usuarioId, tema = 'admin' }) {
     finally { setLoading(false); }
   }, [usuarioId]);
 
-  // Poll inicial + a cada 60s pro contador (rede de segurança do tempo real)
+  // Aviso na tela (computador): compara as mais recentes com as já conhecidas.
+  // A 1ª conferência só registra o que já existia — abrir o portal não mostra aviso.
+  const [avisos, setAvisos] = useState([]);
+  const conhecidasRef = useRef(null);
+  const abertoRef = useRef(false);
+  const celularRef = useRef(celular);
+  useEffect(() => { abertoRef.current = open; if (open) setAvisos([]); }, [open]);
+  useEffect(() => { celularRef.current = celular; }, [celular]);
+  useEffect(() => { conhecidasRef.current = null; setAvisos([]); }, [usuarioId]);
+  const fecharAviso = useCallback((id) => setAvisos(prev => prev.filter(a => a.id !== id)), []);
+  const conferirNovas = useCallback(async () => {
+    if (!usuarioId) return;
+    try {
+      const lista = await notificacoesService.listarMinhas(usuarioId);
+      const { novas, conhecidas } = separarNovas(conhecidasRef.current, lista);
+      conhecidasRef.current = conhecidas;
+      const lidas = new Set(lista.filter(n => n.lida_em).map(n => n.id)); // lida em outra aba/aparelho
+      const mostrar = abertoRef.current || celularRef.current ? [] : novas;
+      setAvisos(prev => [...prev.filter(a => !lidas.has(a.id)), ...mostrar]);
+      if (mostrar.length) tocarSomNotificacao(mostrar[mostrar.length - 1].id); // várias juntas = um som
+    } catch { /* silencioso: confere de novo na próxima */ }
+  }, [usuarioId]);
+
+  // Poll inicial + a cada 60s (rede de segurança do tempo real)
   useEffect(() => {
-    carregarContador();
-    const t = setInterval(carregarContador, 60_000);
+    const conferir = () => { carregarContador(); conferirNovas(); };
+    conferir();
+    const t = setInterval(conferir, 60_000);
     return () => clearInterval(t);
-  }, [carregarContador]);
+  }, [carregarContador, conferirNovas]);
 
   // TEMPO REAL: notificação nova → atualiza o sino e confere as permissões.
   // Se o admin mudou os acessos, a sessão e o token são renovados na hora
   // (menu e rotas liberam sem sair e entrar) e aparece o aviso.
   const portal = tema === 'cliente' ? 'cliente' : 'admin';
   const [avisoAcesso, setAvisoAcesso] = useState(null);
-  const abertoRef = useRef(false);
-  useEffect(() => { abertoRef.current = open; }, [open]);
   const aoMudar = useCallback(async () => {
     if (abertoRef.current) carregarLista(); else carregarContador();
+    conferirNovas();
     try {
       const r = await sincronizarPermissoes(portal);
       if (r?.mudou && !r.inativo) {
@@ -119,7 +124,7 @@ export default function NotificacoesBell({ usuarioId, tema = 'admin' }) {
         setAvisoAcesso(`Seus acessos foram atualizados${partes.length ? ` (${partes.join(', ')})` : ''}.`);
       }
     } catch { /* silencioso: tenta de novo na próxima notificação */ }
-  }, [portal, carregarLista, carregarContador]);
+  }, [portal, carregarLista, carregarContador, conferirNovas]);
   useEffect(() => { if (usuarioId) aoMudar(); }, [usuarioId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!avisoAcesso) return undefined;
@@ -160,6 +165,13 @@ export default function NotificacoesBell({ usuarioId, tema = 'admin' }) {
       setOpen(false);
       navigate(n.link);
     }
+  };
+
+  // Aviso da tela: abre a página da notificação; sem link, abre o sino
+  const abrirAviso = (n) => {
+    fecharAviso(n.id);
+    onClicarNotificacao(n);
+    if (!n.link) setOpen(true);
   };
 
   const marcarTodas = async () => {
@@ -312,13 +324,35 @@ export default function NotificacoesBell({ usuarioId, tema = 'admin' }) {
 
             {/* Push neste aparelho (no celular, acima da barra de gestos) */}
             <div className={celular ? 'shrink-0 pb-[env(safe-area-inset-bottom)] bg-gray-50/70' : ''}>
+              {!celular && <SomNotificacao />}
               <PushAparelho usuarioId={usuarioId} />
             </div>
           </motion.div>
         )}
       </AnimatePresence>
       ); return celular && typeof document !== 'undefined' ? createPortal(painel, document.body) : painel; })()}
+      {!celular && <AvisosNotificacao avisos={avisos} onAbrir={abrirAviso} onFechar={fecharAviso} onVerTodas={() => setOpen(true)} />}
       <Toast show={!!avisoAcesso} type="success" message={avisoAcesso} onClose={() => setAvisoAcesso(null)} />
+    </div>
+  );
+}
+
+// Rodapé do sino (computador): liga/desliga o som do aviso na tela
+function SomNotificacao() {
+  const ligado = useSomLigado();
+  const Icone = ligado ? Volume2 : VolumeX;
+  return (
+    <div className="flex items-center gap-3 border-t border-gray-100 bg-gray-50/70 px-4 py-3">
+      <Icone className={`h-4 w-4 shrink-0 ${ligado ? 'text-blue-600' : 'text-gray-400'}`} aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <p className="text-[12.5px] font-medium text-gray-900">Som ao chegar notificação</p>
+        <p className="text-[10.5px] text-gray-500">{ligado ? 'Toca com o portal aberto' : 'Desligado neste computador'}</p>
+      </div>
+      <button type="button" role="switch" aria-checked={ligado} onClick={() => definirSomLigado(!ligado)}
+        aria-label="Som ao chegar notificação"
+        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${ligado ? 'bg-blue-600' : 'bg-gray-300'}`}>
+        <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${ligado ? 'translate-x-5' : 'translate-x-0.5'}`} />
+      </button>
     </div>
   );
 }

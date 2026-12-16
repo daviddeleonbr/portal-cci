@@ -630,7 +630,7 @@ function RelatorioContrato({ contratoId, showToast, onFechar }) {
       {/* Zoom da folha: flutuante embaixo, como num leitor de PDF. Fica FORA do
           overlay: o backdrop-filter dele faria o `fixed` rolar junto. */}
       {doc && !carregando && (
-        <div className="no-print contrato-zoom fixed bottom-6 left-1/2 z-[61] flex -translate-x-1/2 items-center gap-1 rounded-full border border-gray-200 bg-white/95 p-1 shadow-xl backdrop-blur">
+        <div data-barra-inferior className="no-print contrato-zoom fixed bottom-6 left-1/2 z-[61] flex -translate-x-1/2 items-center gap-1 rounded-full border border-gray-200 bg-white/95 p-1 shadow-xl backdrop-blur">
           <button type="button" onClick={() => mudarZoom(-ZOOM_PASSO)} disabled={zoom <= ZOOM_MIN} aria-label="Diminuir zoom" title="Diminuir zoom"
             className="flex h-8 w-8 items-center justify-center rounded-full text-gray-600 hover:bg-gray-100 disabled:opacity-40">
             <ZoomOut className="h-4 w-4" />

@@ -2009,7 +2009,7 @@ CRUD simples (`criarFornecedor`, `atualizarFornecedor`, `excluirFornecedor`): `n
 
 ### 9.7 Notificações (sino) e Push
 
-**Notificações in-app** (`src/services/notificacoesService.js`): uma linha por destinatário em `notificacoes` (tipos `info|sucesso|aviso|erro`); listar as 30 mais recentes, contar não lidas, marcar uma/todas como lidas. RLS: dono ou admin (`122`). O sino conta a cada 60 s e escuta Realtime (`NotificacoesBell.jsx`).
+**Notificações in-app** (`src/services/notificacoesService.js`): uma linha por destinatário em `notificacoes` (tipos `info|sucesso|aviso|erro`); listar as 30 mais recentes, contar não lidas, marcar uma/todas como lidas. RLS: dono ou admin (`122`). O sino conta a cada 60 s e escuta Realtime (`NotificacoesBell.jsx`). **Aviso na tela (16/12/2026, computador ≥ 768px, admin e cliente, `AvisosNotificacao.jsx`):** a notificação que chega com o portal aberto aparece embaixo, no centro, por 10 s (o tempo não corre com o mouse/foco em cima nem com a aba em segundo plano); até 3 por vez, o resto vira "Mais N no sino". Clicar marca como lida e abre o link (sem link, abre o sino); o X só tira da tela, continua não lida. Ao abrir o portal, as que já existiam não geram aviso (`utils/avisosNotificacao.separarNovas`). Com o sino aberto não aparece. No celular não há aviso na tela. **Som** (`lib/somNotificacao.js`): duas notas suaves junto com o aviso, uma vez por chegada (várias juntas ou várias abas = um som), também com a aba em segundo plano; liga/desliga no rodapé do sino, salvo no aparelho (ligado por padrão). O navegador só permite som depois de um clique ou tecla na página.
 
 **Eventos que geram notificação** [impl] (`219_push_notificacoes.sql`, `221_push_outras_contas.sql`, `224`, `230`):
 

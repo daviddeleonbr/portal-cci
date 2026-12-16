@@ -2,6 +2,25 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.56.0",
+      "data": "2026-12-16",
+      "resumo": "No computador, as notificações agora aparecem na tela, com um som suave.",
+      "itens": [
+        {
+          "tipo": "novidade",
+          "publico": "todos",
+          "titulo": "Notificações na tela",
+          "descricao": "Com o portal aberto no computador, a notificação que chega aparece na parte de baixo da tela. Clique para abrir; se fechar, ela continua no sininho."
+        },
+        {
+          "tipo": "novidade",
+          "publico": "todos",
+          "titulo": "Som ao chegar notificação",
+          "descricao": "Um toque curto e suave acompanha o aviso no computador. Para desligar, abra o sininho e use a opção no rodapé."
+        }
+      ]
+    },
+    {
       "versao": "1.55.0",
       "data": "2026-12-14",
       "resumo": "Caixa Administrativo: veja só o que falta conciliar.",
