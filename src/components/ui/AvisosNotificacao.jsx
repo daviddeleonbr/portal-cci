@@ -2,6 +2,7 @@
 // Clicar abre a notificação; o X só tira da tela (continua não lida no sino).
 // Some sozinho, mas espera com o mouse/foco em cima e com a aba em segundo plano.
 // Mostra as 3 mais recentes; o resto vira "Mais N no sino".
+// `esperar` (Resumo de ontem aberto): guarda os avisos e só mostra — e conta o tempo — depois.
 // Com outra barra embaixo (`data-barra-inferior`), sobe para não cobrir — ver
 // `.avisos-notificacao` no index.css.
 import { useEffect, useRef, useState } from 'react';
@@ -23,10 +24,10 @@ function useAbaVisivel() {
   return visivel;
 }
 
-export default function AvisosNotificacao({ avisos, onAbrir, onFechar, onVerTodas }) {
+export default function AvisosNotificacao({ avisos, esperar = false, onAbrir, onFechar, onVerTodas }) {
   const abaVisivel = useAbaVisivel();
-  const visiveis = avisos.slice(-MAX_VISIVEIS);
-  const ocultos = avisos.length - visiveis.length;
+  const visiveis = esperar ? [] : avisos.slice(-MAX_VISIVEIS);
+  const ocultos = esperar ? 0 : avisos.length - visiveis.length;
   // No <body>: dentro do cabeçalho (sticky) ficaria preso na camada dele
   return createPortal(
     <div role="status" aria-live="polite" className="avisos-notificacao no-print pointer-events-none fixed left-1/2 z-[70] flex w-[calc(100%-3rem)] max-w-md -translate-x-1/2 flex-col gap-2">

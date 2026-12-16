@@ -18,6 +18,7 @@ import { formatCurrency } from '../../../utils/format';
 import { hojeBR, TZ_BR } from '../../../utils/dataBR';
 import * as resumoService from '../../../services/resumoDiaService';
 import { definirResumoAoAbrir, useResumoAoAbrir } from '../../../lib/resumoAoAbrir';
+import { definirResumoAberto } from '../../../lib/resumoAberto';
 
 // Cores das categorias de venda — ordem fixa (validadas p/ daltonismo; claro/escuro)
 const COR_CAT = {
@@ -101,6 +102,9 @@ export default function ModalResumoDia() {
     if (usuario?.id && naoMostrarHoje) resumoService.ocultarHoje(usuario.id);
     setAberto(false);
   }
+
+  // avisos de notificação esperam o resumo fechar
+  useEffect(() => { definirResumoAberto(aberto); return () => definirResumoAberto(false); }, [aberto]);
 
   // trava a rolagem da página e fecha no Esc
   useEffect(() => {

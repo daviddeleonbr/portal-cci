@@ -19,6 +19,7 @@ import AvisosNotificacao from './AvisosNotificacao';
 import { COR_TIPO, ORIGENS, ORIGEM_GERAL, origemDe } from '../../lib/notificacoesVisual';
 import { separarNovas } from '../../utils/avisosNotificacao';
 import { definirSomLigado, tocarSomNotificacao, useSomLigado } from '../../lib/somNotificacao';
+import { useResumoAberto } from '../../lib/resumoAberto';
 
 function tempoRelativo(iso) {
   if (!iso) return '';
@@ -82,6 +83,8 @@ export default function NotificacoesBell({ usuarioId, tema = 'admin' }) {
   const conhecidasRef = useRef(null);
   const abertoRef = useRef(false);
   const celularRef = useRef(celular);
+  const resumoAberto = useResumoAberto();
+  const somPendenteRef = useRef(null); // id da notificação que ainda vai tocar
   useEffect(() => { abertoRef.current = open; if (open) setAvisos([]); }, [open]);
   useEffect(() => { celularRef.current = celular; }, [celular]);
   useEffect(() => { conhecidasRef.current = null; setAvisos([]); }, [usuarioId]);
@@ -94,10 +97,18 @@ export default function NotificacoesBell({ usuarioId, tema = 'admin' }) {
       conhecidasRef.current = conhecidas;
       const lidas = new Set(lista.filter(n => n.lida_em).map(n => n.id)); // lida em outra aba/aparelho
       const mostrar = abertoRef.current || celularRef.current ? [] : novas;
+      if (mostrar.length) somPendenteRef.current = mostrar[mostrar.length - 1].id; // várias juntas = um som
       setAvisos(prev => [...prev.filter(a => !lidas.has(a.id)), ...mostrar]);
-      if (mostrar.length) tocarSomNotificacao(mostrar[mostrar.length - 1].id); // várias juntas = um som
     } catch { /* silencioso: confere de novo na próxima */ }
   }, [usuarioId]);
+
+  // O som sai junto com o aviso: com o resumo aberto, os dois esperam ele fechar
+  useEffect(() => {
+    const id = somPendenteRef.current;
+    if (!id || resumoAberto) return;
+    somPendenteRef.current = null;
+    if (avisos.some(a => a.id === id)) tocarSomNotificacao(id); // lida enquanto esperava: não toca
+  }, [avisos, resumoAberto]);
 
   // Poll inicial + a cada 60s (rede de segurança do tempo real)
   useEffect(() => {
@@ -331,7 +342,7 @@ export default function NotificacoesBell({ usuarioId, tema = 'admin' }) {
         )}
       </AnimatePresence>
       ); return celular && typeof document !== 'undefined' ? createPortal(painel, document.body) : painel; })()}
-      {!celular && <AvisosNotificacao avisos={avisos} onAbrir={abrirAviso} onFechar={fecharAviso} onVerTodas={() => setOpen(true)} />}
+      {!celular && <AvisosNotificacao avisos={avisos} esperar={resumoAberto} onAbrir={abrirAviso} onFechar={fecharAviso} onVerTodas={() => setOpen(true)} />}
       <Toast show={!!avisoAcesso} type="success" message={avisoAcesso} onClose={() => setAvisoAcesso(null)} />
     </div>
   );
