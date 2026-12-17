@@ -2,6 +2,19 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.58.0",
+      "data": "2026-12-17",
+      "resumo": "Exportação Contábil: filtros Todos e Apenas mapeados.",
+      "itens": [
+        {
+          "tipo": "melhoria",
+          "publico": "admin",
+          "titulo": "Filtros na Exportação Contábil",
+          "descricao": "Na prévia, escolha entre Todos, Apenas mapeados, Sem mapeamento completo e Sem histórico. O arquivo baixado sai com o que o filtro mostra."
+        }
+      ]
+    },
+    {
       "versao": "1.57.0",
       "data": "2026-12-16",
       "resumo": "Outras contas a pagar: observação organizada em linhas e listas.",

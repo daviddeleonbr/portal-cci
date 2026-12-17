@@ -2002,7 +2002,7 @@ CRUD simples (`criarFornecedor`, `atualizarFornecedor`, `excluirFornecedor`): `n
 - **Exclusões:** regra por conta débito/crédito; linha excluída não vai para o arquivo e não conta como pendente (`linhaExcluida`).
 - **Pendente** = não excluída e sem débito **ou** sem crédito contábil (`resolverLinha`).
 
-**Saída** (`src/components/exportacaoContabil/AbaExportacao.jsx`): `.xlsx` `exportacao-contabil-{de}_a_{ate}.xlsx`; colunas padrão Data, Conta contábil débito/crédito, Reduzidos, Valor, Histórico; opcionais (contas e nomes gerenciais, documento, pessoa). Filtros "só pendentes" / "sem histórico"; prévia limitada a 500 linhas.
+**Saída** (`src/components/exportacaoContabil/AbaExportacao.jsx`): `.xlsx` `exportacao-contabil-{de}_a_{ate}.xlsx`; colunas padrão Data, Conta contábil débito/crédito, Reduzidos, Valor, Histórico; opcionais (contas e nomes gerenciais, documento, pessoa). Filtro único (1.58.0): **Todos** (padrão, todas as exportáveis) · **Apenas mapeados** (débito e crédito resolvidos; pode incluir linhas sem histórico) · **Sem mapeamento completo** · **Sem histórico**, cada um com a contagem; o `.xlsx` sai com o que o filtro mostra (sufixo no nome do arquivo) e as excluídas nunca entram. "Mostrar excluídas" só em Todos; prévia limitada a 500 linhas.
 
 **Observação.** O texto "layout da contabilidade do cliente" sugere formatos específicos por contabilidade; o código atual só gera `.xlsx` com colunas configuráveis — não há layout fixo de importação (inferência). A ferramenta é só Autosystem (`movto`); embora o plano aceite redes Webposto na allowlist, as funções de de/para usam `as_rede_id` (`deParaService.js`).
 

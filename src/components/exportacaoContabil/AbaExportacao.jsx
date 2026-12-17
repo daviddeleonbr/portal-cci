@@ -2,7 +2,7 @@
 // Busca a movto do período/empresa (via túnel), aplica o de/para + históricos
 // (com rastreio de provisão) e mostra a prévia + download para testes.
 // As colunas exportadas são configuráveis (modal "Colunas").
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
   Loader2, ChevronDown, AlertCircle, Play, Download, FileDown, CheckCircle2, SlidersHorizontal,
 } from 'lucide-react';
@@ -49,6 +49,15 @@ const COLUNAS = [
 ];
 const COLS_PADRAO = COLUNAS.filter(c => !c.opcional).map(c => c.key);
 
+// Filtros da prévia (um por vez), sempre sobre as linhas exportáveis. O .xlsx sai com
+// o que o filtro mostra.
+const FILTROS = [
+  { key: 'todos',      label: 'Todos',                  passa: () => true,            baixar: 'Baixar .xlsx',        sufixo: '' },
+  { key: 'mapeados',   label: 'Apenas mapeados',        passa: (l) => !l.pendente,    baixar: 'Baixar mapeados',     sufixo: '-mapeados' },
+  { key: 'pendentes',  label: 'Sem mapeamento completo', passa: (l) => l.pendente,    baixar: 'Baixar pendentes',    sufixo: '-pendentes', alerta: true },
+  { key: 'sem_hist',   label: 'Sem histórico',          passa: (l) => !l.historico,   baixar: 'Baixar sem histórico', sufixo: '-sem-historico', alerta: true },
+];
+
 export default function AbaExportacao({ showToast }) {
   const [redes, setRedes] = useState([]);
   const [redeId, setRedeId] = useState('');
@@ -71,8 +80,8 @@ export default function AbaExportacao({ showToast }) {
   const [colsSel, setColsSel] = useState(() => new Set(COLS_PADRAO));
   const [modalCols, setModalCols] = useState(false);
   const [mostrarExcluidas, setMostrarExcluidas] = useState(false);
-  const [soPendentes, setSoPendentes] = useState(false);
-  const [soSemHist, setSoSemHist] = useState(false);
+  const [filtroKey, setFiltroKey] = useState('todos');
+  const filtro = FILTROS.find(f => f.key === filtroKey) || FILTROS[0];
 
   useEffect(() => {
     (async () => {
@@ -130,25 +139,16 @@ export default function AbaExportacao({ showToast }) {
   const resumo = useMemo(() => {
     if (!linhas) return null;
     const excluidas = linhas.filter(l => l.excluida).length;
-    const pend = exportaveis.filter(l => l.pendente).length;
-    const semHist = exportaveis.filter(l => !l.historico).length;
-    return { total: linhas.length, excluidas, exportaveis: exportaveis.length, pendentes: pend, semHist };
+    const porFiltro = Object.fromEntries(FILTROS.map(f => [f.key, exportaveis.filter(f.passa).length]));
+    return { total: linhas.length, excluidas, exportaveis: exportaveis.length, porFiltro };
   }, [linhas, exportaveis]);
 
-  const aplicarFiltros = useCallback((arr) => {
-    let r = arr;
-    if (soPendentes) r = r.filter(l => l.pendente);
-    if (soSemHist) r = r.filter(l => !l.historico);
-    return r;
-  }, [soPendentes, soSemHist]);
-
-  // conjunto que vai pro arquivo (respeita os filtros ativos)
-  const conjuntoDownload = useMemo(() => aplicarFiltros(exportaveis), [aplicarFiltros, exportaveis]);
-  // conjunto exibido na prévia
-  const visiveis = useMemo(() => {
-    if (soPendentes || soSemHist) return aplicarFiltros(exportaveis);
-    return mostrarExcluidas ? (linhas || []) : exportaveis;
-  }, [aplicarFiltros, soPendentes, soSemHist, mostrarExcluidas, exportaveis, linhas]);
+  // conjunto que vai pro arquivo (respeita o filtro ativo)
+  const conjuntoDownload = useMemo(() => exportaveis.filter(filtro.passa), [filtro, exportaveis]);
+  // conjunto exibido na prévia (as excluídas só entram em "Todos")
+  const visiveis = useMemo(() => (
+    filtro.key === 'todos' && mostrarExcluidas ? (linhas || []) : conjuntoDownload
+  ), [filtro, mostrarExcluidas, conjuntoDownload, linhas]);
 
   const baixar = () => {
     if (!conjuntoDownload.length) return;
@@ -159,8 +159,7 @@ export default function AbaExportacao({ showToast }) {
     const ws = XLSX.utils.aoa_to_sheet(aoa);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Exportacao');
-    const sufixo = soPendentes ? '-pendentes' : soSemHist ? '-sem-historico' : '';
-    XLSX.writeFile(wb, `exportacao-contabil-${dataDe}_a_${dataAte}${sufixo}.xlsx`);
+    XLSX.writeFile(wb, `exportacao-contabil-${dataDe}_a_${dataAte}${filtro.sufixo}.xlsx`);
   };
 
   const toggleEmp = (cod) => setEmpresaSel(prev => { const n = new Set(prev); const k = String(cod); n.has(k) ? n.delete(k) : n.add(k); return n; });
@@ -262,28 +261,32 @@ export default function AbaExportacao({ showToast }) {
           <div className="flex flex-wrap items-center gap-3 px-5 py-3 border-b border-gray-100 dark:border-white/10">
             <p className="text-sm font-semibold text-gray-900 dark:text-gray-100">{resumo.exportaveis} exportável(is) de {resumo.total}</p>
             {resumo.excluidas > 0 && <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 dark:bg-white/10 text-gray-600 dark:text-gray-300 px-2 py-0.5 text-[11.5px] font-medium">{resumo.excluidas} excluída(s)</span>}
-            {resumo.pendentes > 0
-              ? <button onClick={() => { setSoPendentes(v => !v); setSoSemHist(false); }} title="Filtrar só os sem mapeamento"
-                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11.5px] font-medium transition-colors ${
-                    soPendentes ? 'bg-amber-500 text-white' : 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-500/20'
-                  }`}><AlertCircle className="h-3.5 w-3.5" /> {resumo.pendentes} sem mapeamento completo</button>
-              : <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 text-[11.5px] font-medium"><CheckCircle2 className="h-3.5 w-3.5" /> todos mapeados</span>}
-            {resumo.semHist > 0 && (
-              <button onClick={() => { setSoSemHist(v => !v); setSoPendentes(false); }} title="Filtrar só os sem histórico"
-                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11.5px] font-medium transition-colors ${
-                  soSemHist ? 'bg-orange-500 text-white' : 'bg-orange-50 dark:bg-orange-500/10 text-orange-700 dark:text-orange-300 hover:bg-orange-100 dark:hover:bg-orange-500/20'
-                }`}><AlertCircle className="h-3.5 w-3.5" /> {resumo.semHist} sem histórico</button>
-            )}
-            {(soPendentes || soSemHist) && <span className="text-[11.5px] text-amber-600 dark:text-amber-400 font-medium">· filtrado</span>}
+            <div role="radiogroup" aria-label="Filtrar lançamentos" className="inline-flex flex-wrap gap-0.5 rounded-lg bg-gray-100 dark:bg-white/5 p-0.5">
+              {FILTROS.map(f => {
+                const on = filtro.key === f.key;
+                const qtd = resumo.porFiltro[f.key];
+                const alerta = f.alerta && qtd > 0;
+                return (
+                  <button key={f.key} type="button" role="radio" aria-checked={on} onClick={() => setFiltroKey(f.key)}
+                    className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[12px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+                      on ? 'bg-white dark:bg-white/15 font-semibold text-gray-900 dark:text-gray-100 shadow-sm'
+                         : 'font-medium text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'}`}>
+                    {alerta && <AlertCircle className="h-3.5 w-3.5 text-amber-500" />}
+                    {f.label}
+                    <span className={`tabular-nums ${alerta ? 'text-amber-700 dark:text-amber-300' : 'text-gray-400'}`}>{qtd}</span>
+                  </button>
+                );
+              })}
+            </div>
             <div className="ml-auto flex items-center gap-3">
-              {resumo.excluidas > 0 && !soPendentes && !soSemHist && (
+              {resumo.excluidas > 0 && filtro.key === 'todos' && (
                 <label className="inline-flex items-center gap-1.5 text-[12px] text-gray-600 dark:text-gray-300 cursor-pointer">
                   <input type="checkbox" checked={mostrarExcluidas} onChange={e => setMostrarExcluidas(e.target.checked)} className="rounded" /> Mostrar excluídas
                 </label>
               )}
               <button onClick={baixar} disabled={!conjuntoDownload.length}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 dark:border-white/10 px-3 py-1.5 text-[12.5px] font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-white/5 disabled:opacity-50">
-                <Download className="h-4 w-4" /> {soPendentes ? `Baixar pendentes (${conjuntoDownload.length})` : soSemHist ? `Baixar sem histórico (${conjuntoDownload.length})` : 'Baixar .xlsx'}
+                <Download className="h-4 w-4" /> {filtro.baixar} ({conjuntoDownload.length})
               </button>
             </div>
           </div>
@@ -293,6 +296,8 @@ export default function AbaExportacao({ showToast }) {
               <FileDown className="h-8 w-8 text-gray-300" />
               <p className="text-sm text-gray-500 dark:text-gray-400">Nenhuma movimentação no período/empresa.</p>
             </div>
+          ) : visiveis.length === 0 ? (
+            <p className="py-16 text-center text-sm text-gray-500 dark:text-gray-400">Nenhum lançamento neste filtro.</p>
           ) : (
             <div className="overflow-auto max-h-[60vh]">
               <table className="w-full text-sm">
