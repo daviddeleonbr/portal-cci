@@ -94,7 +94,8 @@ export default function AbaServicosBpo({ empresas = [], empresaFiltro = '', busc
   }, [notas]);
 
   // Situação da busca na Receita
-  const ultimoSync = sync.reduce((m, s) => (s.ultimo_sync_em && (!m || s.ultimo_sync_em > m) ? s.ultimo_sync_em : m), null);
+  // "Sincronizado em" só conta as empresas que a Receita respondeu de fato
+  const ultimoSync = sync.reduce((m, s) => (s.ultimo_ok && s.ultimo_sync_em && (!m || s.ultimo_sync_em > m) ? s.ultimo_sync_em : m), null);
   const comProblema = sync.filter(s => s.ultimo_ok === false && s.mensagem);
   const nuncaSincronizou = !carregando && sync.length === 0;
 
@@ -172,7 +173,7 @@ export default function AbaServicosBpo({ empresas = [], empresaFiltro = '', busc
         </button>
       </div>
 
-      {resultado && (
+      {resultado && (resultado.empresas || []).some(e => e.ok) && (
         <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
           {resultado.novas ? `${resultado.novas} nota(s) nova(s) encontrada(s).` : 'Nenhuma nota nova na Receita.'}
         </p>
