@@ -76,3 +76,46 @@ export function paraCsv(linhas, colunas) {
   const corpo = linhas.map(l => colunas.map(c => esc(l[c.campo])).join(';'));
   return [cab, ...corpo].join('\r\n');
 }
+
+// ─── Prazo legal de manifestação (alerta de 5 dias; migration 268, D36) ─────
+// Prazo geral do Ajuste SINIEF 7/2005, cláusula 15ª-C (redação do Ajuste SINIEF
+// 14/2026, desde 01/06/2026): 90 dias da autorização da NF-e — aqui contados da
+// data de emissão. Depois disso o silêncio vale como Confirmação da Operação.
+// Os prazos menores do Anexo II (combustível: 20/35 dias) não são tratados aqui.
+export const PRAZO_MANIFESTACAO_DIAS = 90;
+export const ALERTA_PRAZO_DIAS = 5;
+// Notas ainda com o cliente (o recebimento não foi confirmado à CCI).
+export const STATUS_COM_CLIENTE = ['pendente', 'em_preenchimento', 'devolvida'];
+
+const diaUtc = (iso) => {
+  const s = String(iso || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+  const t = Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
+  return isNaN(t) ? null : t;
+};
+
+/** Fim do prazo (YYYY-MM-DD) e dias que faltam a partir de hoje (negativo = vencido). */
+export function prazoManifestacao(dataEmissao, hojeIso) {
+  const em = diaUtc(dataEmissao);
+  const hoje = diaUtc(hojeIso);
+  if (em == null || hoje == null) return null;
+  const fim = em + PRAZO_MANIFESTACAO_DIAS * 864e5;
+  return { prazo: new Date(fim).toISOString().slice(0, 10), dias: Math.round((fim - hoje) / 864e5) };
+}
+
+/**
+ * Alerta da nota na lista do cliente: só nota ainda com o cliente, sem
+ * manifestação registrada no ERP, faltando até ALERTA_PRAZO_DIAS dias (ou vencida).
+ */
+export function alertaPrazoManifestacao(nota, hojeIso) {
+  if (!STATUS_COM_CLIENTE.includes(nota?.status_portal)) return null;
+  if (Number(nota?.situacao_manifestacao) > 0) return null;
+  const p = prazoManifestacao(nota?.data_emissao, hojeIso);
+  if (!p || p.dias > ALERTA_PRAZO_DIAS) return null;
+  const dm = p.prazo.slice(8, 10) + '/' + p.prazo.slice(5, 7);
+  const texto = p.dias < 0 ? `Prazo de manifestação venceu em ${dm}`
+    : p.dias === 0 ? 'Prazo de manifestação vence hoje'
+    : p.dias === 1 ? 'Prazo de manifestação vence amanhã'
+    : `Prazo de manifestação vence em ${p.dias} dias (${dm})`;
+  return { ...p, vencido: p.dias < 0, urgente: p.dias <= 1, texto };
+}

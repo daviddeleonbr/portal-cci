@@ -2,6 +2,25 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.63.0",
+      "data": "2026-12-21",
+      "resumo": "Aviso do prazo de manifestação das notas.",
+      "itens": [
+        {
+          "tipo": "novidade",
+          "publico": "cliente",
+          "titulo": "Aviso do prazo das notas fiscais",
+          "descricao": "Quando faltarem 5 dias para acabar o prazo legal de manifestação de uma nota que ainda está com você, o portal avisa e a nota ganha um selo na lista. Confira o recebimento e envie a nota à CCI."
+        },
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Aviso das notas enviadas perto do prazo",
+          "descricao": "Todo dia de manhã, a CCI recebe um aviso das notas enviadas pelos clientes que vencem o prazo de manifestação em até 5 dias e ainda não têm a Confirmação da Operação."
+        }
+      ]
+    },
+    {
       "versao": "1.62.0",
       "data": "2026-12-21",
       "resumo": "Registro de uso do certificado digital.",

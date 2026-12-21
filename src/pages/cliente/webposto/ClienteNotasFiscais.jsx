@@ -20,6 +20,7 @@ import Modal from '../../../components/ui/Modal';
 import AbasPagina from '../../../components/ui/AbasPagina';
 import { useAtualizacaoAutomatica } from '../../../hooks/useAtualizacaoAutomatica';
 import ModalLerChaveNota from '../../../components/nf/ModalLerChaveNota';
+import SeloPrazoManifestacao from '../../../components/nf/SeloPrazoManifestacao';
 import { CAMERA_OK } from '../../../components/nf/leitorCodigos';
 
 const STATUS_PILLS = {
@@ -346,6 +347,7 @@ export default function ClienteNotasFiscais() {
                         <td className="px-3 py-3">
                           <p className="text-[12.5px] font-medium text-gray-900 dark:text-gray-100 truncate max-w-[280px]" title={n.razao_social_fornecedor}>{n.razao_social_fornecedor || '—'}</p>
                           <p className="text-[10.5px] text-gray-400 dark:text-gray-500 font-mono">{n.cnpj_fornecedor || '—'}</p>
+                          <SeloPrazoManifestacao nota={n} className="mt-1" />
                         </td>
                         <td className="px-3 py-3">
                           {(() => {
@@ -421,6 +423,7 @@ function CardNota({ nota, onClick }) {
           {cfg.label}
         </span>
       </div>
+      <SeloPrazoManifestacao nota={nota} className="mb-1.5" />
       <div className="flex items-center gap-3 text-[11px] text-gray-500 dark:text-gray-400 mb-1.5">
         <span className="inline-flex items-center gap-1">
           <Calendar className="h-3 w-3" />

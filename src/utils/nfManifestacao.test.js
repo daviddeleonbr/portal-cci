@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   validadeParaData, dataParaValidade, abaDaNota, lancadaSemEntradaNoErp, paraCsv, linhaExportacao,
+  prazoManifestacao, alertaPrazoManifestacao,
 } from './nfManifestacao';
 
 describe('validadeParaData', () => {
@@ -70,5 +71,28 @@ describe('paraCsv', () => {
       { numero: 123, serie: 1, rede: 'Rede X' },
     );
     expect(l).toMatchObject({ rede: 'Rede X', empresa: 'Posto 1', numero: '123', emissao: '01/12/2026', valor: 10 });
+  });
+});
+
+describe('prazoManifestacao / alertaPrazoManifestacao', () => {
+  it('prazo de 90 dias da emissão e dias que faltam', () => {
+    expect(prazoManifestacao('2026-10-01', '2026-12-25')).toEqual({ prazo: '2026-12-30', dias: 5 });
+    expect(prazoManifestacao('2026-10-01T10:00:00', '2026-12-30')).toEqual({ prazo: '2026-12-30', dias: 0 });
+    expect(prazoManifestacao('', '2026-12-30')).toBeNull();
+  });
+  it('alerta só nota com o cliente, sem manifestação, a até 5 dias', () => {
+    const base = { status_portal: 'pendente', data_emissao: '2026-10-01', situacao_manifestacao: 0 };
+    expect(alertaPrazoManifestacao(base, '2026-12-24')).toBeNull();               // 6 dias
+    expect(alertaPrazoManifestacao(base, '2026-12-25')).toMatchObject({ dias: 5, urgente: false, texto: 'Prazo de manifestação vence em 5 dias (30/12)' });
+    expect(alertaPrazoManifestacao(base, '2026-12-29').texto).toBe('Prazo de manifestação vence amanhã');
+    expect(alertaPrazoManifestacao(base, '2026-12-30').texto).toBe('Prazo de manifestação vence hoje');
+    expect(alertaPrazoManifestacao(base, '2027-01-02')).toMatchObject({ vencido: true, texto: 'Prazo de manifestação venceu em 30/12' });
+  });
+  it('não alerta nota enviada/lançada nem já manifestada no ERP', () => {
+    const base = { data_emissao: '2026-10-01', situacao_manifestacao: 0 };
+    expect(alertaPrazoManifestacao({ ...base, status_portal: 'enviada' }, '2026-12-29')).toBeNull();
+    expect(alertaPrazoManifestacao({ ...base, status_portal: 'lancada' }, '2026-12-29')).toBeNull();
+    expect(alertaPrazoManifestacao({ ...base, status_portal: 'devolvida' }, '2026-12-29')).not.toBeNull();
+    expect(alertaPrazoManifestacao({ ...base, status_portal: 'pendente', situacao_manifestacao: 1 }, '2026-12-29')).toBeNull();
   });
 });

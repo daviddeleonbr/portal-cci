@@ -39,6 +39,7 @@
 | D27 | Boa Vista e-extrato: credenciais só no servidor (função admin), vendas convertidas para o formato dos arquivos | Integração/segurança | 03/12/2026 |
 | D28 | Sync Webposto: o dia é a unidade de controle e a fila é do servidor (pg_cron), com no máx. 3 workers | Integração/infra | 09/12/2026 |
 | D29 | Painel de cartões: liquidados importados por dia no banco, em aberto ao vivo; taxa ÷ bruto; tipo aplicado na leitura | Produto/dados | 09/12/2026 |
+| D36 | Alerta do prazo de manifestação: job diário no banco, 90 dias da emissão, aviso 5 dias antes ao cliente e à CCI | Produto/contratual | 21/12/2026 |
 | D35 | Registro de uso do certificado A1 em tabela só de inclusão, gravado pelas Edge Functions no momento do uso | Segurança/contratual | 21/12/2026 |
 | D34 | NFS-e de serviços pela Distribuição Nacional (ADN) com o A1 da raiz, na aba "Serviços" do Contas a pagar | Integração/produto | 21/12/2026 |
 | D33 | Manifestação fase 4: certificado A1 no Vault por raiz de CNPJ, SEFAZ via ponte Node na Vercel, Ciência pela CCI | Integração/segurança | 10/12/2026 |
@@ -49,6 +50,13 @@
 ---
 
 ## 2. Decisões
+
+### D36 — Alerta do prazo de manifestação (21/12/2026)
+
+- **Contexto:** no contrato de BPO (Rede Medeiros), a CCI aceitou alertar o cliente, pelo Portal CCI, sobre as notas pendentes de confirmação 5 dias antes do fim do prazo legal de manifestação. Desde 01/06/2026 o prazo geral é de 90 dias da autorização (Ajuste SINIEF 14/2026), e o silêncio passou a valer como Confirmação da Operação.
+- **Decisão:** (1) job diário no banco (pg_cron, 08h10 de Brasília), sem Edge Function — a notificação in-app já vira push pela 219; (2) prazo contado da **data de emissão** (o portal não guarda a data de autorização; costumam coincidir); (3) **uma notificação por empresa** (e uma só para a CCI), não por nota, para não inundar; cada nota avisada uma vez por público (`nf_prazo_alerta`); (4) além do cliente, avisa a **CCI** das notas já enviadas e sem Confirmação — é a obrigação dela no contrato; (5) selo na lista do cliente com o mesmo critério, para o alerta continuar visível depois da notificação.
+- **Motivo:** cumprir a cláusula com o que o portal já tem (notificações + push), sem nova integração.
+- **Consequências:** os prazos menores do Anexo II (combustível para postos, 20/35 dias) **não** são tratados — para os contratos de posto será preciso identificar essas notas (NCM/CFOP do XML) e usar o prazo próprio. Notas sem `data_emissao` não são avisadas. Evidência: `supabase/migrations/268_nf_alerta_prazo_manifestacao.sql`, `src/utils/nfManifestacao.js`, `src/components/nf/SeloPrazoManifestacao.jsx`.
 
 ### D35 — Registro de uso do certificado A1 (21/12/2026)
 
