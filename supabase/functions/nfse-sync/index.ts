@@ -21,7 +21,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { ehServidorOuAdmin } from '../_shared/autorizar-servidor.ts';
 import { claimsVerificados } from '../_shared/auth-jwt.ts';
 import { ErroSefaz, credencialDoCnpj, soDigitos, type Credencial } from '../_shared/sefaz.ts';
-import { distribuicao, danfse, type DocAdn } from '../_shared/nfse.ts';
+import { distribuicao, danfse, getAdnCru, type DocAdn } from '../_shared/nfse.ts';
 import { lerNfse, lerEvento, papelDaEmpresa } from '../_shared/nfseXml.js';
 
 const corsHeaders = {
@@ -40,7 +40,7 @@ class ErroHttp extends Error {
 
 const ORCAMENTO_MS = 110_000;     // tempo total da execução (a Edge corta em ~150s)
 const MAX_CHAMADAS_EMPRESA = 60;   // passos de distribuição por empresa por execução
-const PAUSA_MS = 250;              // entre chamadas ao ADN
+const PAUSA_MS = 1000;             // entre chamadas ao ADN (derruba a conexão se apertar)
 const TRAVA_MIN = 10;
 const PERMISSAO = 'bpo_contas_pagar';
 
@@ -138,28 +138,20 @@ async function sincronizarEmpresa(supabase: any, emp: Empresa, cred: Credencial,
   const inicial = await travar(supabase, emp.id);
   if (inicial === null) return { ok: false, novas: 0, mensagem: 'Já existe uma sincronização desta empresa em andamento.' };
 
+  // NSU exclusive: pede sempre o último recebido (0 = desde o início)
   let ultimo = inicial;
-  let pedir = ultimo;
   let novas = 0, notas = 0, eventos = 0, chamadas = 0;
   let ok = true, mensagem = '';
   try {
     while (chamadas < MAX_CHAMADAS_EMPRESA && Date.now() < prazo) {
       chamadas++;
-      const r = await distribuicao(cred, pedir, emp.cnpj);
+      const r = await distribuicao(cred, ultimo, emp.cnpj);
       if (r.fim) break;
       const g = await gravarDocs(supabase, emp, r.docs);
       novas += g.novas; notas += g.notas; eventos += g.eventos;
       const maior = Math.max(...r.docs.map((d) => d.nsu || 0));
-      // O NSU pedido pode vir junto (inclusivo) ou não: anda sempre para frente.
-      const inclusivo = r.docs.some((d) => d.nsu === pedir);
-      if (maior > ultimo) {
-        ultimo = maior;
-        pedir = inclusivo ? ultimo + 1 : ultimo;
-      } else if (pedir <= ultimo) {
-        pedir = ultimo + 1;
-      } else {
-        break; // sem avanço
-      }
+      if (maior <= ultimo) break; // sem avanço (não deveria acontecer)
+      ultimo = maior;
       await supabase.from('nfse_sync_empresa').update({ ultimo_nsu: ultimo }).eq('cliente_id', emp.id);
       await dormir(PAUSA_MS);
     }
@@ -202,6 +194,27 @@ serve(async (req) => {
       const cred = cnpj.length === 14 ? await credencialDoCnpj(supabase, cnpj) : null;
       if (!cred) throw new ErroHttp(412, 'A CCI não tem o certificado digital desta empresa.');
       return json({ pdf_b64: await danfse(cred, nota.chave) });
+    }
+
+    // ── Diagnóstico da API (só CCI): variações de endereço + Swagger, com o A1 da empresa
+    if (body?.acao === 'diagnostico') {
+      if (!(await ehServidorOuAdmin(req))) throw new ErroHttp(403, 'Só a CCI.');
+      const { data: cli } = await supabase.from('clientes').select('cnpj').eq('id', String(body.cliente_id || '')).maybeSingle();
+      const cnpj = soDigitos(cli?.cnpj);
+      const cred = cnpj.length === 14 ? await credencialDoCnpj(supabase, cnpj) : null;
+      if (!cred) throw new ErroHttp(412, 'Sem certificado desta empresa.');
+      const caminhos: string[] = Array.isArray(body.caminhos) && body.caminhos.length ? body.caminhos.map(String) : [
+        '/contribuintes/DFe/1', '/contribuintes/DFe/0', '/contribuintes/DFe/1?lote=true', '/contribuintes/DFe/0?lote=true',
+        `/contribuintes/DFe/1?cnpjConsulta=${cnpj}&lote=true`,
+        '/contribuintes/docs/index.html', '/contribuintes/docs/v1/swagger.json', '/contribuintes/swagger/v1/swagger.json',
+      ];
+      const saida: any[] = [];
+      for (const c of caminhos.slice(0, 12)) {
+        if (!c.startsWith('/')) continue;
+        try { saida.push(await getAdnCru(cred, c, /swagger|docs/.test(c) ? 60000 : 1500)); }
+        catch (e) { saida.push({ caminho: c, erro: (e as Error).message }); }
+      }
+      return json({ cnpj_certificado: cred.cnpj, cnpj_empresa: cnpj, resultados: saida });
     }
 
     // ── Sincronizar a rede

@@ -1,12 +1,16 @@
 // ============================================================
 // NFS-e Nacional — API de Distribuição do ADN para contribuintes (migration 266).
 //
-//   GET {ADN}/contribuintes/DFe/{NSU}?cnpjConsulta={CNPJ}
+//   GET {ADN}/contribuintes/DFe/{NSU}?cnpjConsulta={CNPJ}&lote=true
 //       documentos (NFS-e e eventos) em que o CNPJ é prestador, tomador ou
-//       intermediário, a partir do NSU. Certificado da mesma RAIZ do CNPJ
-//       consultado dispensa procuração (manual v1.1, 03/11/2026).
+//       intermediário, a partir do NSU — EXCLUSIVE (Swagger: começa em 0 e
+//       segue pedindo o último NSU recebido). Certificado da mesma RAIZ dispensa
+//       procuração (manual v1.1, 03/11/2026). cnpjConsulta vai SEMPRE: sem ele o
+//       ADN responde 400 REJEICAO com Erros vazio (visto em 21/12/2026).
 //       404 + E2220/E2230 = não há mais documentos.
-//   GET {ADN}/danfse/{chave}        PDF da nota (DANFSe)
+//       Resposta: { TipoConsulta, StatusProcessamento, LoteDFe: [{ NSU,
+//       ChaveAcesso, TipoDocumento ('NFSE'…), ArquivoXml (gzip+base64) }], Alertas, Erros }
+//   GET {ADN}/danfse/{chave}        PDF da nota (DANFSe) — rota existe (503 quando fora do ar)
 //
 // mTLS com o A1 já no início da conexão; o servidor usa Let's Encrypt (Root YR).
 // Passa pela mesma ponte Node da SEFAZ (api/sefaz.js, modo GET) — o .pfx vive
@@ -72,8 +76,19 @@ async function decodificarXml(b64: string): Promise<string> {
  * Rejeição (certificado, CNPJ, procuração…) vira ErroSefaz com o código do ADN.
  */
 export async function distribuicao(c: Credencial, nsu: number, cnpjConsulta: string) {
-  const qs = cnpjConsulta && cnpjConsulta !== c.cnpj ? `?cnpjConsulta=${cnpjConsulta}` : '';
-  const r = await getAdn(c, `/contribuintes/DFe/${Math.max(0, Math.trunc(nsu))}${qs}`);
+  const p = new URLSearchParams({ lote: 'true' });
+  p.set('cnpjConsulta', cnpjConsulta || c.cnpj);
+  const qs = `?${p}`;
+  // O ADN às vezes derruba a conexão em consultas seguidas (ECONNRESET): tenta de novo
+  const caminho = `/contribuintes/DFe/${Math.max(0, Math.trunc(nsu))}${qs}`;
+  let r: Awaited<ReturnType<typeof getAdn>> | null = null;
+  for (let tentativa = 1; ; tentativa++) {
+    try { r = await getAdn(c, caminho); break; }
+    catch (e) {
+      if (tentativa >= 3 || !/ECONNRESET|socket hang up|ETIMEDOUT/i.test((e as Error).message)) throw e;
+      await new Promise((ok) => setTimeout(ok, 4000 * tentativa));
+    }
+  }
   let j: any = null;
   try { j = r.texto ? JSON.parse(r.texto) : null; } catch { j = null; }
   if (!j) {
@@ -92,7 +107,10 @@ export async function distribuicao(c: Credencial, nsu: number, cnpjConsulta: str
     return { fim: true, docs: [] as DocAdn[], tipoConsulta };
   }
   if ((Array.isArray(erros) && erros.length) || /REJEI/i.test(status) || r.status >= 400) {
-    throw new ErroSefaz(400, `A NFS-e Nacional recusou a consulta: ${textoErros(erros) || status || `HTTP ${r.status}`}`);
+    // Sem código legível: vai um trecho da resposta (sem o lote) para diagnóstico
+    const motivo = textoErros(erros) || textoErros(campo(j, 'Mensagens', 'mensagens', 'Alertas', 'alertas'))
+      || `${status || `HTTP ${r.status}`} — resposta: ${JSON.stringify({ ...j, LoteDFe: undefined }).slice(0, 400)}`;
+    throw new ErroSefaz(400, `A NFS-e Nacional recusou a consulta: ${motivo}`);
   }
   const docs: DocAdn[] = [];
   for (const d of (Array.isArray(lote) ? lote : [])) {
@@ -109,10 +127,17 @@ export async function distribuicao(c: Credencial, nsu: number, cnpjConsulta: str
   return { fim: docs.length === 0, docs, tipoConsulta };
 }
 
+/** Diagnóstico (só CCI): GET cru num caminho do ADN → status e começo da resposta. */
+export async function getAdnCru(c: Credencial, caminho: string, limite = 1500) {
+  const r = await getAdn(c, caminho);
+  return { caminho, status: r.status, tipo: r.tipo, corpo: (r.texto ?? (r.base64 ? `[binário ${r.base64.length} b64]` : '')).slice(0, limite) };
+}
+
 /** PDF (DANFSe) da nota, em base64. */
 export async function danfse(c: Credencial, chave: string): Promise<string> {
   const r = await getAdn(c, `/danfse/${chave}`);
   if (r.base64 && r.status < 400) return r.base64;
   if (r.status === 404) throw new ErroSefaz(404, 'A Receita não tem o PDF desta nota. Baixe o XML.');
+  if (r.status === 503) throw new ErroSefaz(503, 'O serviço de PDF da Receita está fora do ar agora. Tente mais tarde ou baixe o XML.');
   throw new ErroSefaz(502, `Não consegui o PDF na NFS-e Nacional (HTTP ${r.status}). Baixe o XML.`);
 }
