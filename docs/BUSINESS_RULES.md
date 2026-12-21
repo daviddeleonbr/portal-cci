@@ -1013,6 +1013,14 @@ No relatório geral (`modeloSangrias`): por funcionário `aDepositar = apresenta
 - **Sino:** job `bpo-cp-recorrentes-avisos` (a cada 30 min, a partir das 07:00 de Brasília) avisa uma vez por ocorrência (`bpo_cp_recorrente_avisos`) quando ela entra na janela [hoje, hoje + antecedência] e não foi marcada; destinatários = admins com `bpo_contas_pagar` (N3 sempre) que enxergam a empresa (escopo de redes do N1). Link `/admin/bpo/contas-pagar`; tipo `aviso` se vence hoje, senão `info`.
 - RLS: só admin, nas empresas que enxerga (EXISTS em `clientes` passa pelo `clientes_sel`). O cliente não vê.
 
+**Aba "Serviços" — NFS-e tomadas (migração 266; `nfseService`, `components/bpo/AbaServicosBpo.jsx`, Edge `nfse-sync`):**
+- Fonte: **Distribuição DF-e da NFS-e Nacional** (ADN, `GET /contribuintes/DFe/{NSU}?cnpjConsulta=<CNPJ da empresa>`), com o **certificado A1 da raiz do CNPJ** (o mesmo da Manifestação, `nf_certificado`/Vault). Pelo manual v1.1 (03/11/2026) um certificado da mesma raiz consulta as filiais sem procuração; outra raiz exigiria procuração na Receita (não suportado). Municípios que não compartilham com o ADN não aparecem.
+- Sincronização por empresa a partir do **último NSU** (`nfse_sync_empresa`), andando sempre para frente (o NSU pedido pode vir ou não na resposta); para no E2220/E2230 (sem mais documentos). Até 60 chamadas por empresa e ~110 s por execução — o resto fica para a próxima. Automática às 07h, 12h e 18h (cron `nfse_sync`, só redes com certificado válido) e pelo botão **"Sincronizar na Receita"** (CCI ou cliente da rede com `bpo_contas_pagar`).
+- Guarda as notas em que a empresa é tomador, intermediário ou prestador (`papel`, com prioridade nessa ordem); a aba lista só **tomador**. Notas de outro CNPJ ignoradas. Reenviar a nota não desfaz o cancelamento.
+- Eventos: **101101** e **305101** → `cancelada`; **105102** → `substituida` (ficam em `nfse_evento`, aplicados mesmo se chegarem antes da nota).
+- Tela: mês de **emissão** (setas), busca do painel (prestador, CNPJ, número, chave, serviço, município), empresa do painel, prestador, chips Todas/Normais/Canceladas (canceladas e substituídas juntas). **Total = valor do serviço (ou líquido) só das normais.** Linha abre o detalhe (serviço, município, competência, tomador, valores, ISS retido, chave com copiar). **XML** vem do banco; **PDF** (DANFSe) é buscado na Receita na hora (`acao: 'pdf'`, `GET /danfse/{chave}` — endpoint a confirmar no primeiro uso real).
+- Avisos: empresa sem certificado ou com erro na Receita aparece em "Empresas sem busca na Receita" (mensagem de `nfse_sync_empresa`).
+
 ---
 
 ### 4.4 Contas a receber BPO (`bpoContasReceberService.js`, `PainelContasReceberBpo.jsx`, `ClienteBpoContasReceber.jsx`; migrações 225, 227)

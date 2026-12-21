@@ -39,6 +39,7 @@
 | D27 | Boa Vista e-extrato: credenciais só no servidor (função admin), vendas convertidas para o formato dos arquivos | Integração/segurança | 03/12/2026 |
 | D28 | Sync Webposto: o dia é a unidade de controle e a fila é do servidor (pg_cron), com no máx. 3 workers | Integração/infra | 09/12/2026 |
 | D29 | Painel de cartões: liquidados importados por dia no banco, em aberto ao vivo; taxa ÷ bruto; tipo aplicado na leitura | Produto/dados | 09/12/2026 |
+| D34 | NFS-e de serviços pela Distribuição Nacional (ADN) com o A1 da raiz, na aba "Serviços" do Contas a pagar | Integração/produto | 21/12/2026 |
 | D33 | Manifestação fase 4: certificado A1 no Vault por raiz de CNPJ, SEFAZ via ponte Node na Vercel, Ciência pela CCI | Integração/segurança | 10/12/2026 |
 | D32 | Manifestação fase 3: XML lido no navegador sem DOMParser, vínculos por rede, conferência cega pelo XML como regra | Produto/dados | 10/12/2026 |
 | D31 | Manifestação fase 2: fila única de todas as redes, "quem está lançando", regras por rede desligadas de início, câmera com ZXing/WebAssembly | Produto/UX | 10/12/2026 |
@@ -47,6 +48,13 @@
 ---
 
 ## 2. Decisões
+
+### D34 — NFS-e de serviços pela Distribuição Nacional (21/12/2026)
+
+- **Contexto:** a CCI queria ver, no Contas a pagar, as notas de serviço que os postos recebem (como no NotaOK). Desde 2026 os municípios têm de aderir ao padrão nacional / compartilhar com o ADN (LC 214/2025), então um só ponto traz as NFS-e de quase todo o país.
+- **Decisão:** (1) fonte = **API de Distribuição do ADN para contribuintes** (`GET /contribuintes/DFe/{NSU}?cnpjConsulta=`), sem integração por prefeitura; (2) **mesmo certificado A1 por raiz** da Manifestação (D33), aproveitando a regra da v1.1 do manual (mesma raiz dispensa procuração); (3) **mesma ponte Node na Vercel**, com um modo GET restrito aos hosts do ADN — o ADN pede o certificado no início da conexão e usa Let's Encrypt "Root YR", que a ponte já carrega; (4) sincronização **no servidor por NSU**, por empresa, com trava, 3x/dia pelo pg_cron e botão na tela; (5) guarda o **XML completo no banco** (coluna, RLS por empresa) em vez de Storage — documentos pequenos e lidos um a um; PDF buscado na Receita sob demanda; (6) leitor do XML em JS puro (`_shared/nfseXml.js`) para rodar no Deno e no Vitest; (7) a aba lista só o papel **tomador**; prestador/intermediário ficam guardados para uso futuro.
+- **Motivo:** cobertura nacional com uma integração, sem segredo novo; reaproveita o que a Manifestação já validou em produção.
+- **Consequências:** empresa sem certificado A1 da raiz não sincroniza (aviso na tela); municípios fora do ADN ficam de fora; o .pfx trafega para a Vercel a cada chamada (ponto herdado de D33). O formato exato da resposta do ADN está no Swagger (só abre com certificado): o código lê os campos sem diferenciar maiúsculas e com nomes alternativos — conferir no primeiro uso real, junto com o endpoint do DANFSe. Evidência: `supabase/migrations/266_nfse_servicos.sql`, `supabase/functions/nfse-sync`, `supabase/functions/_shared/nfse.ts`, `supabase/functions/_shared/nfseXml.js`, `api/sefaz.js`, `src/components/bpo/AbaServicosBpo.jsx`.
 
 ### D33 — Manifestação de Notas: fase 4, SEFAZ com certificado A1 (10/12/2026)
 

@@ -2,6 +2,19 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.60.0",
+      "data": "2026-12-21",
+      "resumo": "Contas a pagar: nova aba Serviços com as notas de serviço recebidas.",
+      "itens": [
+        {
+          "tipo": "novidade",
+          "publico": "todos",
+          "titulo": "Notas de serviço no Contas a pagar",
+          "descricao": "A nova aba Serviços mostra as notas de serviço (NFS-e) que as empresas receberam, direto da Receita. Filtre por mês, prestador e situação e baixe o XML ou o PDF de cada nota."
+        }
+      ]
+    },
+    {
       "versao": "1.59.0",
       "data": "2026-12-21",
       "resumo": "Contas a pagar: confirmação e saldo do dia obrigatório ao montar o pagamento, incluir no banco e mudar a data.",

@@ -14,7 +14,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle, CalendarClock, CalendarDays, CalendarRange, CheckCircle2, ChevronLeft, ChevronRight, Circle, List, ListPlus,
   Clock, Landmark, Loader2, Search, Settings2, Tag, Undo2, X,
-  Ban, Copy, FilePlus2, FileText, MessageCircle, Pencil, Printer, Repeat, Star, UserRound,
+  Ban, Briefcase, Copy, FilePlus2, FileText, MessageCircle, Pencil, Printer, Repeat, Star, UserRound,
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import Modal from '../ui/Modal';
@@ -27,6 +27,7 @@ import { formatCurrency } from '../../utils/format';
 import { ehDiaUtil, isoDate } from '../../utils/diasUteis';
 import * as recService from '../../services/bpoContasRecorrentesService';
 import AbasPagina from '../ui/AbasPagina';
+import AbaServicosBpo from './AbaServicosBpo';
 import { AbaRecorrentes, ModalMarcar, ModalRecorrente, SecaoRecorrentes } from './ContasRecorrentesBpo';
 import { useContasRecorrentes } from '../../hooks/useContasRecorrentes';
 import { faixaRecorrentes, lembretesDoDia } from '../../utils/contasRecorrentes';
@@ -98,6 +99,7 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
   useEffect(() => { if (abaInicial === 'recorrentes' && ehAdmin) setAba('recorrentes'); }, [abaInicial, ehAdmin]);
   const [prazo, setPrazo] = useState('todos'); // aba Todas: todos | vencidas | futuras
   const [filtroSit, setFiltroSit] = useState('todas');
+  const [contServicos, setContServicos] = useState(0); // aba Serviços: NFS-e do mês (vem da própria aba)
   const [empresaFiltro, setEmpresaFiltro] = useState('');
   const [busca, setBusca] = useState('');
   const [mes, setMes] = useState(hoje.slice(0, 7));
@@ -472,6 +474,7 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
           ['agenda', 'Agenda', CalendarRange, filtrada.filter(t => (diaSel ? t.dia === diaSel : t.dia?.startsWith(mes))).length],
           ['todas', 'Todas', List, filtrada.length],
           ...(ehAdmin ? [['recorrentes', 'Recorrentes', Repeat, lembretesDoDia(recDaEmpresa, hoje).length]] : []),
+          ['servicos', 'Serviços', Briefcase, aba === 'servicos' ? contServicos : 0],
         ];
         const nVencidas = filtrada.filter(t => t.vencida).length;
         const prazos = [['todos', 'Todas', filtrada.length], ['vencidas', 'Vencidas', nVencidas], ['futuras', 'A vencer', filtrada.length - nVencidas]];
@@ -487,7 +490,7 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
                 <label className="relative block min-w-0">
                   <span className="sr-only">Buscar</span>
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" aria-hidden="true" />
-                  <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Fornecedor, documento…"
+                  <input value={busca} onChange={e => setBusca(e.target.value)} placeholder={aba === 'servicos' ? 'Prestador, CNPJ, número, chave…' : 'Fornecedor, documento…'}
                     className="h-9 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-8 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 lg:w-60" />
                   {busca && (
                     <button type="button" onClick={() => setBusca('')} aria-label="Limpar busca"
@@ -496,7 +499,7 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
                     </button>
                   )}
                 </label>
-                {aba !== 'recorrentes' && <select value={filtroSit} onChange={e => setFiltroSit(e.target.value)} aria-label="Situação"
+                {aba !== 'recorrentes' && aba !== 'servicos' && <select value={filtroSit} onChange={e => setFiltroSit(e.target.value)} aria-label="Situação"
                   className="h-9 rounded-lg border border-gray-200 bg-white px-3 text-sm">
                   <option value="todas">Todas as situações</option>
                   <option value="a_incluir">A incluir no banco</option>
@@ -539,6 +542,12 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
                   </span>
                 </div>
               )}
+              {aba === 'servicos' && (
+                <AbaServicosBpo empresas={empresas} empresaFiltro={empresaFiltro} busca={busca} multiEmpresa={multiEmpresa}
+                  chaveApiId={tipo === 'webposto' ? empresas?.[0]?.chave_api_id || null : null}
+                  asRedeId={tipo === 'autosystem' ? redeId || empresas?.[0]?.as_rede_id || null : null}
+                  onContagem={setContServicos} />
+              )}
               {aba === 'recorrentes' && (
                 <p className="p-3 text-sm text-gray-600 sm:p-4">
                   Contas que se repetem (aluguel, energia, impostos…) e precisam ser <strong className="font-semibold text-gray-800">lançadas no sistema</strong> do cliente.
@@ -555,8 +564,8 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
       )}
       {erroRec && !editRec && !marcarRec && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">Contas recorrentes: {erroRec}</p>}
 
-      {/* Lista (no "Do dia", separada pela conta bancária do pagamento) */}
-      {aba === 'recorrentes' ? (
+      {/* Lista (no "Do dia", separada pela conta bancária do pagamento). Serviços: a lista fica dentro da aba */}
+      {aba === 'servicos' ? null : aba === 'recorrentes' ? (
         <AbaRecorrentes dados={rec} empresas={empresas} empresaFiltro={empresaFiltro} busca={busca} hoje={hoje}
           mes={mes} setMes={setMes} salvando={salvando}
           onNova={() => { setErroRec(null); setEditRec({}); }} onEditar={(r) => { setErroRec(null); setEditRec(r); }}
@@ -637,10 +646,10 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
       <ModalTitulo t={programar ? null : detalhe} onFechar={() => { setDetalhe(null); setErroAcao(null); }} ehAdmin={ehAdmin} podeAutorizar={podeAutorizar}
         salvando={salvando} erro={erroAcao} onAcao={executar} />
 
-      <p className="text-xs text-gray-500">
+      {aba !== 'servicos' && <p className="text-xs text-gray-500">
         Títulos em aberto no sistema do cliente ({tipo === 'autosystem' ? 'Autosystem' : 'Webposto'}). Vencimentos em fim de semana ou feriado contam no próximo dia útil. Na agenda vale a data de pagamento programada pela CCI (antecipada ou postergada), quando houver.
         Quando o título é pago no sistema, ele sai da lista.
-      </p>
+      </p>}
     </div>
   );
 }

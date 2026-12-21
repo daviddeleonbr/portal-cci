@@ -171,7 +171,7 @@ Tudo em [src/App.jsx](../src/App.jsx). Padrões:
 
 110 tabelas `public`, todas com RLS habilitada; 153 funções vivas (102 `SECURITY DEFINER`); 75 triggers; 1 view; 6 jobs pg_cron. Detalhes em [DATABASE.md](DATABASE.md). Migrations são aplicadas com `npx supabase db push`.
 
-### 5.2 Edge Functions (35)
+### 5.2 Edge Functions (36)
 
 | Grupo | Funções | Autorização |
 |---|---|---|
@@ -181,6 +181,7 @@ Tudo em [src/App.jsx](../src/App.jsx). Padrões:
 | Push | `push-enviar` | só service_role |
 | Jobs | `webposto-sync-vendas`, `webposto-sync-vendas-batch`, `agendamentos-nf-emitir` | ⚠ **nenhuma no código** (só `verify_jwt` do gateway) |
 | Manifestação de Notas | `nf-manifestacao-sync` (261): sincroniza UMA rede no servidor — Quality `NOTA_MANIFESTACAO`/`COMPRA` ou SELECT no Autosystem, `nf_sync_upsert` + `nf_marcar_erp`, situação em `nf_manifestacao_sync_rede`; chamada pelo pg_cron `nf_manifestacao_sync` (de hora em hora), pela fila da CCI e pelo botão do cliente | service_role/admin (`ehServidorOuAdmin`) ou cliente da rede com `notas_fiscais` |
+| NFS-e de serviços | `nfse-sync` (266): Distribuição da NFS-e Nacional (ADN) por NSU e por empresa com o A1 da raiz (`_shared/nfse.ts` + leitor puro `_shared/nfseXml.js`, testado no Vitest), grava `nfse_documento`/`nfse_evento`/`nfse_sync_empresa`; `acao: 'pdf'` traz o DANFSe. GET com mTLS pela mesma ponte `api/sefaz.js` (modo `metodo: 'GET'`, só `adn.nfse.gov.br`/`adn.producaorestrita.nfse.gov.br`); `NFSE_ADN_URL` opcional troca o ambiente. pg_cron `nfse_sync` 3x/dia | service_role/admin ou cliente da rede com `bpo_contas_pagar` (PDF: também acesso à empresa) |
 | Manifestação · SEFAZ | `nf-sefaz` (264): certificado A1 (Vault), Ciência/Confirmação da Operação, XML pela chave (DistDFe). Módulo `_shared/sefaz.ts` (node-forge: PKCS#12, XMLDSig RSA-SHA1 montado já em C14N), usado também por `nf-xml` e `nf-manifestacao-sync`. A chamada SOAP passa pela **ponte Node na Vercel** `api/sefaz.js` (renegociação TLS + cifras CBC que o Deno não faz) | sessão conferida antes de tudo; certificados só admin N3; Ciência/Confirmação admin `notas_fiscais`; XML também cliente da empresa |
 | Manifestação · XML | `nf-xml` (263; 264 cai para a SEFAZ): `xml_erp` (Autosystem `nfe_xml`), `vinculos_erp` (Autosystem `produto_fornec` → `nf_xml_sugestoes_erp`), `ultimas_compras` (Webposto `PRODUTO` + `COMPRA_ITEM`). Só SELECT no Autosystem | admin; cliente da empresa da nota com `notas_fiscais` (exceto `ultimas_compras`, só CCI) |
 | Autosystem (26) | `autosystem-*` (vendas, lançamentos, fluxo, contas a pagar/receber, estoque, sangrias, NF-e, catálogos, …) | `autorizarRede` (posse da rede) em 23; `autorizarAcesso` (rede + permissão + empresa) em `vendas`, `nfe-manifestacao`, `produto-busca`. `autosystem-nfe-manifestacao` está **sem uso** desde a 261 (substituída por `nf-manifestacao-sync`; pode ser removida) |

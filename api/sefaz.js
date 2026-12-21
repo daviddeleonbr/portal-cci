@@ -1,4 +1,6 @@
 // Ponte SEFAZ (Vercel, Node.js) — só faz a chamada SOAP com o certificado do cliente.
+// Também faz GET na NFS-e Nacional (ADN: distribuição e DANFSe, migration 266):
+// mesmo mTLS com o A1, mas REST (JSON ou PDF) em vez de SOAP.
 //
 // Por que existe: os servidores da SEFAZ (IIS) pedem o certificado do cliente no
 // meio da conexão (renegociação TLS) e o de eventos só aceita cifras CBC. O Deno
@@ -18,6 +20,8 @@ import { Buffer } from 'node:buffer';
 import process from 'node:process';
 
 const PERMITIDOS = new Set(['www1.nfe.fazenda.gov.br', 'www.nfe.fazenda.gov.br']);
+// NFS-e Nacional (ADN): só GET (consulta), sem corpo
+const PERMITIDOS_REST = new Set(['adn.nfse.gov.br', 'adn.producaorestrita.nfse.gov.br']);
 
 // O servidor de eventos usa a raiz nova do Let's Encrypt ("Root YR", 2025), que
 // ainda não está na lista de raízes do Node. Vai junto com as padrão.
@@ -86,12 +90,51 @@ function chamar({ url, acao, corpo, pfx, senha }) {
   });
 }
 
+// GET com o certificado (ADN). PDF/binário volta em base64; texto/JSON como texto.
+function obter({ url, pfx, senha }) {
+  return new Promise((resolve, reject) => {
+    const req = https.request(url, {
+      method: 'GET',
+      pfx: Buffer.from(pfx, 'base64'),
+      passphrase: senha,
+      ca: CAS,
+      headers: { Accept: 'application/json, application/pdf;q=0.9, */*;q=0.5' },
+      timeout: 25_000,
+    }, (res) => {
+      const partes = [];
+      res.on('data', (d) => partes.push(d));
+      res.on('end', () => {
+        const buf = Buffer.concat(partes);
+        const tipo = String(res.headers['content-type'] || '');
+        const binario = /pdf|octet-stream/i.test(tipo);
+        resolve(binario
+          ? { status: res.statusCode, tipo, base64: buf.toString('base64') }
+          : { status: res.statusCode, tipo, texto: buf.toString('utf8') });
+      });
+    });
+    req.on('timeout', () => req.destroy(new Error('o servidor demorou mais de 25 segundos')));
+    req.on('error', reject);
+    req.end();
+  });
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Método não permitido' });
   if (!autorizado(req)) return res.status(401).json({ error: 'Não autorizado' });
   const b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
   let host = '';
   try { host = new URL(String(b.url)).host; } catch { /* inválida */ }
+  if (b.metodo === 'GET') {
+    if (!PERMITIDOS_REST.has(host) || !String(b.url).startsWith('https://')) return res.status(400).json({ error: 'Endereço não permitido' });
+    if (!b.pfx) return res.status(400).json({ error: 'Pedido incompleto' });
+    try {
+      return res.status(200).json(await obter({ url: String(b.url), pfx: String(b.pfx), senha: String(b.senha ?? '') }));
+    } catch (e) {
+      const m = String(e?.message || e);
+      const senha = /mac verify|bad decrypt|invalid password/i.test(m);
+      return res.status(502).json({ error: senha ? 'Senha do certificado incorreta.' : `Falha na conexão com a NFS-e Nacional: ${m}` });
+    }
+  }
   if (!PERMITIDOS.has(host) || !String(b.url).startsWith('https://')) return res.status(400).json({ error: 'Endereço não permitido' });
   if (!b.pfx || typeof b.corpo !== 'string' || typeof b.acao !== 'string') return res.status(400).json({ error: 'Pedido incompleto' });
   try {

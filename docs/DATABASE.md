@@ -1,6 +1,6 @@
 # Banco de dados — Portal CCI
 
-> Estado analisado: migrations `001` → `249` (247 arquivos; não existem `024` e `136`), commit `598f41c` + migrations 246–249 (pendências; 248–249 = endurecimento de segurança), 03/12/2026. Atualizações pontuais depois disso: 253 (05/12/2026 — fecha `ofx_correlacoes_listar`, ver Parte C); 254 (05/12/2026 — limite do gerente cliente e revogação de sessões na troca de senha); 261 (10/12/2026 — Manifestação de Notas fase 1: RPCs de status, histórico, sincronização no servidor, ver §8); 262 (10/12/2026 — fase 2: quem está lançando, validade/observação, embalagem lembrada, regras por rede); 263 (10/12/2026 — fase 3: XML da nota, vínculos, conferência pelo XML); 264 (10/12/2026 — fase 4: certificados A1 no Vault e SEFAZ); 265 (11/12/2026 — `bpo_cp_conta_banco`: saldo e favorita das contas de pagamento).
+> Estado analisado: migrations `001` → `249` (247 arquivos; não existem `024` e `136`), commit `598f41c` + migrations 246–249 (pendências; 248–249 = endurecimento de segurança), 03/12/2026. Atualizações pontuais depois disso: 253 (05/12/2026 — fecha `ofx_correlacoes_listar`, ver Parte C); 254 (05/12/2026 — limite do gerente cliente e revogação de sessões na troca de senha); 261 (10/12/2026 — Manifestação de Notas fase 1: RPCs de status, histórico, sincronização no servidor, ver §8); 262 (10/12/2026 — fase 2: quem está lançando, validade/observação, embalagem lembrada, regras por rede); 263 (10/12/2026 — fase 3: XML da nota, vínculos, conferência pelo XML); 264 (10/12/2026 — fase 4: certificados A1 no Vault e SEFAZ); 265 (11/12/2026 — `bpo_cp_conta_banco`: saldo e favorita das contas de pagamento); 266 (21/12/2026 — NFS-e de serviços: `nfse_documento`, `nfse_evento`, `nfse_sync_empresa`, cron `nfse_sync`).
 > **Fonte:** o estado final foi **derivado das migrations** em `supabase/migrations/`, aplicadas em ordem (parser de statements + revisão manual dos blocos `DO $$`). Não há arquivo de schema base nem dump do banco no repositório.
 > Legenda: **(inferido)** = não explícito no SQL · ⚠ = inconsistência/risco · ❓ = depende do estado real do banco (objetos criados pelo painel, ACLs default do Supabase).
 > Regras de negócio que usam estas tabelas → [BUSINESS_RULES.md](BUSINESS_RULES.md). Problemas abertos → [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).
@@ -124,7 +124,7 @@ Convenções nas tabelas de colunas: `NN` = NOT NULL; `PK`; `UQ` = unique na col
 - **4. Autosystem — classificações por rede**: `as_rede_grupo_produto`, `as_rede_conta_categoria`, `as_rede_produto_mix`, `as_rede_conta_caixa_banco`, `as_rede_conta_aplicacao`, `as_rede_categoria_prefixo`, `as_rede_conta_cartao`
 - **5. DRE / Fluxo de Caixa — máscaras e mapeamentos**: `mascaras_dre`, `grupos_dre`, `mapeamento_contas`, `mapeamento_empresa_contas`, `mapeamento_manual_contas`, `mapeamento_vendas_dre`, `mapeamento_vendas_autosystem`, `mascaras_fluxo_caixa`, `grupos_fluxo_caixa`, `mapeamento_contas_fluxo`, `mapeamento_empresa_contas_fluxo`, `mapeamento_manual_contas_fluxo`, `mascara_dre_rede`, `mascara_fluxo_rede`
 - **6. Exportação contábil (admin N3)**: `plano_contabil`, `plano_contabil_conta`, `plano_contabil_rede`, `de_para_mapa`, `de_para_conta_passagem`, `de_para_regra`, `historico_regra`, `de_para_exclusao`
-- **7. BPO — conciliação, caixa, contas a pagar/receber, sangrias**: `extratos_bancarios`, `ofx_correlacao`, `ofx_correlacao_item`, `cliente_sangrias_fechamento`, `cliente_sangrias_reabertura`, `cliente_conferencia_recebimentos`, `cliente_conferencia_recebimentos_rascunho`, `outra_conta_pagar`, `outra_conta_arquivo`, `bpo_contas_pagar_status`, `bpo_contas_pagar_config`, `bpo_contas_pagar_avulsos`, `bpo_cp_conta_banco`, `bpo_cartao_catalogo`, `bpo_layout_arquivo_cartao`
+- **7. BPO — conciliação, caixa, contas a pagar/receber, sangrias**: `extratos_bancarios`, `ofx_correlacao`, `ofx_correlacao_item`, `cliente_sangrias_fechamento`, `cliente_sangrias_reabertura`, `cliente_conferencia_recebimentos`, `cliente_conferencia_recebimentos_rascunho`, `outra_conta_pagar`, `outra_conta_arquivo`, `bpo_contas_pagar_status`, `bpo_contas_pagar_config`, `bpo_contas_pagar_avulsos`, `bpo_cp_conta_banco`, `nfse_documento`, `nfse_evento`, `nfse_sync_empresa`, `bpo_cartao_catalogo`, `bpo_layout_arquivo_cartao`
 - **8. NF / Manifestação**: `nf_manifestacao`, `nf_manifestacao_produto`, `nf_manifestacao_arquivo`
 - **9. LMC (gerencial)**: `lmc_real`, `lmc_real_dia`, `lmc_real_historico`
 - **10. Operação do cliente — pendências e pedidos de compra**: `cci_pendencias`, `cci_pendencia_resposta`, `cci_pendencia_anexo`, `cci_pendencia_visualizacao`, `cci_pedidos_compra`, `cci_pedidos_compra_item`
@@ -1990,6 +1990,73 @@ Convenções nas tabelas de colunas: `NN` = NOT NULL; `PK`; `UQ` = unique na col
 **RLS:** habilitado (265)
 - `bpo_cp_conta_banco_sel`: for select using (cci_is_admin() or cci_rede_bate(chave_api_id, as_rede_id)) (265)
 - `bpo_cp_conta_banco_ins` / `_upd` / `_del`: só `cci_is_admin()` (265)
+
+### `nfse_documento`
+
+**Propósito:** NFS-e da Distribuição Nacional (ADN) em que a empresa aparece (tomador, prestador ou intermediário), uma linha por nota e empresa, com o XML completo. Aba "Serviços" do Contas a pagar (lista só `papel = 'tomador'`).  
+**Migrations:** 266
+
+| Coluna | Tipo | NN | Default | PK/UQ/FK | Check / gerada | Mig | Obs |
+|---|---|---|---|---|---|---|---|
+| `id` | uuid | ✔ | `gen_random_uuid()` | PK |  | 266 |  |
+| `cliente_id` | uuid | ✔ |  | → clientes(id) ON DELETE CASCADE; UQ (cliente_id, chave) |  | 266 | empresa |
+| `chave` | text | ✔ |  |  |  | 266 | chave de acesso (50 dígitos) |
+| `nsu` | bigint |  |  |  |  | 266 | NSU do ADN |
+| `papel` | text | ✔ |  |  | tomador / prestador / intermediario | 266 | como a empresa aparece |
+| `numero` | text |  |  |  |  | 266 | nNFSe |
+| `data_emissao` | timestamptz |  |  |  |  | 266 | dhEmi da DPS (ou dhProc) |
+| `data_competencia` | date |  |  |  |  | 266 |  |
+| `prestador_cnpj` / `prestador_nome` | text |  |  |  |  | 266 |  |
+| `tomador_doc` / `tomador_nome` | text |  |  |  |  | 266 | CNPJ/CPF/NIF |
+| `municipio`, `codigo_servico`, `descricao_servico` | text |  |  |  |  | 266 | cTribNac, xDescServ |
+| `valor_servico`, `valor_liquido`, `valor_iss`, `valor_retencoes` | numeric(15,2) |  |  |  |  | 266 |  |
+| `iss_retido` | boolean |  |  |  |  | 266 | tpRetISSQN 2/3 |
+| `situacao` | text | ✔ | `'normal'` |  | normal / cancelada / substituida | 266 | pelos eventos |
+| `situacao_em` | timestamptz |  |  |  |  | 266 |  |
+| `xml` | text |  |  |  |  | 266 | não vem na lista (só em baixarXml) |
+| `criado_em` / `atualizado_em` | timestamptz | ✔ | `now()` |  |  | 266 |  |
+
+**Índices:** `idx_nfse_doc_cliente_emissao` (cliente_id, data_emissao desc), `idx_nfse_doc_chave` (chave) (266)
+
+**RLS:** habilitado (266) — `nfse_documento_sel`: for select using (cci_is_admin() or cci_pode_ver_cliente(cliente_id)). Sem policy de escrita: só a Edge `nfse-sync` (service_role) grava.
+
+### `nfse_evento`
+
+**Propósito:** Eventos de NFS-e recebidos na distribuição (101101 cancelamento, 105102 substituição, 305101 cancelamento por ofício…), guardados mesmo quando chegam antes da nota; a Edge aplica a situação em `nfse_documento`.  
+**Migrations:** 266
+
+| Coluna | Tipo | NN | Default | PK/UQ/FK | Check / gerada | Mig | Obs |
+|---|---|---|---|---|---|---|---|
+| `id` | uuid | ✔ | `gen_random_uuid()` | PK |  | 266 |  |
+| `cliente_id` | uuid | ✔ |  | → clientes(id) ON DELETE CASCADE; UQ (cliente_id, chave, tipo_evento) |  | 266 |  |
+| `chave` | text | ✔ |  |  |  | 266 | chave da NFS-e |
+| `tipo_evento` | text | ✔ |  |  |  | 266 | 6 dígitos |
+| `nsu` | bigint |  |  |  |  | 266 |  |
+| `data_evento` | timestamptz |  |  |  |  | 266 |  |
+| `xml` | text |  |  |  |  | 266 |  |
+| `criado_em` | timestamptz | ✔ | `now()` |  |  | 266 |  |
+
+**RLS:** habilitado (266) — `nfse_evento_sel`: mesma regra de `nfse_documento`. Escrita só service_role.
+
+### `nfse_sync_empresa`
+
+**Propósito:** Último NSU lido do ADN e situação da última sincronização de NFS-e, por empresa (trava de 10 min em `em_andamento_desde`).  
+**Migrations:** 266
+
+| Coluna | Tipo | NN | Default | PK/UQ/FK | Check / gerada | Mig | Obs |
+|---|---|---|---|---|---|---|---|
+| `cliente_id` | uuid | ✔ |  | PK → clientes(id) ON DELETE CASCADE |  | 266 |  |
+| `ultimo_nsu` | bigint | ✔ | `0` |  |  | 266 |  |
+| `em_andamento_desde` | timestamptz |  |  |  |  | 266 | trava |
+| `ultimo_sync_em` | timestamptz |  |  |  |  | 266 |  |
+| `ultimo_ok` | boolean |  |  |  |  | 266 |  |
+| `mensagem` | text |  |  |  |  | 266 | resultado ou erro (ex.: sem certificado) |
+| `novas` | int | ✔ | `0` |  |  | 266 |  |
+| `atualizado_em` | timestamptz | ✔ | `now()` |  |  | 266 |  |
+
+**RLS:** habilitado (266) — `nfse_sync_empresa_sel`: mesma regra de `nfse_documento`. Escrita só service_role.
+
+**Funções / cron (266):** `cci_nfse_sync_disparar()` (security definer, sem execute para public/anon/authenticated) chama a Edge `nfse-sync` (pg_net, service_role_key do Vault) uma vez por rede com empresa ativa cuja raiz de CNPJ tem certificado válido em `nf_certificado`; job `nfse_sync` às 07h, 12h e 18h de Brasília (`41 10,15,21 * * *`).
 
 ### `bpo_cartao_catalogo`
 
