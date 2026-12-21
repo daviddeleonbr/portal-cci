@@ -13,6 +13,9 @@
 //
 // Quem chama: pg_cron (service_role), admin, ou usuário cliente DA REDE com a
 // permissão 'bpo_contas_pagar' (no PDF, também com acesso à empresa da nota).
+//
+// Cada uso do certificado vai para nf_certificado_uso (migration 267): um
+// registro por empresa sincronizada, por PDF e por diagnóstico.
 // ============================================================
 
 // deno-lint-ignore-file no-explicit-any
@@ -20,7 +23,9 @@ import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { ehServidorOuAdmin } from '../_shared/autorizar-servidor.ts';
 import { claimsVerificados } from '../_shared/auth-jwt.ts';
-import { ErroSefaz, credencialDoCnpj, soDigitos, type Credencial } from '../_shared/sefaz.ts';
+import {
+  ErroSefaz, credencialDoCnpj, soDigitos, registrarUsoCertificado, quemDaSessao, type Credencial, type QuemUsa,
+} from '../_shared/sefaz.ts';
 import { distribuicao, danfse, getAdnCru, type DocAdn } from '../_shared/nfse.ts';
 import { lerNfse, lerEvento, papelDaEmpresa } from '../_shared/nfseXml.js';
 
@@ -134,7 +139,7 @@ async function gravarDocs(supabase: any, emp: Empresa, docs: DocAdn[]) {
   return { novas, notas: notas.length, eventos: eventos.length, ignorados };
 }
 
-async function sincronizarEmpresa(supabase: any, emp: Empresa, cred: Credencial, prazo: number) {
+async function sincronizarEmpresa(supabase: any, emp: Empresa, cred: Credencial, prazo: number, quem: QuemUsa) {
   const inicial = await travar(supabase, emp.id);
   if (inicial === null) return { ok: false, novas: 0, mensagem: 'Já existe uma sincronização desta empresa em andamento.' };
 
@@ -162,6 +167,11 @@ async function sincronizarEmpresa(supabase: any, emp: Empresa, cred: Credencial,
     mensagem = (e as Error).message || String(e);
     console.error(`[nfse-sync] ${emp.nome}:`, mensagem);
   }
+  await registrarUsoCertificado(supabase, {
+    cnpj: emp.cnpj, finalidade: 'nfse_distribuicao', resultado: ok ? 'ok' : 'erro', quem,
+    automatico: quem.tipo === 'sistema', clienteId: emp.id,
+    detalhe: `${chamadas} consulta(s) ao ADN · ${mensagem}`,
+  });
   await supabase.from('nfse_sync_empresa').update({
     ultimo_nsu: ultimo, em_andamento_desde: null, ultimo_sync_em: new Date().toISOString(),
     ultimo_ok: ok, mensagem: mensagem.slice(0, 500), novas, atualizado_em: new Date().toISOString(),
@@ -193,7 +203,15 @@ serve(async (req) => {
       const cnpj = soDigitos(nota.cliente?.cnpj);
       const cred = cnpj.length === 14 ? await credencialDoCnpj(supabase, cnpj) : null;
       if (!cred) throw new ErroHttp(412, 'A CCI não tem o certificado digital desta empresa.');
-      return json({ pdf_b64: await danfse(cred, nota.chave) });
+      const uso = { cnpj, finalidade: 'nfse_pdf' as const, quem: await quemDaSessao(supabase, req), clienteId: nota.cliente_id, nfseId: nota.id, chave: nota.chave };
+      try {
+        const pdf_b64 = await danfse(cred, nota.chave);
+        await registrarUsoCertificado(supabase, { ...uso, resultado: 'ok', detalhe: 'DANFSe baixado' });
+        return json({ pdf_b64 });
+      } catch (e) {
+        await registrarUsoCertificado(supabase, { ...uso, resultado: 'erro', detalhe: (e as Error).message });
+        throw e;
+      }
     }
 
     // ── Diagnóstico da API (só CCI): variações de endereço + Swagger, com o A1 da empresa
@@ -214,6 +232,10 @@ serve(async (req) => {
         try { saida.push(await getAdnCru(cred, c, /swagger|docs/.test(c) ? 60000 : 1500)); }
         catch (e) { saida.push({ caminho: c, erro: (e as Error).message }); }
       }
+      await registrarUsoCertificado(supabase, {
+        cnpj, finalidade: 'nfse_diagnostico', resultado: 'ok', quem: await quemDaSessao(supabase, req),
+        clienteId: /^[0-9a-f-]{36}$/i.test(String(body.cliente_id || '')) ? String(body.cliente_id) : null, detalhe: `${saida.length} chamada(s) de diagnóstico ao ADN`,
+      });
       return json({ cnpj_certificado: cred.cnpj, cnpj_empresa: cnpj, resultados: saida });
     }
 
@@ -231,6 +253,7 @@ serve(async (req) => {
     if (!empresas.length) throw new ErroHttp(412, 'Nenhuma empresa ativa com CNPJ nesta rede.');
 
     const prazo = Date.now() + ORCAMENTO_MS;
+    const quem = await quemDaSessao(supabase, req);
     const credPorRaiz = new Map<string, Credencial | null>();
     const resultado: any[] = [];
     for (const emp of empresas) {
@@ -248,7 +271,7 @@ serve(async (req) => {
         continue;
       }
       if (Date.now() >= prazo) { resultado.push({ cliente_id: emp.id, nome: emp.nome, ok: true, novas: 0, mensagem: 'Fica para a próxima sincronização (tempo esgotado).' }); continue; }
-      resultado.push({ cliente_id: emp.id, nome: emp.nome, ...(await sincronizarEmpresa(supabase, emp, cred, prazo)) });
+      resultado.push({ cliente_id: emp.id, nome: emp.nome, ...(await sincronizarEmpresa(supabase, emp, cred, prazo, quem)) });
     }
     return json({ novas: resultado.reduce((s, r) => s + (r.novas || 0), 0), empresas: resultado });
   } catch (e) {

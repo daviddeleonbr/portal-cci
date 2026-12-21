@@ -24,7 +24,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { claimsVerificados } from '../_shared/auth-jwt.ts';
 import { obterRede, executarQuery } from '../_shared/autosystem-query.ts';
 import { hojeBR } from '../_shared/dataBR.ts';
-import { baixarXml } from '../_shared/sefaz.ts';
+import { baixarXml, quemDaSessao } from '../_shared/sefaz.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -252,7 +252,7 @@ serve(async (req) => {
         if (xml) return json({ xml, origem: 'erp' });
         motivoErp = 'O Autosystem ainda não tem o XML completo desta nota (ele chega depois da Ciência da Operação).';
       }
-      const sefaz = await baixarXml(supabase, nota.id).catch((e) => ({ xml: null, motivo: (e as Error).message, sem_certificado: false }));
+      const sefaz = await baixarXml(supabase, nota.id, await quemDaSessao(supabase, req)).catch((e) => ({ xml: null, motivo: (e as Error).message, sem_certificado: false }));
       if (sefaz.xml) return json({ xml: sefaz.xml, origem: 'sefaz' });
       return json({
         xml: null,

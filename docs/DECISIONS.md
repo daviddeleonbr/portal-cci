@@ -39,6 +39,7 @@
 | D27 | Boa Vista e-extrato: credenciais só no servidor (função admin), vendas convertidas para o formato dos arquivos | Integração/segurança | 03/12/2026 |
 | D28 | Sync Webposto: o dia é a unidade de controle e a fila é do servidor (pg_cron), com no máx. 3 workers | Integração/infra | 09/12/2026 |
 | D29 | Painel de cartões: liquidados importados por dia no banco, em aberto ao vivo; taxa ÷ bruto; tipo aplicado na leitura | Produto/dados | 09/12/2026 |
+| D35 | Registro de uso do certificado A1 em tabela só de inclusão, gravado pelas Edge Functions no momento do uso | Segurança/contratual | 21/12/2026 |
 | D34 | NFS-e de serviços pela Distribuição Nacional (ADN) com o A1 da raiz, na aba "Serviços" do Contas a pagar | Integração/produto | 21/12/2026 |
 | D33 | Manifestação fase 4: certificado A1 no Vault por raiz de CNPJ, SEFAZ via ponte Node na Vercel, Ciência pela CCI | Integração/segurança | 10/12/2026 |
 | D32 | Manifestação fase 3: XML lido no navegador sem DOMParser, vínculos por rede, conferência cega pelo XML como regra | Produto/dados | 10/12/2026 |
@@ -48,6 +49,13 @@
 ---
 
 ## 2. Decisões
+
+### D35 — Registro de uso do certificado A1 (21/12/2026)
+
+- **Contexto:** na negociação do contrato de BPO com a Rede Medeiros, a CCI aceitou guardar o certificado A1 do cliente no portal e fornecer, quando pedido, o "registro de uso do certificado, com data, hora, usuário e finalidade". Até aqui o portal só guardava, por nota, a data/protocolo da Ciência e da Confirmação e a última consulta (`nf_sefaz_nota`), sem quem fez nem os usos da NFS-e (D34).
+- **Decisão:** (1) tabela própria `nf_certificado_uso` (migration 267), **só de inclusão** — triggers recusam UPDATE/DELETE/TRUNCATE, sem FKs, para valer como prova; (2) o registro é gravado **no servidor, no ponto em que o certificado é usado** (`registrarUsoCertificado` em `_shared/sefaz.ts`), não pelo navegador — cobre manual, automático e cron; (3) só conta como uso o que chega a falar com a SEFAZ/ADN (verificações que barram antes não registram); NFS-e registra uma linha por empresa sincronizada (não por chamada ao ADN), para não inflar o registro com o cron; (4) falha ao gravar não derruba a operação; (5) leitura só admin, com exportação CSV/PDF na tela de certificados.
+- **Motivo:** cumprir a cláusula contratual com um registro confiável e completo, sem depender de quem chama lembrar de registrar.
+- **Consequências:** toda Edge que usar o certificado no futuro precisa chamar `registrarUsoCertificado` (o padrão fica em `_shared/sefaz.ts`). O registro cresce sem limpeza (não pode apagar) — volume baixo (usos manuais + 1 linha por empresa por sincronização, 3x/dia). Um uso cuja gravação falhar fica só no log da função. Evidência: `supabase/migrations/267_nf_certificado_uso.sql`, `supabase/functions/_shared/sefaz.ts`, `supabase/functions/nf-sefaz`, `supabase/functions/nf-xml`, `supabase/functions/nfse-sync`, `src/components/nf/RegistroUsoCertificado.jsx`.
 
 ### D34 — NFS-e de serviços pela Distribuição Nacional (21/12/2026)
 

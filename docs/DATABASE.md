@@ -1,6 +1,6 @@
 # Banco de dados — Portal CCI
 
-> Estado analisado: migrations `001` → `249` (247 arquivos; não existem `024` e `136`), commit `598f41c` + migrations 246–249 (pendências; 248–249 = endurecimento de segurança), 03/12/2026. Atualizações pontuais depois disso: 253 (05/12/2026 — fecha `ofx_correlacoes_listar`, ver Parte C); 254 (05/12/2026 — limite do gerente cliente e revogação de sessões na troca de senha); 261 (10/12/2026 — Manifestação de Notas fase 1: RPCs de status, histórico, sincronização no servidor, ver §8); 262 (10/12/2026 — fase 2: quem está lançando, validade/observação, embalagem lembrada, regras por rede); 263 (10/12/2026 — fase 3: XML da nota, vínculos, conferência pelo XML); 264 (10/12/2026 — fase 4: certificados A1 no Vault e SEFAZ); 265 (11/12/2026 — `bpo_cp_conta_banco`: saldo e favorita das contas de pagamento); 266 (21/12/2026 — NFS-e de serviços: `nfse_documento`, `nfse_evento`, `nfse_sync_empresa`, cron `nfse_sync`).
+> Estado analisado: migrations `001` → `249` (247 arquivos; não existem `024` e `136`), commit `598f41c` + migrations 246–249 (pendências; 248–249 = endurecimento de segurança), 03/12/2026. Atualizações pontuais depois disso: 253 (05/12/2026 — fecha `ofx_correlacoes_listar`, ver Parte C); 254 (05/12/2026 — limite do gerente cliente e revogação de sessões na troca de senha); 261 (10/12/2026 — Manifestação de Notas fase 1: RPCs de status, histórico, sincronização no servidor, ver §8); 262 (10/12/2026 — fase 2: quem está lançando, validade/observação, embalagem lembrada, regras por rede); 263 (10/12/2026 — fase 3: XML da nota, vínculos, conferência pelo XML); 264 (10/12/2026 — fase 4: certificados A1 no Vault e SEFAZ); 265 (11/12/2026 — `bpo_cp_conta_banco`: saldo e favorita das contas de pagamento); 266 (21/12/2026 — NFS-e de serviços: `nfse_documento`, `nfse_evento`, `nfse_sync_empresa`, cron `nfse_sync`); 267 (21/12/2026 — `nf_certificado_uso`, registro de uso do certificado A1).
 > **Fonte:** o estado final foi **derivado das migrations** em `supabase/migrations/`, aplicadas em ordem (parser de statements + revisão manual dos blocos `DO $$`). Não há arquivo de schema base nem dump do banco no repositório.
 > Legenda: **(inferido)** = não explícito no SQL · ⚠ = inconsistência/risco · ❓ = depende do estado real do banco (objetos criados pelo painel, ACLs default do Supabase).
 > Regras de negócio que usam estas tabelas → [BUSINESS_RULES.md](BUSINESS_RULES.md). Problemas abertos → [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).
@@ -2355,7 +2355,7 @@ Credenciais da API Boa Vista e-extrato por rede (Diagnosticar › API Boa Vista)
 **Propósito:** Certificado A1 por **raiz de CNPJ** (8 dígitos; vale para matriz e filiais) — só metadados. Arquivo (.pfx em base64) e senha no **Vault** (`nf_cert_pfx_<raiz>`, `nf_cert_senha_<raiz>`).  
 **Migrations:** 264
 
-`id` · `raiz` (UQ, CHECK 8 dígitos) · `cnpj` (CHECK 14 dígitos) · `titular` · `validade` · `uf` · `atualizado_em` · `atualizado_por_nome`. **RLS:** select só `cci_is_admin()`; escrita só pelas funções `nf_certificado_salvar(...)`, `nf_certificado_obter(p_raiz)` (devolve pfx e senha decifrados) e `nf_certificado_excluir(p_raiz)` — todas `SECURITY DEFINER` com `search_path = public, vault`, **só service_role** (Edge `nf-sefaz`/`nf-xml`/`nf-manifestacao-sync`).
+`id` · `raiz` (UQ, CHECK 8 dígitos) · `cnpj` (CHECK 14 dígitos) · `titular` · `validade` · `uf` · `atualizado_em` · `atualizado_por_nome`. **RLS:** select só `cci_is_admin()`; escrita só pelas funções `nf_certificado_salvar(...)`, `nf_certificado_obter(p_raiz)` (devolve pfx e senha decifrados) e `nf_certificado_excluir(p_raiz)` — todas `SECURITY DEFINER` com `search_path = public, vault`, **só service_role** (Edge `nf-sefaz`/`nf-xml`/`nf-manifestacao-sync`/`nfse-sync`). Cada uso vai para `nf_certificado_uso` (267).
 
 ### `nf_sefaz_nota`
 
@@ -2366,6 +2366,13 @@ Credenciais da API Boa Vista e-extrato por rede (Diagnosticar › API Boa Vista)
 `cnpj` (PK) · `bloqueado_ate` · `motivo` — CNPJ que a SEFAZ mandou esperar (cStat 656, consumo indevido; 1 h). RLS ligada **sem policies** (só service_role). **Migrations:** 264
 
 `nf_regras_rede.ciencia_automatica` (264, desligada) e `nf_regras_salvar` com o 6º parâmetro `p_ciencia_automatica`.
+
+### `nf_certificado_uso`
+
+**Propósito:** Registro de uso do certificado A1 (DECISIONS D35): cada vez que uma Edge Function abre o certificado de uma raiz e fala com a SEFAZ ou com o ADN, e o cadastro/remoção do certificado. É o registro que o contrato de BPO promete entregar ao cliente (data, hora, usuário e finalidade).  
+**Migrations:** 267
+
+`id` (bigint identity) · `criado_em` · `raiz` (CHECK 8 dígitos) · `cnpj` (CHECK 14 dígitos ou null) · `cliente_id` · `finalidade` (CHECK: `ciencia`, `confirmacao`, `consulta_xml`, `nfse_distribuicao`, `nfse_pdf`, `nfse_diagnostico`, `cadastro`, `remocao`) · `resultado` (CHECK: `ok`, `recusado`, `erro`) · `automatico` · `usuario_id` · `usuario_nome` · `usuario_tipo` (CHECK: `admin`, `cliente`, `sistema`) · `nf_manifestacao_id` · `nfse_documento_id` · `chave` · `detalhe` (≤ 500, protocolo / cStat + motivo / resumo da execução). **Sem FKs de propósito** (apagar nota, empresa ou certificado não mexe no registro). Índices: `(raiz, criado_em desc)`, `(criado_em desc)`, `(nf_manifestacao_id)` parcial. **RLS:** select `cci_is_admin()`; anon/authenticated sem escrita (inclusão só service_role, pelas Edge `nf-sefaz`, `nf-xml`, `nf-manifestacao-sync`, `nfse-sync`). **Só inclusão:** triggers `trg_nf_certificado_uso_imutavel` (before update/delete, por linha) e `trg_nf_certificado_uso_sem_truncate` (before truncate) chamam `nf_certificado_uso_imutavel()`, que recusa.
 
 ### `nf_produto_embalagem`
 

@@ -14,7 +14,8 @@
 //                                     CCI ou cliente da empresa da nota.
 //   status              → { ponte } (a ligação com a SEFAZ está configurada?). CCI.
 //
-// O arquivo e a senha do certificado nunca voltam ao navegador.
+// O arquivo e a senha do certificado nunca voltam ao navegador. Cada uso do
+// certificado (e o cadastro/remoção) vai para nf_certificado_uso (migration 267).
 // ============================================================
 
 // deno-lint-ignore-file no-explicit-any
@@ -23,7 +24,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { claimsVerificados } from '../_shared/auth-jwt.ts';
 import {
   ErroSefaz, lerPfx, deBase64, paraBase64, soDigitos, manifestar, baixarXml, ponteConfigurada,
-  EVENTO_CIENCIA, EVENTO_CONFIRMACAO, UFS, carregarNota,
+  EVENTO_CIENCIA, EVENTO_CONFIRMACAO, UFS, carregarNota, registrarUsoCertificado, type QuemUsa,
 } from '../_shared/sefaz.ts';
 
 const corsHeaders = {
@@ -54,7 +55,7 @@ serve(async (req) => {
   const perms: string[] = Array.isArray(c?.cci_permissoes) ? c!.cci_permissoes : [];
   const ehCci = tipo === 'admin' && perms.includes('notas_fiscais');
   const ehN3 = tipo === 'admin' && Number(c?.cci_nivel_admin) === 3;
-  const usuario = { id: c?.cci_usuario_id ? String(c.cci_usuario_id) : null, nome: null as string | null };
+  const usuario: QuemUsa = { id: c?.cci_usuario_id ? String(c.cci_usuario_id) : null, nome: null, tipo: tipo as 'admin' | 'cliente' };
 
   const supaUrl = Deno.env.get('SUPABASE_URL');
   const supaKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
@@ -87,6 +88,10 @@ serve(async (req) => {
         p_uf: uf, p_pfx_b64: paraBase64(bytes), p_senha: String(body.senha ?? ''), p_usuario_nome: usuario.nome,
       });
       if (error) throw new Error(error.message);
+      await registrarUsoCertificado(supabase, {
+        cnpj: cred.cnpj, finalidade: 'cadastro', resultado: 'ok', quem: usuario,
+        detalhe: `${cred.titular || 'Certificado'} · vence em ${cred.validade.toLocaleDateString('pt-BR')} · UF ${uf}`,
+      });
       return json({ ok: true, raiz: cred.cnpj.slice(0, 8), cnpj: cred.cnpj, titular: cred.titular, validade: cred.validade.toISOString() });
     }
 
@@ -94,8 +99,13 @@ serve(async (req) => {
       if (!ehN3) throw new ErroSefaz(403, 'Só administrador N3 remove certificados digitais.');
       const raiz = soDigitos(body.raiz);
       if (raiz.length !== 8) throw new ErroSefaz(400, 'Raiz de CNPJ inválida.');
+      const { data: antes } = await supabase.from('nf_certificado').select('cnpj, titular').eq('raiz', raiz).maybeSingle();
       const { error } = await supabase.rpc('nf_certificado_excluir', { p_raiz: raiz });
       if (error) throw new Error(error.message);
+      await registrarUsoCertificado(supabase, {
+        raiz, cnpj: antes?.cnpj || null, finalidade: 'remocao', resultado: 'ok', quem: usuario,
+        detalhe: antes ? `${antes.titular || 'Certificado'} removido do portal` : 'Nenhum certificado cadastrado para a raiz',
+      });
       return json({ ok: true });
     }
 
@@ -120,7 +130,7 @@ serve(async (req) => {
       const empresaOk = !Array.isArray(permitidas) || permitidas.length === 0 || permitidas.map(String).includes(String(nota?.cliente_id));
       if (!daRede || !empresaOk) throw new ErroSefaz(404, 'Nota não encontrada.');
     }
-    return json(await baixarXml(supabase, nfId));
+    return json(await baixarXml(supabase, nfId, usuario));
   } catch (e) {
     const msg = (e as Error).message || String(e);
     return json({ error: msg }, e instanceof ErroSefaz ? e.status : 502);

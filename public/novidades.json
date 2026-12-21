@@ -2,6 +2,19 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.62.0",
+      "data": "2026-12-21",
+      "resumo": "Registro de uso do certificado digital.",
+      "itens": [
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Registro de uso do certificado A1",
+          "descricao": "Em Manifestação › Certificados A1, o ícone de relógio mostra cada uso do certificado pelo portal (Ciência, Confirmação, XML, NFS-e, cadastro e remoção), com data, hora, usuário, finalidade e resultado. Dá para filtrar e exportar em CSV ou PDF."
+        }
+      ]
+    },
+    {
       "versao": "1.61.0",
       "data": "2026-12-21",
       "resumo": "Contas a pagar: escolha a rede e depois a empresa.",

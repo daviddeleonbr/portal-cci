@@ -15,6 +15,7 @@
 
 import { supabase } from '../lib/supabase';
 import { lerNfeXml, textoDosBytes } from '../utils/nfeXml';
+import { intervaloPeriodo } from '../utils/nfCertificadoUso';
 
 const BUCKET = 'nfs-manifestacao';
 const TIPOS_ARQUIVO = ['nota_fiscal', 'boleto', 'foto_produto', 'foto_codigo_barras'];
@@ -603,6 +604,38 @@ export async function salvarCertificado({ file, senha, uf }) {
 
 export function excluirCertificado(raiz) {
   return chamarNfSefaz({ acao: 'certificado_excluir', raiz });
+}
+
+// Registro de uso do certificado (migration 267, só admin). Período em datas
+// de Brasília, fim inclusivo; raiz e finalidade opcionais. Lê em páginas de 1000.
+// Devolve { registros, nomes } — nomes: Map cliente_id → nome da empresa.
+export async function listarUsoCertificado({ raiz = '', finalidade = '', de, ate }) {
+  const { desde, ateExclusivo } = intervaloPeriodo(de, ate);
+  const registros = [];
+  for (let inicio = 0; ; inicio += 1000) {
+    let q = supabase
+      .from('nf_certificado_uso')
+      .select('id, criado_em, raiz, cnpj, cliente_id, finalidade, resultado, automatico, usuario_nome, usuario_tipo, nf_manifestacao_id, nfse_documento_id, chave, detalhe')
+      .gte('criado_em', desde)
+      .lt('criado_em', ateExclusivo)
+      .order('criado_em', { ascending: false })
+      .order('id', { ascending: false })
+      .range(inicio, inicio + 999);
+    if (raiz) q = q.eq('raiz', raiz);
+    if (finalidade) q = q.eq('finalidade', finalidade);
+    const { data, error } = await q;
+    if (error) throw error;
+    registros.push(...(data || []));
+    if (!data || data.length < 1000) break;
+  }
+  const ids = [...new Set(registros.map(r => r.cliente_id).filter(Boolean))];
+  const nomes = new Map();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await supabase.from('clientes').select('id, nome').in('id', ids.slice(i, i + 200));
+    if (error) throw error;
+    for (const c of data || []) nomes.set(c.id, c.nome);
+  }
+  return { registros, nomes };
 }
 
 // O que o portal já fez na SEFAZ para a nota (Ciência, Confirmação, consulta).

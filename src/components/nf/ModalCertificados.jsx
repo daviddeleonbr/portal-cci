@@ -1,10 +1,12 @@
 // Certificados digitais A1 das empresas (Fase 4, migration 264). Um por raiz de
 // CNPJ (vale para a matriz e as filiais). O arquivo e a senha vão para o Vault no
 // servidor (Edge nf-sefaz) e nunca voltam ao navegador. Só admin N3 envia/remove.
+// "Registro de uso" mostra cada uso do certificado (migration 267, D35).
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ShieldCheck, Upload, Trash2, Loader2, AlertTriangle } from 'lucide-react';
+import { ShieldCheck, Upload, Trash2, Loader2, AlertTriangle, History } from 'lucide-react';
 import Modal from '../ui/Modal';
+import RegistroUsoCertificado from './RegistroUsoCertificado';
 import * as nfService from '../../services/notaManifestacaoService';
 
 const UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'];
@@ -18,6 +20,7 @@ export default function ModalCertificados({ open, onClose, podeEditar, onToast }
   const [arquivo, setArquivo] = useState(null);
   const [senha, setSenha] = useState('');
   const [uf, setUf] = useState('ES');
+  const [registro, setRegistro] = useState(null);   // null = lista; string = raiz ('' = todas)
   const arquivoRef = useRef(null);
 
   const carregar = useCallback(async () => {
@@ -31,7 +34,7 @@ export default function ModalCertificados({ open, onClose, podeEditar, onToast }
     } finally { setCarregando(false); }
   }, [onToast]);
 
-  useEffect(() => { if (open) carregar(); }, [open, carregar]);
+  useEffect(() => { if (open) { setRegistro(null); carregar(); } }, [open, carregar]);
 
   const enviar = async () => {
     setSalvando(true);
@@ -56,7 +59,10 @@ export default function ModalCertificados({ open, onClose, podeEditar, onToast }
   const inp = 'h-9 rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 text-gray-900 dark:text-gray-100 px-2 text-sm';
 
   return (
-    <Modal open={open} onClose={onClose} title="Certificados digitais (A1)" size="lg">
+    <Modal open={open} onClose={onClose} title={registro !== null ? 'Registro de uso do certificado' : 'Certificados digitais (A1)'} size={registro !== null ? 'xxl' : 'lg'}>
+      {registro !== null ? (
+        <RegistroUsoCertificado certificados={lista} raizInicial={registro} onVoltar={() => setRegistro(null)} onToast={onToast} />
+      ) : (
       <div className="space-y-4">
         <p className="text-sm text-gray-600 dark:text-gray-300">
           Com o certificado A1 da empresa, a CCI dá a <strong>Ciência</strong> e a <strong>Confirmação da Operação</strong> na SEFAZ
@@ -90,6 +96,9 @@ export default function ModalCertificados({ open, onClose, podeEditar, onToast }
                       </span>
                     </p>
                   </div>
+                  <button onClick={() => setRegistro(c.raiz)} className="p-2 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-white/[0.06]" aria-label="Registro de uso do certificado" title="Registro de uso">
+                    <History className="h-4 w-4" />
+                  </button>
                   {podeEditar && (
                     <button onClick={() => remover(c)} className="p-2 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10" aria-label="Remover certificado">
                       <Trash2 className="h-4 w-4" />
@@ -126,7 +135,13 @@ export default function ModalCertificados({ open, onClose, podeEditar, onToast }
         ) : (
           <p className="text-[12px] text-gray-500 dark:text-gray-400">Só administrador N3 envia ou remove certificados.</p>
         )}
+
+        <button onClick={() => setRegistro('')}
+          className="inline-flex items-center gap-1.5 text-sm text-blue-700 dark:text-blue-300 hover:underline">
+          <History className="h-4 w-4" /> Registro de uso de todos os certificados
+        </button>
       </div>
+      )}
     </Modal>
   );
 }

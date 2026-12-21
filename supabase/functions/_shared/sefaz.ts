@@ -13,9 +13,14 @@
 // da conexão (renegociação TLS) e o servidor de eventos só aceita cifras CBC — o
 // Deno não faz nenhuma das duas. Secrets: SEFAZ_PONTE_URL e SEFAZ_PONTE_SEGREDO
 // (o mesmo segredo nas variáveis da Vercel).
+//
+// Todo uso do certificado é gravado em nf_certificado_uso (migration 267, D35)
+// por registrarUsoCertificado — quem abre a credencial e fala com a SEFAZ/ADN
+// registra o uso, com quem pediu (quemDaSessao) e o resultado.
 // ============================================================
 // deno-lint-ignore-file no-explicit-any
 import forge from 'npm:node-forge@1.3.1';
+import { claimsVerificados } from './auth-jwt.ts';
 
 export class ErroSefaz extends Error {
   constructor(public status: number, msg: string) { super(msg); }
@@ -243,6 +248,52 @@ export async function credencialDoCnpj(supabase: any, cnpj: string): Promise<(Cr
   return { ...lerPfx(deBase64(c.pfx_b64), c.senha || ''), uf: c.uf || 'SP' };
 }
 
+// ─── Registro de uso do certificado (migration 267, D35) ────────────────────
+export type FinalidadeUso = 'ciencia' | 'confirmacao' | 'consulta_xml' | 'nfse_distribuicao' | 'nfse_pdf'
+  | 'nfse_diagnostico' | 'cadastro' | 'remocao';
+
+/** Quem pediu o uso: usuário do portal ou o próprio sistema (cron, regra automática). */
+export interface QuemUsa { id?: string | null; nome?: string | null; tipo?: 'admin' | 'cliente' | 'sistema' | null }
+
+export const SISTEMA: QuemUsa = { id: null, nome: 'Sistema', tipo: 'sistema' };
+
+/** Usuário da sessão da requisição (sem sessão de usuário = sistema: cron/service_role). */
+export async function quemDaSessao(supabase: any, req: Request): Promise<QuemUsa> {
+  const c = await claimsVerificados(req);
+  const tipo = String(c?.cci_tipo || '');
+  if (!['admin', 'cliente'].includes(tipo)) return SISTEMA;
+  const id = c?.cci_usuario_id ? String(c.cci_usuario_id) : null;
+  let nome: string | null = null;
+  if (id) {
+    const { data } = await supabase.from('cci_usuarios_sistema').select('nome').eq('id', id).maybeSingle();
+    nome = data?.nome || null;
+  }
+  return { id, nome, tipo: tipo as 'admin' | 'cliente' };
+}
+
+/**
+ * Grava um uso do certificado. Nunca derruba a operação: falha de gravação só
+ * vai para o log da função (o uso em si já aconteceu).
+ */
+export async function registrarUsoCertificado(supabase: any, uso: {
+  cnpj?: string | null; raiz?: string | null; finalidade: FinalidadeUso; resultado: 'ok' | 'recusado' | 'erro';
+  quem?: QuemUsa | null; automatico?: boolean; clienteId?: string | null; nfId?: string | null;
+  nfseId?: string | null; chave?: string | null; detalhe?: string | null;
+}) {
+  const cnpj = soDigitos(uso.cnpj);
+  const raiz = soDigitos(uso.raiz) || cnpj.slice(0, 8);
+  if (raiz.length !== 8) { console.error('[registrarUsoCertificado] raiz inválida', uso.finalidade); return; }
+  const quem = uso.quem || SISTEMA;
+  const { error } = await supabase.from('nf_certificado_uso').insert({
+    raiz, cnpj: cnpj.length === 14 ? cnpj : null, cliente_id: uso.clienteId || null,
+    finalidade: uso.finalidade, resultado: uso.resultado, automatico: !!uso.automatico,
+    usuario_id: quem.id || null, usuario_nome: quem.nome || null, usuario_tipo: quem.tipo || null,
+    nf_manifestacao_id: uso.nfId || null, nfse_documento_id: uso.nfseId || null,
+    chave: uso.chave || null, detalhe: uso.detalhe ? String(uso.detalhe).slice(0, 500) : null,
+  });
+  if (error) console.error('[registrarUsoCertificado]', uso.finalidade, error.message);
+}
+
 async function bloqueado(supabase: any, cnpj: string) {
   const { data } = await supabase.from('nf_sefaz_bloqueio').select('bloqueado_ate').eq('cnpj', cnpj).maybeSingle();
   return data && new Date(data.bloqueado_ate).getTime() > Date.now() ? new Date(data.bloqueado_ate) : null;
@@ -269,14 +320,25 @@ async function evento(supabase: any, nfId: string, tipo: string, usuario: { id?:
  * Ciência passou dos 10 dias (596) → devolve prazo_vencido (a tela oferece a Confirmação).
  */
 export async function manifestar(supabase: any, nfId: string, tipoEvento: number,
-  usuario: { id?: string | null; nome?: string | null }, automatica = false) {
+  usuario: QuemUsa, automatica = false) {
   const nota = await carregarNota(supabase, nfId);
   const cred = await credencialDoCnpj(supabase, nota.empresa_cnpj);
   if (!cred) throw new ErroSefaz(400, `A CCI não tem o certificado digital desta empresa (raiz ${nota.empresa_cnpj.slice(0, 8)}).`);
   const ate = await bloqueado(supabase, nota.empresa_cnpj);
   if (ate) throw new ErroSefaz(429, `A SEFAZ pediu para esperar. Tente de novo depois das ${hora(ate)}.`);
 
-  const r = await enviarEvento(cred, nota.empresa_cnpj, nota.chave, tipoEvento);
+  const uso = {
+    cnpj: nota.empresa_cnpj, finalidade: (tipoEvento === EVENTO_CIENCIA ? 'ciencia' : 'confirmacao') as FinalidadeUso,
+    quem: automatica ? { ...SISTEMA, nome: usuario.nome || 'Ciência automática' } : usuario,
+    automatico: automatica, clienteId: nota.cliente_id, nfId, chave: nota.chave,
+  };
+  let r: Awaited<ReturnType<typeof enviarEvento>>;
+  try { r = await enviarEvento(cred, nota.empresa_cnpj, nota.chave, tipoEvento); }
+  catch (e) { await registrarUsoCertificado(supabase, { ...uso, resultado: 'erro', detalhe: (e as Error).message }); throw e; }
+  await registrarUsoCertificado(supabase, {
+    ...uso, resultado: r.ok ? 'ok' : 'recusado',
+    detalhe: r.ok ? `Protocolo ${r.protocolo || '—'}${r.cStat === '573' ? ' (evento já registrado)' : ''}` : `${r.cStat} ${r.xMotivo}`,
+  });
   if (r.cStat === '656') await bloquear(supabase, nota.empresa_cnpj, r.xMotivo);
   const nome = tipoEvento === EVENTO_CIENCIA ? 'Ciência' : 'Confirmação da Operação';
   if (!r.ok) {
@@ -294,7 +356,7 @@ export async function manifestar(supabase: any, nfId: string, tipoEvento: number
 }
 
 /** XML completo da nota na SEFAZ. null = ainda não disponível (com o motivo). */
-export async function baixarXml(supabase: any, nfId: string): Promise<{ xml: string | null; motivo: string; sem_certificado?: boolean }> {
+export async function baixarXml(supabase: any, nfId: string, quem: QuemUsa | null = null): Promise<{ xml: string | null; motivo: string; sem_certificado?: boolean }> {
   const nota = await carregarNota(supabase, nfId);
   const cred = await credencialDoCnpj(supabase, nota.empresa_cnpj);
   if (!cred) return { xml: null, sem_certificado: true, motivo: 'A CCI não tem o certificado digital desta empresa para buscar o XML na SEFAZ.' };
@@ -308,9 +370,17 @@ export async function baixarXml(supabase: any, nfId: string): Promise<{ xml: str
     return { xml: null, motivo: 'A SEFAZ foi consultada há menos de 1 minuto. Tente de novo daqui a pouco.' };
   }
 
-  const r = await consultarChave(cred, cred.uf, nota.empresa_cnpj, nota.chave);
-  if (r.cStat === '656') await bloquear(supabase, nota.empresa_cnpj, r.xMotivo);
+  const uso = { cnpj: nota.empresa_cnpj, finalidade: 'consulta_xml' as FinalidadeUso, quem, clienteId: nota.cliente_id, nfId, chave: nota.chave };
+  let r: Awaited<ReturnType<typeof consultarChave>>;
+  try { r = await consultarChave(cred, cred.uf, nota.empresa_cnpj, nota.chave); }
+  catch (e) { await registrarUsoCertificado(supabase, { ...uso, resultado: 'erro', detalhe: (e as Error).message }); throw e; }
   const completo = r.docs.find((d) => d.schema.startsWith('procNFe'));
+  // 137 = nenhum documento; 138 = documento localizado. Os demais são recusas.
+  await registrarUsoCertificado(supabase, {
+    ...uso, resultado: ['137', '138'].includes(r.cStat) ? 'ok' : 'recusado',
+    detalhe: `${r.cStat} ${r.xMotivo}${completo ? ' — XML completo baixado' : ''}`,
+  });
+  if (r.cStat === '656') await bloquear(supabase, nota.empresa_cnpj, r.xMotivo);
   const agora = new Date().toISOString();
   await gravarControle(supabase, nfId, {
     consulta_em: agora, consulta_resultado: `${r.cStat} ${r.xMotivo}`.slice(0, 300), ...(completo ? { xml_em: agora } : {}),
