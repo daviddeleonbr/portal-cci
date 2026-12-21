@@ -344,11 +344,8 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
   const avulsosDia = avulsos
     .filter(a => a.dia_pagamento === diaAtual && (!empresaFiltro || a.cliente_id === empresaFiltro))
     .map(a => ({ ...a, valor: Number(a.valor) || 0, empresaNome: nomeEmpresa.get(a.cliente_id) || '' }));
-  // saldo por conta na aba do dia (pagamentos do proprietário na conta também saem dela)
-  const extrasDia = new Map();
-  avulsosDia.filter(a => a.tipo === 'incluida_proprietario' && a.conta_pagamento)
-    .forEach(a => extrasDia.set(a.conta_pagamento, (extrasDia.get(a.conta_pagamento) || 0) + a.valor));
-  const saldoDia = { info: infoContas, salvar: ehAdmin ? contasInfo.salvarSaldo : null, extras: extrasDia };
+  // saldo atual por conta na aba do dia (só o informado; não desconta os pagamentos)
+  const saldoDia = { info: infoContas, salvar: ehAdmin ? contasInfo.salvarSaldo : null, hoje };
   const marcadasDia = lista.filter(t => t.st && t.dia === diaAtual && (!empresaFiltro || t.clienteId === empresaFiltro));
   const tituloRelatorio = empresaFiltro ? nomeEmpresa.get(empresaFiltro) : (multiEmpresa ? `Rede · ${empresas.length} empresas` : empresas?.[0]?.nome);
   const salvarAvulso = async (a) => {
@@ -1191,17 +1188,27 @@ function ModalMontarDia({ dia, cicloAte, proximoPagamento, titulos, hoje, multiE
   ];
   const inp = 'h-10 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100';
   const btn = 'inline-flex h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold disabled:opacity-50 sm:h-10';
+  // Conta e saldo de HOJE dela são obrigatórios; o envio passa por confirmação
+  const infoConta = conta ? contasInfo?.info.get(conta) : null;
+  const saldoOk = !!conta && saldoEhDeHoje(infoConta, hoje);
+  const faltando = !conta ? 'Escolha a conta bancária do pagamento.' : !saldoOk ? 'Informe o saldo de hoje da conta.' : null;
+  const [confirmando, setConfirmando] = useState(false);
+  const novos = escolhidos.filter(t => t.situacao === 'a_incluir').length;
 
-  return (
+  return (<>
     <Modal open onClose={onFechar} title={`Montar pagamento de ${dataBR(dia)}`} size="xl"
       footer={(
         <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-gray-700"><strong>{escolhidos.length}</strong> selecionado(s) · <strong className="tabular-nums">{formatCurrency(soma(escolhidos))}</strong></p>
+          <div>
+            <p className="text-sm text-gray-700"><strong>{escolhidos.length}</strong> selecionado(s) · <strong className="tabular-nums">{formatCurrency(soma(escolhidos))}</strong></p>
+            {faltando && escolhidos.length > 0 && <p className="text-xs font-semibold text-red-700">{faltando}</p>}
+          </div>
           <div className="flex flex-col-reverse gap-2 sm:flex-row">
             <button type="button" onClick={onFechar} className={`${btn} border border-gray-200 bg-white text-gray-700 hover:bg-gray-50`}>Cancelar</button>
-            <button type="button" disabled={salvando || !escolhidos.length} onClick={() => onConfirmar(escolhidos, conta.trim())}
+            <button type="button" disabled={salvando || !escolhidos.length || !!faltando} onClick={() => setConfirmando(true)}
+              title={faltando || undefined}
               className={`${btn} bg-blue-700 text-white hover:bg-blue-800`}>
-              {salvando ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Landmark className="h-4 w-4" aria-hidden="true" />}
+              <Landmark className="h-4 w-4" aria-hidden="true" />
               Marcar como pagamento de {dataBR(dia).slice(0, 5)}
             </button>
           </div>
@@ -1213,8 +1220,8 @@ function ModalMontarDia({ dia, cicloAte, proximoPagamento, titulos, hoje, multiE
           As que ainda não estão no banco ficam como <em>incluídas, aguardando autorização</em>.
           {noDia.length > 0 && <span className="block text-xs text-gray-600">{noDia.length} conta(s) já estão neste dia ({formatCurrency(soma(noDia))}).</span>}
         </p>
-        <CampoConta value={conta} onChange={setConta} sugestoes={contasSugeridas} contasInfo={contasInfo} total={soma(escolhidos)} id="conta-montar"
-          ajuda="Opcional. Vale para todas as contas marcadas; com “Não informar”, as que já estão no banco mantêm a conta atual." />
+        <CampoConta value={conta} onChange={setConta} sugestoes={contasSugeridas} contasInfo={contasInfo} id="conta-montar" hoje={hoje} exigirSaldo
+          ajuda="Obrigatória. Vale para todas as contas marcadas; informe o saldo de hoje da conta para poder marcar o pagamento." />
         <div className="inline-flex w-full rounded-xl bg-gray-100 p-1 sm:w-auto" role="tablist">
           {[['ciclo', 'Ciclo do dia'], ['periodo', 'Escolher período']].map(([k, r]) => (
             <button key={k} type="button" role="tab" aria-selected={modo === k} onClick={() => setModo(k)}
@@ -1293,10 +1300,19 @@ function ModalMontarDia({ dia, cicloAte, proximoPagamento, titulos, hoje, multiE
             })}
           </ul>
         )}
-        {erro && <p className="rounded-lg bg-red-50 p-2 text-sm text-red-700">Não foi possível salvar: {erro}</p>}
+        {erro && !confirmando && <p className="rounded-lg bg-red-50 p-2 text-sm text-red-700">Não foi possível salvar: {erro}</p>}
       </div>
     </Modal>
-  );
+
+    {/* Confirmação antes de gravar (irmão do modal: fora do transform dele) */}
+    {confirmando && (
+      <ModalConfirmarPagamento salvando={salvando} erro={erro} podeConfirmar={saldoOk}
+        pergunta={<>Marcar <strong>{escolhidos.length} conta(s)</strong> como pagamento de <strong>{diaSemana(dia).toLowerCase()}, {dataBR(dia)}</strong>?</>}
+        linhas={[['Total', formatCurrency(soma(escolhidos))], ['Conta', conta]]} contas={[conta]} contasInfo={contasInfo}
+        nota={novos > 0 ? <>{novos} conta(s) entram no banco como <em>incluídas, aguardando autorização</em>{novos < escolhidos.length ? `; ${escolhidos.length - novos} já estavam no banco e mudam para este dia` : ''}.</> : null}
+        onVoltar={() => setConfirmando(false)} onConfirmar={() => onConfirmar(escolhidos, conta.trim())} />
+    )}
+  </>);
 }
 
 // ─── Data de pagamento (incluir no banco / reprogramar) ──────
@@ -1316,6 +1332,7 @@ function ModalProgramar({ dados, hoje, salvando, erro, onFechar, onConfirmar, co
   const [modo, setModo] = useState(inicial ? 'data' : 'vencimento');
   const [data, setData] = useState(inicial || hoje);
   const [dataVencidos, setDataVencidos] = useState(hoje);
+  const [confirmando, setConfirmando] = useState(false);
   if (!dados) return null;
 
   const incluir = dados.acao === 'incluir';
@@ -1324,6 +1341,16 @@ function ModalProgramar({ dados, hoje, salvando, erro, onFechar, onConfirmar, co
   const passado = (modo === 'data' && data && data < hoje) || (comVencidos && dataVencidos && dataVencidos < hoje);
   const antecipa = modo === 'data' && data ? ts.filter(t => t.vencimentoEfetivo && data < t.vencimentoEfetivo).length : 0;
   const posterga = modo === 'data' && data ? ts.filter(t => t.vencimentoEfetivo && data > t.vencimentoEfetivo).length : 0;
+  // Conta obrigatória, com o saldo de HOJE informado. Títulos já em contas
+  // diferentes (todos com conta) podem manter a de cada um: aí vale o saldo de
+  // hoje de cada uma delas.
+  const podeManter = contasAtuais.length > 1 && contasAtuais.every(Boolean);
+  const contasUsadas = conta ? [conta] : podeManter ? contasAtuais : [];
+  const saldoOk = contasUsadas.length > 0 && contasUsadas.every(c => saldoEhDeHoje(contasInfo?.info.get(c), hoje));
+  const faltando = !contasUsadas.length ? 'Escolha a conta bancária do pagamento.' : !saldoOk ? (contasUsadas.length > 1 ? 'Informe o saldo de hoje de cada conta.' : 'Informe o saldo de hoje da conta.') : null;
+  const quandoTexto = modo === 'data'
+    ? (data ? `${diaSemana(data).toLowerCase()}, ${dataBR(data)}` : '')
+    : `no vencimento${comVencidos && dataVencidos ? ` (vencidos em ${dataBR(dataVencidos)})` : ''}`;
 
   const confirmar = () => {
     if (incluir) {
@@ -1348,18 +1375,19 @@ function ModalProgramar({ dados, hoje, salvando, erro, onFechar, onConfirmar, co
   const inp = 'h-10 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100';
   const btn = 'inline-flex h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold disabled:opacity-50 sm:h-10';
 
-  return (
+  return (<>
     <Modal open onClose={onFechar} title={incluir ? 'Incluir no banco' : 'Data e conta do pagamento'} size="sm"
-      footer={(
+      footer={(<>
+        {faltando && <p className="mb-2 text-xs font-semibold text-red-700">{faltando}</p>}
         <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button type="button" onClick={onFechar} className={`${btn} border border-gray-200 bg-white text-gray-700 hover:bg-gray-50`}>Cancelar</button>
-          <button type="button" disabled={salvando || dataInvalida} onClick={confirmar}
+          <button type="button" disabled={salvando || dataInvalida || !!faltando} onClick={() => setConfirmando(true)} title={faltando || undefined}
             className={`${btn} ${incluir ? 'bg-amber-400 text-gray-900 hover:bg-amber-500' : 'bg-blue-700 text-white hover:bg-blue-800'}`}>
-            {salvando ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : incluir ? <Landmark className="h-4 w-4" aria-hidden="true" /> : <CalendarClock className="h-4 w-4" aria-hidden="true" />}
+            {incluir ? <Landmark className="h-4 w-4" aria-hidden="true" /> : <CalendarClock className="h-4 w-4" aria-hidden="true" />}
             {incluir ? 'Marcar incluída no banco' : 'Salvar data'}
           </button>
         </div>
-      )}>
+      </>)}>
       <div className="space-y-3">
         <p className="text-sm text-gray-700">
           <strong>{ts.length}</strong> título(s) · <strong className="tabular-nums">{formatCurrency(soma(ts))}</strong>
@@ -1387,8 +1415,64 @@ function ModalProgramar({ dados, hoje, salvando, erro, onFechar, onConfirmar, co
           </div>
         )}
         {passado && <p className="flex items-center gap-1.5 text-xs text-amber-800"><AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" /> A data escolhida já passou.</p>}
-        <CampoConta value={conta} onChange={setConta} sugestoes={contasSugeridas} contasInfo={contasInfo} total={soma(ts)} id="conta-programar"
-          ajuda={contasAtuais.length > 1 ? 'Os títulos estão em contas diferentes: com “Não informar”, cada um mantém a sua.' : 'Por qual conta o banco vai pagar (opcional).'} />
+        <CampoConta value={conta} onChange={setConta} sugestoes={contasSugeridas} contasInfo={contasInfo} hoje={hoje} id="conta-programar" exigirSaldo
+          rotuloVazio={podeManter ? '— Manter a conta de cada título —' : undefined}
+          ajuda={podeManter ? 'Os títulos estão em contas diferentes: mantendo a de cada um, informe o saldo de hoje de cada conta.' : 'Obrigatória: por qual conta o banco vai pagar; informe o saldo de hoje dela.'} />
+        {!conta && podeManter && contasInfo && (
+          <div className="space-y-2">
+            {contasAtuais.map(c => (
+              <div key={c} className="rounded-lg border border-gray-200 p-2.5">
+                <p className="mb-1 text-xs font-semibold text-gray-800">{c}</p>
+                <SaldoConta conta={c} info={contasInfo.info.get(c)} hoje={hoje} exigido onSalvar={contasInfo.salvarSaldo} compacto />
+              </div>
+            ))}
+          </div>
+        )}
+        {erro && !confirmando && <p className="rounded-lg bg-red-50 p-2 text-sm text-red-700">Não foi possível salvar: {erro}</p>}
+      </div>
+    </Modal>
+
+    {confirmando && (
+      <ModalConfirmarPagamento titulo={incluir ? 'Confirmar inclusão no banco' : 'Confirmar data e conta'} salvando={salvando} erro={erro} podeConfirmar={saldoOk && !dataInvalida}
+        pergunta={incluir
+          ? <>Marcar <strong>{ts.length} título(s)</strong> como incluído(s) no banco, pagamento <strong>{quandoTexto}</strong>?</>
+          : <>Mudar o pagamento de <strong>{ts.length} título(s)</strong> para <strong>{quandoTexto}</strong>?</>}
+        linhas={[['Total', formatCurrency(soma(ts))], ['Conta', conta || 'a de cada título']]} contas={contasUsadas} contasInfo={contasInfo}
+        nota={incluir ? <>Ficam como <em>incluídas, aguardando autorização</em> do cliente.</> : null}
+        onVoltar={() => setConfirmando(false)} onConfirmar={confirmar} />
+    )}
+  </>);
+}
+
+// Janela de confirmação dos pagamentos (montar o dia, incluir no banco,
+// reprogramar): resumo + saldo de hoje de cada conta usada. Fica como irmã do
+// modal de origem (fora do transform dele) e só grava no "Confirmar".
+function ModalConfirmarPagamento({ titulo = 'Confirmar pagamento', pergunta, linhas = [], contas = [], contasInfo = null, nota = null, salvando, erro, podeConfirmar = true, onVoltar, onConfirmar }) {
+  const btn = 'inline-flex h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold disabled:opacity-50 sm:h-10';
+  const linha = (rot, val, cls = 'text-gray-900') => (
+    <div key={rot} className="flex justify-between gap-3"><dt className="text-gray-600">{rot}</dt><dd className={`text-right font-semibold tabular-nums ${cls}`}>{val}</dd></div>
+  );
+  return (
+    <Modal open onClose={salvando ? () => {} : onVoltar} title={titulo} size="sm"
+      footer={(
+        <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <button type="button" onClick={onVoltar} disabled={salvando} className={`${btn} border border-gray-200 bg-white text-gray-700 hover:bg-gray-50`}>Voltar</button>
+          <button type="button" disabled={salvando || !podeConfirmar} onClick={onConfirmar} className={`${btn} bg-blue-700 text-white hover:bg-blue-800`}>
+            {salvando ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
+            Confirmar
+          </button>
+        </div>
+      )}>
+      <div className="space-y-3 text-sm text-gray-700">
+        <p>{pergunta}</p>
+        <dl className="space-y-1.5 rounded-lg bg-gray-50 p-3 text-xs">
+          {linhas.map(([rot, val]) => linha(rot, val))}
+          {contas.map(c => {
+            const v = contasInfo?.info.get(c)?.saldo;
+            return linha(contas.length > 1 ? `Saldo de hoje · ${c}` : 'Saldo de hoje', formatCurrency(v), v < 0 ? 'text-red-700' : 'text-gray-900');
+          })}
+        </dl>
+        {nota && <p className="text-xs text-gray-600">{nota}</p>}
         {erro && <p className="rounded-lg bg-red-50 p-2 text-sm text-red-700">Não foi possível salvar: {erro}</p>}
       </div>
     </Modal>
@@ -1734,7 +1818,7 @@ function ModalAvulso({ inicial, empresas, empresaPadrao, dia, salvando, erro, on
             <InputData value={f.dia_pagamento} onChange={e => e.target.value && set('dia_pagamento', e.target.value)} titulo="Dia de pagamento" className={inp} />
           </div>
         </div>
-        {!ehDda && <CampoConta value={f.conta_pagamento} onChange={v => set('conta_pagamento', v)} sugestoes={contasSugeridas} contasInfo={contasInfo} total={lerValor(f.valor) || 0} id="conta-avulso" ajuda="Conta usada pelo proprietário (opcional)." />}
+        {!ehDda && <CampoConta value={f.conta_pagamento} onChange={v => set('conta_pagamento', v)} sugestoes={contasSugeridas} contasInfo={contasInfo} id="conta-avulso" ajuda="Conta usada pelo proprietário (opcional)." />}
         <label className="block"><span className={rot}>{ehDda ? 'Motivo de não pagar' : 'Observação (opcional)'}</span>
           <textarea value={f.motivo} onChange={e => set('motivo', e.target.value)} maxLength={500} rows={3}
             className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100"
@@ -1868,9 +1952,9 @@ function RelatorioImpressao({ dia, titulo, secoes, multiEmpresa }) {
 // Escolhe entre as contas bancárias do cadastro do cliente. Um valor antigo que
 // não está mais no cadastro continua aparecendo (marcado) para não se perder.
 // contasInfo (migração 265): { info: Map conta → {saldo, saldo_em, …}, favorita,
-// salvarSaldo(conta, v), favoritar(conta, sim) }. total = o que sai da conta
-// com este pagamento (mostra o saldo depois).
-function CampoConta({ value, onChange, sugestoes = [], id, ajuda, contasInfo = null, total = null }) {
+// salvarSaldo(conta, v), favoritar(conta, sim) }. exigirSaldo: conta obrigatória
+// e saldo tem que ser o de hoje (Montar pagamento do dia).
+function CampoConta({ value, onChange, sugestoes = [], id, ajuda, contasInfo = null, hoje = null, exigirSaldo = false, rotuloVazio }) {
   const opcoes = value && !sugestoes.includes(value) ? [...sugestoes, value] : sugestoes;
   const fav = contasInfo?.favorita || '';
   const [ocupado, setOcupado] = useState(false);
@@ -1896,41 +1980,48 @@ function CampoConta({ value, onChange, sugestoes = [], id, ajuda, contasInfo = n
       </div>
       <select id={id} value={value} onChange={e => onChange(e.target.value)}
         className="h-10 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100">
-        <option value="">— Não informar —</option>
+        <option value="">{rotuloVazio || (exigirSaldo ? '— Escolha a conta —' : '— Não informar —')}</option>
         {opcoes.map(c => <option key={c} value={c}>{c === fav ? '★ ' : ''}{c}{sugestoes.includes(c) ? '' : ' (fora do cadastro)'}</option>)}
       </select>
       {sugestoes.length === 0
         ? <p className="mt-1 text-[11px] text-amber-800">Nenhuma conta bancária no cadastro deste cliente. Cadastre em Clientes › Contas bancárias.</p>
         : ajuda && <p className="mt-1 text-[11px] text-gray-500">{ajuda}</p>}
       {erro && <p className="mt-1 text-[11px] text-red-700">Não foi possível salvar: {erro}</p>}
-      {contasInfo && value && <SaldoConta key={value} conta={value} info={contasInfo.info.get(value)} total={total} onSalvar={contasInfo.salvarSaldo} />}
+      {contasInfo && value && <SaldoConta key={value} conta={value} info={contasInfo.info.get(value)} hoje={hoje} exigido={exigirSaldo} onSalvar={contasInfo.salvarSaldo} />}
     </div>
   );
 }
 
-// Saldo atual da conta (informado à mão pela CCI) + quanto sobra depois do pagamento.
-function SaldoConta({ conta, info, total, onSalvar = null, rotuloDepois = 'Depois deste pagamento', compacto = false }) {
+// O saldo vale só no dia em que foi informado (a CCI informa todo dia).
+function saldoEhDeHoje(info, hoje) {
+  return info?.saldo != null && !!info.saldo_em && !!hoje && isoDate(new Date(info.saldo_em)) === hoje;
+}
+
+// Saldo atual da conta, informado à mão pela CCI (sem descontar pagamentos).
+// exigido: o saldo de hoje é obrigatório — sem ele já abre o campo, em branco.
+function SaldoConta({ conta, info, hoje = null, exigido = false, onSalvar = null, compacto = false }) {
   const saldo = info?.saldo ?? null;
-  const [editando, setEditando] = useState(false);
-  const [texto, setTexto] = useState(saldo != null ? String(saldo).replace('.', ',') : '');
+  const deHoje = saldoEhDeHoje(info, hoje);
+  const [editando, setEditando] = useState(exigido && !deHoje && !!onSalvar);
+  const [texto, setTexto] = useState(saldo != null && (deHoje || !exigido) ? String(saldo).replace('.', ',') : '');
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState(null);
   const salvar = async () => {
+    if (exigido && !texto.trim()) { setErro('Informe o saldo de hoje.'); return; }
     setOcupado(true); setErro(null);
     try {
       await onSalvar(conta, texto.trim() ? lerValor(texto) : null);
       setEditando(false);
-    } catch (e) { setErro(e.message); }
+    } catch (e) { setErro(`Não foi possível salvar: ${e.message}`); }
     finally { setOcupado(false); }
   };
-  const depois = saldo != null && total ? saldo - total : null;
   const quando = info?.saldo_em ? new Date(info.saldo_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
   const inp = 'h-9 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 text-sm tabular-nums focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100';
 
   if (editando) {
     return (
       <div className={`rounded-lg border border-gray-200 bg-gray-50 p-2.5 ${compacto ? '' : 'mt-2'}`}>
-        <label htmlFor={`saldo-${conta}`} className="mb-1 block text-[11px] font-semibold text-gray-700">Saldo atual da conta (R$)</label>
+        <label htmlFor={`saldo-${conta}`} className="mb-1 block text-[11px] font-semibold text-gray-700">Saldo de hoje da conta (R$){exigido ? ' · obrigatório' : ''}</label>
         <div className="flex gap-2">
           <input id={`saldo-${conta}`} value={texto} onChange={e => setTexto(e.target.value)} inputMode="decimal" placeholder="0,00" autoFocus
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); salvar(); } if (e.key === 'Escape') { e.stopPropagation(); setEditando(false); } }}
@@ -1941,30 +2032,25 @@ function SaldoConta({ conta, info, total, onSalvar = null, rotuloDepois = 'Depoi
           </button>
           <button type="button" onClick={() => setEditando(false)} className="h-9 shrink-0 rounded-lg border border-gray-200 bg-white px-3 text-sm font-semibold text-gray-700 hover:bg-gray-50">Cancelar</button>
         </div>
-        <p className="mt-1 text-[11px] text-gray-500">Em branco apaga o saldo. Pode ser negativo (ex.: -1.500,00).</p>
-        {erro && <p className="mt-1 text-[11px] text-red-700">Não foi possível salvar: {erro}</p>}
+        <p className="mt-1 text-[11px] text-gray-500">{exigido ? 'Saldo do banco hoje.' : 'Em branco apaga o saldo.'} Pode ser negativo (ex.: -1.500,00).</p>
+        {erro && <p className="mt-1 text-[11px] text-red-700">{erro}</p>}
       </div>
     );
   }
   return (
     <div className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs ${compacto ? '' : 'mt-2 rounded-lg bg-gray-50 px-3 py-2'}`}>
       {saldo == null ? (
-        <span className="text-gray-600">Saldo atual não informado.</span>
+        <span className={exigido ? 'font-semibold text-red-700' : 'text-gray-600'}>{exigido ? 'Informe o saldo de hoje da conta.' : 'Saldo atual não informado.'}</span>
       ) : (
         <span className="text-gray-700">
-          Saldo atual: <strong className={`tabular-nums ${saldo < 0 ? 'text-red-700' : 'text-gray-900'}`}>{formatCurrency(saldo)}</strong>
+          Saldo: <strong className={`tabular-nums ${saldo < 0 ? 'text-red-700' : 'text-gray-900'}`}>{formatCurrency(saldo)}</strong>
           {quando && <span className="text-gray-500"> · em {quando}{info?.saldo_por_nome ? ` por ${info.saldo_por_nome}` : ''}</span>}
-          {depois != null && (
-            <span className="block">
-              {rotuloDepois}: <strong className={`tabular-nums ${depois < 0 ? 'text-red-700' : 'text-emerald-700'}`}>{formatCurrency(depois)}</strong>
-              {depois < 0 && <span className="font-semibold text-red-700"> · saldo insuficiente</span>}
-            </span>
-          )}
+          {!deHoje && hoje && <span className={`block font-semibold ${exigido ? 'text-red-700' : 'text-amber-800'}`}>Não é o saldo de hoje{exigido ? ': informe o saldo de hoje.' : '.'}</span>}
         </span>
       )}
-      {onSalvar && <button type="button" onClick={() => { setTexto(saldo != null ? String(saldo).replace('.', ',') : ''); setEditando(true); }}
+      {onSalvar && <button type="button" onClick={() => { setTexto(saldo != null && (deHoje || !exigido) ? String(saldo).replace('.', ',') : ''); setEditando(true); }}
         className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:underline">
-        <Pencil className="h-3 w-3" aria-hidden="true" /> {saldo == null ? 'Informar saldo' : 'Atualizar saldo'}
+        <Pencil className="h-3 w-3" aria-hidden="true" /> {saldo == null || !deHoje ? 'Informar saldo de hoje' : 'Atualizar saldo'}
       </button>}
     </div>
   );
@@ -1982,15 +2068,14 @@ function ChipConta({ conta }) {
 // nenhuma informada) = lista única, como antes.
 function ListasPorConta({ titulo, titulos, vazio, listaProps, saldo = null }) {
   const grupos = cpService.agruparPorConta(titulos);
-  // Saldo atual da conta (migração 265) e quanto sobra depois dos pagamentos do dia nela
-  const linhaSaldo = (conta, itens) => (saldo && conta && (saldo.info.get(conta)?.saldo != null || saldo.salvar)
-    ? <SaldoConta key={conta} conta={conta} info={saldo.info.get(conta)} total={soma(itens) + (saldo.extras.get(conta) || 0)}
-        onSalvar={saldo.salvar} rotuloDepois="Depois dos pagamentos do dia" compacto />
+  // Saldo atual da conta (migração 265), só o informado
+  const linhaSaldo = (conta) => (saldo && conta && (saldo.info.get(conta)?.saldo != null || saldo.salvar)
+    ? <SaldoConta key={conta} conta={conta} info={saldo.info.get(conta)} hoje={saldo.hoje} onSalvar={saldo.salvar} compacto />
     : null);
   if (grupos.length <= 1) {
     const conta = grupos[0]?.conta;
     return <ListaTitulos titulo={titulo} subtitulo={conta ? `Conta do pagamento: ${conta}` : null} titulos={titulos}
-      agruparPorDia={false} vazio={vazio} ocultarConta={!!conta} aposCabecalho={linhaSaldo(conta, titulos)} {...listaProps} />;
+      agruparPorDia={false} vazio={vazio} ocultarConta={!!conta} aposCabecalho={linhaSaldo(conta)} {...listaProps} />;
   }
   return (
     <div className="space-y-3">
@@ -2000,7 +2085,7 @@ function ListasPorConta({ titulo, titulos, vazio, listaProps, saldo = null }) {
       </div>
       {grupos.map(g => (
         <ListaTitulos key={g.conta || '-'} titulo={g.conta ? `Conta ${g.conta}` : 'Conta não informada'} titulos={g.itens}
-          agruparPorDia={false} vazio="" ocultarConta aposCabecalho={linhaSaldo(g.conta, g.itens)} {...listaProps} />
+          agruparPorDia={false} vazio="" ocultarConta aposCabecalho={linhaSaldo(g.conta)} {...listaProps} />
       ))}
     </div>
   );

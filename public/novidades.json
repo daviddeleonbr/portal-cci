@@ -2,6 +2,25 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.59.0",
+      "data": "2026-12-21",
+      "resumo": "Contas a pagar: confirmação e saldo do dia obrigatório ao montar o pagamento, incluir no banco e mudar a data.",
+      "itens": [
+        {
+          "tipo": "melhoria",
+          "publico": "admin",
+          "titulo": "Confirmação antes de gravar o pagamento",
+          "descricao": "Ao montar o pagamento do dia, incluir no banco ou mudar a data e a conta, aparece um resumo (contas, total, data, conta bancária e saldo) para confirmar antes de gravar."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "admin",
+          "titulo": "Saldo do dia obrigatório",
+          "descricao": "Para montar o pagamento, incluir no banco ou mudar a data é preciso escolher a conta e informar o saldo dela no dia. O sistema mostra só o saldo informado, sem descontar os pagamentos."
+        }
+      ]
+    },
+    {
       "versao": "1.58.0",
       "data": "2026-12-17",
       "resumo": "Exportação Contábil: filtros Todos e Apenas mapeados.",
