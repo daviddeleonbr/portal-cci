@@ -59,6 +59,15 @@ export default function ClienteNotasFiscais() {
   const navigate = useNavigate();
 
   const [notas, setNotas] = useState([]);
+  // Prazo de manifestação de cada nota (90 dias, ou 20/35 para combustível — migration 269).
+  const [prazos, setPrazos] = useState(() => new Map());
+  useEffect(() => {
+    const ids = [...new Set(notas.map(n => n.cliente_id).filter(Boolean))];
+    if (!ids.length) { setPrazos(new Map()); return; }
+    let vivo = true;
+    nfService.prazosManifestacao(ids).then(m => { if (vivo) setPrazos(m); }).catch(() => { if (vivo) setPrazos(new Map()); });
+    return () => { vivo = false; };
+  }, [notas]);
   const [loading, setLoading] = useState(false);
   const [sincronizando, setSincronizando] = useState(false);
   const [lendoNota, setLendoNota] = useState(false);   // leitor do código de barras do DANFE
@@ -319,7 +328,7 @@ export default function ClienteNotasFiscais() {
             {/* Mobile: cards */}
             <div className="md:hidden space-y-2">
               {filtradas.map(n => (
-                <CardNota key={n.id} nota={n} onClick={() => navigate(`/cliente/webposto/financeiro/notas-fiscais/${n.id}`)} />
+                <CardNota key={n.id} nota={n} prazoInfo={prazos.get(n.id)} onClick={() => navigate(`/cliente/webposto/financeiro/notas-fiscais/${n.id}`)} />
               ))}
             </div>
 
@@ -347,7 +356,7 @@ export default function ClienteNotasFiscais() {
                         <td className="px-3 py-3">
                           <p className="text-[12.5px] font-medium text-gray-900 dark:text-gray-100 truncate max-w-[280px]" title={n.razao_social_fornecedor}>{n.razao_social_fornecedor || '—'}</p>
                           <p className="text-[10.5px] text-gray-400 dark:text-gray-500 font-mono">{n.cnpj_fornecedor || '—'}</p>
-                          <SeloPrazoManifestacao nota={n} className="mt-1" />
+                          <SeloPrazoManifestacao nota={n} info={prazos.get(n.id)} className="mt-1" />
                         </td>
                         <td className="px-3 py-3">
                           {(() => {
@@ -406,7 +415,7 @@ export default function ClienteNotasFiscais() {
   );
 }
 
-function CardNota({ nota, onClick }) {
+function CardNota({ nota, prazoInfo, onClick }) {
   const cfg = STATUS_PILLS[nota.status_portal] || STATUS_PILLS.pendente;
   return (
     <motion.button
@@ -423,7 +432,7 @@ function CardNota({ nota, onClick }) {
           {cfg.label}
         </span>
       </div>
-      <SeloPrazoManifestacao nota={nota} className="mb-1.5" />
+      <SeloPrazoManifestacao nota={nota} info={prazoInfo} className="mb-1.5" />
       <div className="flex items-center gap-3 text-[11px] text-gray-500 dark:text-gray-400 mb-1.5">
         <span className="inline-flex items-center gap-1">
           <Calendar className="h-3 w-3" />

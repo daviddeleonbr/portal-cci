@@ -39,6 +39,7 @@
 | D27 | Boa Vista e-extrato: credenciais só no servidor (função admin), vendas convertidas para o formato dos arquivos | Integração/segurança | 03/12/2026 |
 | D28 | Sync Webposto: o dia é a unidade de controle e a fila é do servidor (pg_cron), com no máx. 3 workers | Integração/infra | 09/12/2026 |
 | D29 | Painel de cartões: liquidados importados por dia no banco, em aberto ao vivo; taxa ÷ bruto; tipo aplicado na leitura | Produto/dados | 09/12/2026 |
+| D37 | Prazo de combustível (20/35 dias) reconhecido pelo fornecedor marcado pela CCI por rede, e não pelo NCM | Produto/dados | 21/12/2026 |
 | D36 | Alerta do prazo de manifestação: job diário no banco, 90 dias da emissão, aviso 5 dias antes ao cliente e à CCI | Produto/contratual | 21/12/2026 |
 | D35 | Registro de uso do certificado A1 em tabela só de inclusão, gravado pelas Edge Functions no momento do uso | Segurança/contratual | 21/12/2026 |
 | D34 | NFS-e de serviços pela Distribuição Nacional (ADN) com o A1 da raiz, na aba "Serviços" do Contas a pagar | Integração/produto | 21/12/2026 |
@@ -50,6 +51,13 @@
 ---
 
 ## 2. Decisões
+
+### D37 — Prazo de manifestação das notas de combustível (21/12/2026)
+
+- **Contexto:** o alerta da D36 usava os 90 dias gerais. Para os postos, a NF-e de combustível tem prazo próprio no Anexo II do Ajuste SINIEF 7/2005: Confirmação em 20 dias (operação interna) ou 35 (interestadual). Nem a Quality (`NOTA_MANIFESTACAO`) nem o Autosystem (`nfe_manifestacao`/`nfe_resumo`) mandam os itens da nota, e nenhuma nota tinha XML importado — não há NCM para reconhecer combustível.
+- **Decisão:** (1) reconhecer a nota de combustível pelo **fornecedor**: lista por rede de distribuidoras (raiz de CNPJ), marcada pela CCI na fila, com sugestão pelos nomes; (2) interna × interestadual pela UF do emitente (2 primeiros dígitos da chave) contra `clientes.estado`, e UF desconhecida conta como interna (o prazo mais curto, alerta mais cedo); (3) uma só regra de prazo, no banco (`nf_prazo_manifestacao_dias`), usada pelo job e pelo selo (via `nf_prazos_manifestacao`).
+- **Motivo:** distribuidoras são poucas por rede e a CCI as conhece; é confiável sem depender do XML.
+- **Consequências:** distribuidora não marcada cai nos 90 dias (a lista precisa ser mantida). Um fornecedor marcado que também vende outra coisa (ex.: lubrificante) terá todas as notas no prazo curto — erro para o lado seguro. Área incentivada (70 dias) e Desconhecimento (10/15) não tratados. Evidência: `supabase/migrations/269_nf_prazo_combustivel.sql`, `src/components/nf/ModalFornecedoresCombustivel.jsx`, `src/utils/nfManifestacao.js`.
 
 ### D36 — Alerta do prazo de manifestação (21/12/2026)
 

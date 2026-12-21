@@ -400,6 +400,65 @@ export async function salvarRegras({ chaveApiId = null, asRedeId = null, travarI
   if (error) throw new Error(error.message);
 }
 
+// ─── Prazo de manifestação e fornecedores de combustível (migration 269) ─────
+
+// Prazo das notas ainda com o cliente: Map nf_id → { prazo, prazo_dias, combustivel }.
+// 90 dias, ou 20/35 para fornecedor de combustível da rede (Anexo II).
+export async function prazosManifestacao(clienteIds) {
+  const ids = [...new Set((clienteIds || []).filter(Boolean))];
+  const mapa = new Map();
+  if (!ids.length) return mapa;
+  const { data, error } = await supabase.rpc('nf_prazos_manifestacao', { p_cliente_ids: ids });
+  if (error) throw error;
+  for (const r of data || []) mapa.set(r.nf_id, { prazo: r.prazo, prazo_dias: r.prazo_dias, combustivel: !!r.combustivel });
+  return mapa;
+}
+
+// Distribuidoras de combustível marcadas na rede (raiz de CNPJ).
+export async function listarFornecedoresCombustivel({ chaveApiId = null, asRedeId = null }) {
+  let q = supabase.from('nf_fornecedor_combustivel').select('cnpj_raiz, nome, criado_em, criado_por_nome').order('nome');
+  q = chaveApiId ? q.eq('chave_api_id', chaveApiId) : q.eq('as_rede_id', asRedeId);
+  const { data, error } = await q;
+  if (error) throw error;
+  return data || [];
+}
+
+// Inclui ou remove (incluir=false) uma distribuidora da rede. Só CCI; vai para a auditoria.
+export async function salvarFornecedorCombustivel({ chaveApiId = null, asRedeId = null, cnpj, nome, incluir }) {
+  const { error } = await supabase.rpc('nf_combustivel_fornecedor_salvar', {
+    p_chave_api_id: chaveApiId, p_as_rede_id: asRedeId, p_cnpj: cnpj, p_nome: nome || null, p_incluir: !!incluir,
+  });
+  if (error) throw new Error(error.message);
+}
+
+// Fornecedores das notas da rede no último ano (para marcar as distribuidoras),
+// agrupados por raiz de CNPJ, do que mais emitiu para o que menos.
+export async function listarFornecedoresDaRede({ chaveApiId = null, asRedeId = null }) {
+  const desde = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
+  const porRaiz = new Map();
+  for (let inicio = 0; ; inicio += 1000) {
+    let q = supabase.from('nf_manifestacao')
+      .select('cnpj_fornecedor, razao_social_fornecedor, cliente:clientes!inner(chave_api_id, as_rede_id)')
+      .gte('data_emissao', desde)
+      .order('id')
+      .range(inicio, inicio + 999);
+    q = chaveApiId ? q.eq('cliente.chave_api_id', chaveApiId) : q.eq('cliente.as_rede_id', asRedeId);
+    const { data, error } = await q;
+    if (error) throw error;
+    for (const n of data || []) {
+      const cnpj = String(n.cnpj_fornecedor || '').replace(/\D/g, '');
+      if (cnpj.length < 8) continue;
+      const raiz = cnpj.slice(0, 8);
+      const atual = porRaiz.get(raiz) || { cnpj_raiz: raiz, cnpj, nome: n.razao_social_fornecedor || '', notas: 0 };
+      atual.notas++;
+      if (!atual.nome && n.razao_social_fornecedor) atual.nome = n.razao_social_fornecedor;
+      porRaiz.set(raiz, atual);
+    }
+    if (!data || data.length < 1000) break;
+  }
+  return [...porRaiz.values()].sort((a, b) => b.notas - a.notas);
+}
+
 // ─── Embalagem lembrada pela rede (migration 262) ────────────
 
 // Última embalagem usada para o código de barras na rede do usuário.

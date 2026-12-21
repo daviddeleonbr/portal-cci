@@ -13,9 +13,10 @@ import { useNavigate } from 'react-router-dom';
 import {
   Loader2, AlertCircle, Search, RefreshCw,
   ChevronRight, ChevronDown, Building2, Paperclip,
-  CalendarRange, CloudDownload, AlertTriangle, FileDown, ShieldCheck, UserCheck, KeyRound,
+  CalendarRange, CloudDownload, AlertTriangle, FileDown, ShieldCheck, UserCheck, KeyRound, Fuel,
 } from 'lucide-react';
 import ModalCertificados from '../components/nf/ModalCertificados';
+import ModalFornecedoresCombustivel from '../components/nf/ModalFornecedoresCombustivel';
 import Toast from '../components/ui/Toast';
 import { useAdminSession } from '../hooks/useAuth';
 import { nivelAdmin } from '../services/usuariosSistemaService';
@@ -115,6 +116,7 @@ export default function AdminNfManifestacao() {
   const [regras, setRegras] = useState(null);
   const [salvandoRegras, setSalvandoRegras] = useState(false);
   const [verCertificados, setVerCertificados] = useState(false);
+  const [verCombustivel, setVerCombustivel] = useState(false);
   const [toast, setToast] = useState(null);
   const ehN3 = nivelAdmin(useAdminSession()?.usuario) === 3;
 
@@ -449,6 +451,11 @@ export default function AdminNfManifestacao() {
                     className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500" />
                   Ciência automática na SEFAZ
                 </label>
+                <button onClick={() => setVerCombustivel(true)}
+                  className="inline-flex items-center gap-1.5 text-blue-700 dark:text-blue-300 hover:underline"
+                  title="Distribuidoras de combustível da rede: as notas delas têm prazo de manifestação de 20/35 dias">
+                  <Fuel className="h-3.5 w-3.5" /> Fornecedores de combustível
+                </button>
                 {regras.atualizado_por_nome && (
                   <span className="text-[11px] text-gray-400">alterado por {regras.atualizado_por_nome} em {fmtDataHora(regras.atualizado_em)}</span>
                 )}
@@ -713,6 +720,10 @@ export default function AdminNfManifestacao() {
       </AbasPagina>
 
       <ModalCertificados open={verCertificados} onClose={() => setVerCertificados(false)} podeEditar={ehN3} onToast={setToast} />
+      {redeSel && (
+        <ModalFornecedoresCombustivel open={verCombustivel} onClose={() => setVerCombustivel(false)} onToast={setToast}
+          rede={{ chaveApiId: redeSel.chaveApiId || null, asRedeId: redeSel.asRedeId || null }} />
+      )}
       {toast && <Toast tipo={toast.tipo} mensagem={toast.mensagem} onClose={() => setToast(null)} />}
     </div>
   );

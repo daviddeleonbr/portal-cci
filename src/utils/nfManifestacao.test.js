@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   validadeParaData, dataParaValidade, abaDaNota, lancadaSemEntradaNoErp, paraCsv, linhaExportacao,
-  prazoManifestacao, alertaPrazoManifestacao,
+  prazoManifestacao, alertaPrazoManifestacao, pareceDistribuidora,
 } from './nfManifestacao';
 
 describe('validadeParaData', () => {
@@ -88,11 +88,34 @@ describe('prazoManifestacao / alertaPrazoManifestacao', () => {
     expect(alertaPrazoManifestacao(base, '2026-12-30').texto).toBe('Prazo de manifestação vence hoje');
     expect(alertaPrazoManifestacao(base, '2027-01-02')).toMatchObject({ vencido: true, texto: 'Prazo de manifestação venceu em 30/12' });
   });
+  it('nota de combustível usa o prazo do banco (20/35 dias) e diz que é combustível', () => {
+    const base = { status_portal: 'pendente', data_emissao: '2026-12-01', situacao_manifestacao: 0 };
+    expect(prazoManifestacao('2026-12-01', '2026-12-16', 20)).toEqual({ prazo: '2026-12-21', dias: 5 });
+    expect(alertaPrazoManifestacao(base, '2026-12-16', { prazo_dias: 20, combustivel: true }))
+      .toMatchObject({ dias: 5, combustivel: true, texto: 'Prazo de manifestação (combustível) vence em 5 dias (21/12)' });
+    expect(alertaPrazoManifestacao(base, '2026-12-16', { prazo_dias: 35, combustivel: true })).toBeNull();   // 20 dias
+    expect(alertaPrazoManifestacao(base, '2026-12-16')).toBeNull();                                          // 90 dias
+  });
   it('não alerta nota enviada/lançada nem já manifestada no ERP', () => {
     const base = { data_emissao: '2026-10-01', situacao_manifestacao: 0 };
     expect(alertaPrazoManifestacao({ ...base, status_portal: 'enviada' }, '2026-12-29')).toBeNull();
     expect(alertaPrazoManifestacao({ ...base, status_portal: 'lancada' }, '2026-12-29')).toBeNull();
     expect(alertaPrazoManifestacao({ ...base, status_portal: 'devolvida' }, '2026-12-29')).not.toBeNull();
     expect(alertaPrazoManifestacao({ ...base, status_portal: 'pendente', situacao_manifestacao: 1 }, '2026-12-29')).toBeNull();
+  });
+});
+
+describe('pareceDistribuidora', () => {
+  it('reconhece nomes típicos de distribuidora de combustível', () => {
+    expect(pareceDistribuidora('RAIZEN S.A.')).toBe(true);
+    expect(pareceDistribuidora('Vibra Energia S.A')).toBe(true);
+    expect(pareceDistribuidora('ALESAT COMBUSTIVEIS S.A.')).toBe(true);
+    expect(pareceDistribuidora('Ipiranga Produtos de Petróleo S.A.')).toBe(true);
+    expect(pareceDistribuidora('Distribuidora de Bebidas Sul Ltda')).toBe(true);   // só sugestão: a CCI decide
+  });
+  it('não marca fornecedor comum', () => {
+    expect(pareceDistribuidora('Ambev S.A.')).toBe(false);
+    expect(pareceDistribuidora('Souza Cruz Ltda')).toBe(false);
+    expect(pareceDistribuidora('')).toBe(false);
   });
 });
