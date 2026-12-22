@@ -546,7 +546,7 @@ export default function PainelContasPagarBpo({ tipo, empresas, redeId = null, eh
                 <AbaServicosBpo empresas={empresas} empresaFiltro={empresaFiltro} busca={busca} multiEmpresa={multiEmpresa}
                   chaveApiId={tipo === 'webposto' ? empresas?.[0]?.chave_api_id || null : null}
                   asRedeId={tipo === 'autosystem' ? redeId || empresas?.[0]?.as_rede_id || null : null}
-                  onContagem={setContServicos} />
+                  ehAdmin={ehAdmin} usuarioNome={usuarioNome} onContagem={setContServicos} />
               )}
               {aba === 'recorrentes' && (
                 <p className="p-3 text-sm text-gray-600 sm:p-4">

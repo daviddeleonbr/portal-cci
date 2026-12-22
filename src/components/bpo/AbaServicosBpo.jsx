@@ -2,14 +2,18 @@
 // rede são TOMADORAS, trazidas da Distribuição Nacional da Receita (ADN) pela
 // Edge nfse-sync com o certificado A1 da raiz do CNPJ. Mês de emissão, busca,
 // prestador e situação; XML (do banco) e PDF (DANFSe, pela Receita).
+// Etiquetas por nota (migration 270): "Lançado no sistema", "Sem boleto"…;
+// CCI e cliente marcam, só a CCI mexe no catálogo.
 // Fica dentro do painel da aba (AbasPagina): busca e empresa vêm do painel.
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Copy, FileCode2, FileText, Loader2, RefreshCw,
+  AlertTriangle, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Copy, FileCode2, FileText, Loader2, RefreshCw, Settings2,
 } from 'lucide-react';
 import * as nfseService from '../../services/nfseService';
 import { formatCurrency } from '../../utils/format';
+import { alternarNoMapa, filtrarPorEtiqueta } from '../../utils/etiquetasNfse';
+import { ChipEtiqueta, ModalGerenciarEtiquetas, SeletorEtiquetas } from './EtiquetasNfse';
 
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const soDigitos = (v) => String(v ?? '').replace(/\D/g, '');
@@ -32,7 +36,10 @@ function ChipSituacaoNfse({ s }) {
   return <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700 ring-1 ring-red-200">{s === 'substituida' ? 'Substituída' : 'Cancelada'}</span>;
 }
 
-export default function AbaServicosBpo({ empresas = [], empresaFiltro = '', busca = '', multiEmpresa = false, chaveApiId = null, asRedeId = null, onContagem }) {
+const VAZIO = new Set();
+const COLUNAS = 'md:grid-cols-[minmax(0,1fr)_7rem_6rem_7rem_6rem_10.5rem]';
+
+export default function AbaServicosBpo({ empresas = [], empresaFiltro = '', busca = '', multiEmpresa = false, chaveApiId = null, asRedeId = null, ehAdmin = false, usuarioNome = '', onContagem }) {
   const hoje = new Date();
   const [mes, setMes] = useState(`${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}`);
   const [notas, setNotas] = useState([]);
@@ -47,6 +54,12 @@ export default function AbaServicosBpo({ empresas = [], empresaFiltro = '', busc
   const [baixando, setBaixando] = useState(null); // `${id}:xml|pdf`
   const [erroBaixar, setErroBaixar] = useState(null);
   const [copiada, setCopiada] = useState(null);
+  const [etiquetas, setEtiquetas] = useState([]);
+  const [mapaEtq, setMapaEtq] = useState(new Map()); // documento_id → Set(etiqueta_id)
+  const [filtroEtq, setFiltroEtq] = useState(''); // '' | 'sem' | 'com:<id>' | 'nao:<id>'
+  const [gravandoEtq, setGravandoEtq] = useState(new Set()); // notas com gravação em curso
+  const [erroEtq, setErroEtq] = useState(null);
+  const [gerenciarEtq, setGerenciarEtq] = useState(false);
 
   const ids = useMemo(() => (empresaFiltro ? [empresaFiltro] : empresas.map(e => e.id)), [empresaFiltro, empresas]);
   const chaveIds = ids.join(',');
@@ -59,7 +72,8 @@ export default function AbaServicosBpo({ empresas = [], empresaFiltro = '', busc
         nfseService.listarNotas({ clienteIds: ids, de: `${mes}-01`, ate: ultimoDia(mes) }),
         nfseService.situacaoSync(ids),
       ]);
-      setNotas(ns); setSync(st);
+      const mapa = await nfseService.listarEtiquetasDasNotas(ns.map(n => n.id));
+      setNotas(ns); setSync(st); setMapaEtq(mapa);
     } catch (e) { setErro(e.message); }
     finally { setCarregando(false); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -67,17 +81,55 @@ export default function AbaServicosBpo({ empresas = [], empresaFiltro = '', busc
   useEffect(() => { carregar(); }, [carregar]);
   useEffect(() => { setPrestador(''); }, [mes, chaveIds]);
 
+  const carregarEtiquetas = useCallback(async () => {
+    try { setEtiquetas(await nfseService.listarEtiquetas()); }
+    catch (e) { setErroEtq(e.message); }
+  }, []);
+  useEffect(() => { carregarEtiquetas(); }, [carregarEtiquetas]);
+  const etiquetaPorId = useMemo(() => new Map(etiquetas.map(e => [e.id, e])), [etiquetas]);
+  // filtro de uma etiqueta que foi excluída volta para "todas"
+  useEffect(() => {
+    const id = filtroEtq.split(':')[1];
+    if (id && etiquetas.length && !etiquetaPorId.has(id)) setFiltroEtq('');
+  }, [filtroEtq, etiquetas.length, etiquetaPorId]);
+
+  // Marca/desmarca já na tela; desfaz se o banco recusar
+  const alternarEtiqueta = async (n, etiquetaId, ligar) => {
+    setErroEtq(null);
+    setMapaEtq(m => alternarNoMapa(m, n.id, etiquetaId, ligar));
+    setGravandoEtq(s => new Set(s).add(n.id));
+    try {
+      await (ligar ? nfseService.aplicarEtiqueta(n, etiquetaId, usuarioNome) : nfseService.retirarEtiqueta(n, etiquetaId));
+    } catch (e) {
+      setMapaEtq(m => alternarNoMapa(m, n.id, etiquetaId, !ligar));
+      setErroEtq(`Não foi possível ${ligar ? 'marcar' : 'retirar'} a etiqueta: ${e.message}`);
+    } finally {
+      setGravandoEtq(s => { const x = new Set(s); x.delete(n.id); return x; });
+    }
+  };
+  // Catálogo mudou (CCI): recarrega e tira das notas as etiquetas excluídas
+  const aposMudarCatalogo = async () => {
+    const lista = await nfseService.listarEtiquetas();
+    setEtiquetas(lista);
+    const vivas = new Set(lista.map(e => e.id));
+    setMapaEtq(m => {
+      const novo = new Map();
+      m.forEach((set, doc) => { const f = new Set([...set].filter(id => vivas.has(id))); if (f.size) novo.set(doc, f); });
+      return novo;
+    });
+  };
+
   // Filtros: busca (prestador, CNPJ, número, chave, serviço) → prestador → situação
   const filtradas = useMemo(() => {
     const b = semAcento(busca.trim());
     const bDig = soDigitos(busca);
-    return notas.filter(n => {
+    return filtrarPorEtiqueta(notas, mapaEtq, filtroEtq).filter(n => {
       if (prestador && n.prestador_cnpj !== prestador) return false;
       if (!b) return true;
       return semAcento(n.prestador_nome).includes(b) || semAcento(n.descricao_servico).includes(b) || semAcento(n.municipio).includes(b)
         || (bDig && (soDigitos(n.prestador_cnpj).includes(bDig) || String(n.numero || '').includes(bDig) || n.chave.includes(bDig)));
     });
-  }, [notas, busca, prestador]);
+  }, [notas, busca, prestador, mapaEtq, filtroEtq]);
   const contagem = {
     todas: filtradas.length,
     normal: filtradas.filter(n => n.situacao === 'normal').length,
@@ -143,6 +195,32 @@ export default function AbaServicosBpo({ empresas = [], empresaFiltro = '', busc
               {prestadores.map(([cnpj, nome]) => <option key={cnpj} value={cnpj}>{nome}</option>)}
             </select>
           </div>
+          <div className="min-w-0 sm:w-60">
+            <label htmlFor="nfse-etiqueta" className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-gray-600">Etiqueta</label>
+            <div className="flex gap-1.5">
+              <select id="nfse-etiqueta" value={filtroEtq} onChange={e => setFiltroEtq(e.target.value)}
+                className="h-9 w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 text-sm">
+                <option value="">Todas as notas</option>
+                <option value="sem">Sem nenhuma etiqueta</option>
+                {etiquetas.length > 0 && (
+                  <optgroup label="Com a etiqueta">
+                    {etiquetas.map(e => <option key={e.id} value={`com:${e.id}`}>{e.nome}</option>)}
+                  </optgroup>
+                )}
+                {etiquetas.length > 0 && (
+                  <optgroup label="Ainda sem a etiqueta">
+                    {etiquetas.map(e => <option key={e.id} value={`nao:${e.id}`}>Sem “{e.nome}”</option>)}
+                  </optgroup>
+                )}
+              </select>
+              {ehAdmin && (
+                <button type="button" onClick={() => setGerenciarEtq(true)} title="Gerenciar etiquetas" aria-label="Gerenciar etiquetas"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-600 hover:bg-gray-50">
+                  <Settings2 className="h-4 w-4" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {SITUACOES.map(([k, r]) => (
@@ -187,6 +265,7 @@ export default function AbaServicosBpo({ empresas = [], empresaFiltro = '', busc
         </div>
       )}
       {erro && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{erro}</p>}
+      {erroEtq && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{erroEtq}</p>}
 
       {/* Lista */}
       {carregando ? (
@@ -200,15 +279,19 @@ export default function AbaServicosBpo({ empresas = [], empresaFiltro = '', busc
         <p className="rounded-lg bg-gray-50 px-4 py-10 text-center text-sm text-gray-600">Nenhuma nota de serviço neste mês com esses filtros.</p>
       ) : (
         <ul className="divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200">
-          <li className="hidden bg-gray-50 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-gray-600 md:grid md:grid-cols-[minmax(0,1fr)_7rem_6rem_7rem_6rem_8.5rem] md:gap-3">
+          <li className={`hidden bg-gray-50 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-gray-600 md:grid ${COLUNAS} md:gap-3`}>
             <span>Prestador</span><span>Nº NFS-e</span><span>Emissão</span><span className="text-right">Valor</span><span>Situação</span><span className="text-right">Ações</span>
           </li>
           {visiveis.map(n => {
             const abrir = aberta === n.id;
+            const marcadas = mapaEtq.get(n.id) || VAZIO;
+            const chips = [...marcadas].map(id => etiquetaPorId.get(id)).filter(Boolean)
+              .sort((a, b) => (a.ordem - b.ordem) || a.nome.localeCompare(b.nome));
             return (
               <li key={n.id} className={n.situacao !== 'normal' ? 'bg-red-50/30' : ''}>
-                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-3 py-2.5 md:grid-cols-[minmax(0,1fr)_7rem_6rem_7rem_6rem_8.5rem]">
-                  <button type="button" onClick={() => setAberta(abrir ? null : n.id)} aria-expanded={abrir} className="min-w-0 text-left">
+                <div className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-3 py-2.5 ${COLUNAS}`}>
+                  <div className="min-w-0">
+                  <button type="button" onClick={() => setAberta(abrir ? null : n.id)} aria-expanded={abrir} className="block w-full min-w-0 text-left">
                     <span className="flex items-center gap-1 text-sm font-semibold text-gray-900">
                       <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-gray-400 transition ${abrir ? 'rotate-180' : ''}`} aria-hidden="true" />
                       <span className="truncate">{n.prestador_nome || 'Prestador sem nome'}</span>
@@ -217,12 +300,20 @@ export default function AbaServicosBpo({ empresas = [], empresaFiltro = '', busc
                       {[fmtCnpj(n.prestador_cnpj), multiEmpresa ? nomeEmpresa.get(n.cliente_id) : null, n.descricao_servico].filter(Boolean).join(' · ')}
                     </span>
                   </button>
+                  {chips.length > 0 && (
+                    <span className="mt-1 flex flex-wrap gap-1 pl-[1.125rem]">
+                      {chips.map(e => <ChipEtiqueta key={e.id} etiqueta={e} onRetirar={() => alternarEtiqueta(n, e.id, false)} />)}
+                    </span>
+                  )}
+                  </div>
                   <span className="text-right text-sm font-semibold tabular-nums text-gray-900 md:hidden">{formatCurrency(valorNota(n))}</span>
                   <span className="text-xs tabular-nums text-gray-700 md:text-sm"><span className="md:hidden">Nº </span>{n.numero || '—'}</span>
                   <span className="text-right text-xs tabular-nums text-gray-700 md:text-left md:text-sm">{dataBR(n.data_emissao)}</span>
                   <span className="hidden text-right text-sm font-semibold tabular-nums text-gray-900 md:block">{formatCurrency(valorNota(n))}</span>
                   <span><ChipSituacaoNfse s={n.situacao} /></span>
                   <span className="flex justify-end gap-1">
+                    <SeletorEtiquetas etiquetas={etiquetas} marcadas={marcadas} ocupado={gravandoEtq.has(n.id)}
+                      onAlternar={(id, ligar) => alternarEtiqueta(n, id, ligar)} ehAdmin={ehAdmin} onGerenciar={() => setGerenciarEtq(true)} />
                     <button type="button" onClick={() => baixar(n, 'xml')} disabled={!!baixando} className={btnAcao} title="Baixar o XML">
                       {baixando === `${n.id}:xml` ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" /> : <FileCode2 className="h-3 w-3" aria-hidden="true" />} XML
                     </button>
@@ -258,6 +349,10 @@ export default function AbaServicosBpo({ empresas = [], empresaFiltro = '', busc
             );
           })}
         </ul>
+      )}
+
+      {ehAdmin && (
+        <ModalGerenciarEtiquetas open={gerenciarEtq} onClose={() => setGerenciarEtq(false)} etiquetas={etiquetas} onMudou={aposMudarCatalogo} />
       )}
     </div>
   );

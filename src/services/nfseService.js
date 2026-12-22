@@ -85,3 +85,65 @@ export async function baixarPdf(nota) {
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   baixar(new Blob([bytes], { type: 'application/pdf' }), nomeArquivo(nota, 'pdf'));
 }
+
+// ─── Etiquetas (migration 270) ───────────────────────────────
+// Catálogo global (só a CCI edita) + etiquetas aplicadas em cada nota.
+const COLS_ETIQUETA = 'id, nome, cor, ordem';
+
+export async function listarEtiquetas() {
+  const { data, error } = await supabase.from('nfse_etiqueta').select(COLS_ETIQUETA)
+    .order('ordem').order('nome');
+  if (error) throw error;
+  return data || [];
+}
+
+const erroNomeDuplicado = (error) => (error?.code === '23505' ? new Error('Já existe uma etiqueta com esse nome.') : error);
+
+export async function criarEtiqueta({ nome, cor, ordem = 0 }) {
+  const { data, error } = await supabase.from('nfse_etiqueta')
+    .insert({ nome: String(nome || '').trim(), cor, ordem }).select(COLS_ETIQUETA).single();
+  if (error) throw erroNomeDuplicado(error);
+  return data;
+}
+
+export async function atualizarEtiqueta(id, { nome, cor }) {
+  const { data, error } = await supabase.from('nfse_etiqueta')
+    .update({ nome: String(nome || '').trim(), cor }).eq('id', id).select(COLS_ETIQUETA).single();
+  if (error) throw erroNomeDuplicado(error);
+  return data;
+}
+
+export async function excluirEtiqueta(id) {
+  const { error } = await supabase.from('nfse_etiqueta').delete().eq('id', id);
+  if (error) throw error;
+}
+
+// Etiquetas aplicadas nas notas informadas → Map(documento_id → Set(etiqueta_id))
+export async function listarEtiquetasDasNotas(documentoIds = []) {
+  const mapa = new Map();
+  const LOTE = 200; // .in() vai na URL
+  for (let i = 0; i < documentoIds.length; i += LOTE) {
+    const { data, error } = await supabase.from('nfse_documento_etiqueta')
+      .select('documento_id, etiqueta_id').in('documento_id', documentoIds.slice(i, i + LOTE));
+    if (error) throw error;
+    (data || []).forEach(r => {
+      if (!mapa.has(r.documento_id)) mapa.set(r.documento_id, new Set());
+      mapa.get(r.documento_id).add(r.etiqueta_id);
+    });
+  }
+  return mapa;
+}
+
+export async function aplicarEtiqueta(nota, etiquetaId, usuarioNome = '') {
+  const { error } = await supabase.from('nfse_documento_etiqueta').insert({
+    documento_id: nota.id, etiqueta_id: etiquetaId, cliente_id: nota.cliente_id,
+    criado_por_nome: usuarioNome || null,
+  });
+  if (error && error.code !== '23505') throw error; // já aplicada = ok
+}
+
+export async function retirarEtiqueta(nota, etiquetaId) {
+  const { error } = await supabase.from('nfse_documento_etiqueta').delete()
+    .eq('documento_id', nota.id).eq('etiqueta_id', etiquetaId);
+  if (error) throw error;
+}

@@ -233,7 +233,8 @@ export async function anexarArquivo(pendenciaId, arquivo, { respostaId = null } 
   if (up.error) throw new Error(`Falha no envio de "${arquivo.name}": ${up.error.message}`);
   const { data, error } = await supabase.from('cci_pendencia_anexo').insert({
     pendencia_id: pendenciaId, resposta_id: respostaId,
-    nome: String(file.name || 'arquivo').slice(0, 200), // só exibição; o caminho é um uuid storage_path: path, mime: tipo, tamanho: file.size,
+    nome: String(file.name || 'arquivo').slice(0, 200), // só exibição; o caminho é um uuid
+    storage_path: path, mime: tipo, tamanho: file.size,
   }).select(COLS_ANEXO).single();
   if (error) {
     await supabase.storage.from(BUCKET_ANEXOS).remove([path]).catch(() => {});
