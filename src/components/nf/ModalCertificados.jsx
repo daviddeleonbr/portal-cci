@@ -1,6 +1,6 @@
 // Certificados digitais A1 das empresas (Fase 4, migration 264). Um por raiz de
 // CNPJ (vale para a matriz e as filiais). O arquivo e a senha vão para o Vault no
-// servidor (Edge nf-sefaz) e nunca voltam ao navegador. Só admin N3 envia/remove.
+// servidor (Edge nf-sefaz) e nunca voltam ao navegador. Admin N2 ou N3 envia; só N3 remove.
 // "Registro de uso" mostra cada uso do certificado (migration 267, D35).
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -12,7 +12,7 @@ import * as nfService from '../../services/notaManifestacaoService';
 const UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO'];
 const fmtCnpj = (c) => String(c || '').replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
 
-export default function ModalCertificados({ open, onClose, podeEditar, onToast }) {
+export default function ModalCertificados({ open, onClose, podeIncluir, podeRemover, onToast }) {
   const [lista, setLista] = useState([]);
   const [ponte, setPonte] = useState(null);
   const [carregando, setCarregando] = useState(false);
@@ -99,7 +99,7 @@ export default function ModalCertificados({ open, onClose, podeEditar, onToast }
                   <button onClick={() => setRegistro(c.raiz)} className="p-2 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-white/[0.06]" aria-label="Registro de uso do certificado" title="Registro de uso">
                     <History className="h-4 w-4" />
                   </button>
-                  {podeEditar && (
+                  {podeRemover && (
                     <button onClick={() => remover(c)} className="p-2 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10" aria-label="Remover certificado">
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -110,7 +110,7 @@ export default function ModalCertificados({ open, onClose, podeEditar, onToast }
           </ul>
         )}
 
-        {podeEditar ? (
+        {podeIncluir ? (
           <div className="rounded-lg border border-gray-200 dark:border-white/10 p-3 space-y-2">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Enviar certificado (novo ou renovação)</p>
             <div className="flex flex-wrap items-center gap-2">
@@ -133,7 +133,7 @@ export default function ModalCertificados({ open, onClose, podeEditar, onToast }
             <p className="text-[11px] text-gray-500 dark:text-gray-400">O arquivo e a senha ficam guardados cifrados no servidor e não aparecem mais em nenhuma tela.</p>
           </div>
         ) : (
-          <p className="text-[12px] text-gray-500 dark:text-gray-400">Só administrador N3 envia ou remove certificados.</p>
+          <p className="text-[12px] text-gray-500 dark:text-gray-400">Só administrador N2 ou N3 envia certificados.</p>
         )}
 
         <button onClick={() => setRegistro('')}

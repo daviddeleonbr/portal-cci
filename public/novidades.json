@@ -2,6 +2,19 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.66.0",
+      "data": "2026-12-22",
+      "resumo": "Administradores N2 também enviam certificados digitais.",
+      "itens": [
+        {
+          "tipo": "melhoria",
+          "publico": "admin",
+          "titulo": "Quem envia certificados A1",
+          "descricao": "Administradores N2 e N3 podem enviar certificados digitais das empresas (novo ou renovação). Remover um certificado continua só com o N3. A regra também é conferida no banco de dados."
+        }
+      ]
+    },
+    {
       "versao": "1.65.0",
       "data": "2026-12-22",
       "resumo": "Etiquetas nas notas de serviço.",

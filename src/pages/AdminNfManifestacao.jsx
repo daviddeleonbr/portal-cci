@@ -118,7 +118,9 @@ export default function AdminNfManifestacao() {
   const [verCertificados, setVerCertificados] = useState(false);
   const [verCombustivel, setVerCombustivel] = useState(false);
   const [toast, setToast] = useState(null);
-  const ehN3 = nivelAdmin(useAdminSession()?.usuario) === 3;
+  const nivel = nivelAdmin(useAdminSession()?.usuario);
+  const ehN3 = nivel === 3;
+  const ehN2ouN3 = nivel === 2 || nivel === 3; // incluir certificado A1
 
   const toggleEmpresa = (id) => setExpandidos(prev => {
     const s = new Set(prev);
@@ -719,7 +721,7 @@ export default function AdminNfManifestacao() {
         )}
       </AbasPagina>
 
-      <ModalCertificados open={verCertificados} onClose={() => setVerCertificados(false)} podeEditar={ehN3} onToast={setToast} />
+      <ModalCertificados open={verCertificados} onClose={() => setVerCertificados(false)} podeIncluir={ehN2ouN3} podeRemover={ehN3} onToast={setToast} />
       {redeSel && (
         <ModalFornecedoresCombustivel open={verCombustivel} onClose={() => setVerCombustivel(false)} onToast={setToast}
           rede={{ chaveApiId: redeSel.chaveApiId || null, asRedeId: redeSel.asRedeId || null }} />

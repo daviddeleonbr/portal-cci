@@ -6,7 +6,7 @@
 //
 //   certificado_salvar  { arquivo_b64, senha, uf }  → abre o .pfx, confere a senha,
 //                       a chave RSA e o CNPJ; grava os metadados e o segredo no
-//                       Vault (por raiz de CNPJ). Só admin N3.
+//                       Vault (por raiz de CNPJ). Só admin N2 ou N3.
 //   certificado_excluir { raiz }                    → só admin N3.
 //   ciencia             { nf_id }   → Ciência da Operação (210210). CCI (notas_fiscais).
 //   confirmacao         { nf_id }   → Confirmação da Operação (210200). CCI.
@@ -54,7 +54,9 @@ serve(async (req) => {
   if (!['admin', 'cliente'].includes(tipo)) return json({ error: 'Sessão inválida. Entre de novo.' }, 401);
   const perms: string[] = Array.isArray(c?.cci_permissoes) ? c!.cci_permissoes : [];
   const ehCci = tipo === 'admin' && perms.includes('notas_fiscais');
-  const ehN3 = tipo === 'admin' && Number(c?.cci_nivel_admin) === 3;
+  const nivel = tipo === 'admin' ? Number(c?.cci_nivel_admin) : 0;
+  const ehN3 = nivel === 3;
+  const ehN2ouN3 = nivel === 2 || nivel === 3;
   const usuario: QuemUsa = { id: c?.cci_usuario_id ? String(c.cci_usuario_id) : null, nome: null, tipo: tipo as 'admin' | 'cliente' };
 
   const supaUrl = Deno.env.get('SUPABASE_URL');
@@ -74,7 +76,7 @@ serve(async (req) => {
     }
 
     if (acao === 'certificado_salvar') {
-      if (!ehN3) throw new ErroSefaz(403, 'Só administrador N3 cadastra certificados digitais.');
+      if (!ehN2ouN3) throw new ErroSefaz(403, 'Só administrador N2 ou N3 cadastra certificados digitais.');
       const b64 = String(body.arquivo_b64 || '').replace(/^data:[^,]*,/, '');
       if (!b64) throw new ErroSefaz(400, 'Envie o arquivo do certificado (.pfx).');
       const bytes = deBase64(b64);
@@ -83,8 +85,9 @@ serve(async (req) => {
       if (!UFS[uf]) throw new ErroSefaz(400, 'Informe a UF da empresa (ex.: ES, SP).');
       const cred = lerPfx(bytes, String(body.senha ?? ''));
       if (cred.validade.getTime() < Date.now()) throw new ErroSefaz(400, `Este certificado venceu em ${cred.validade.toLocaleDateString('pt-BR')}.`);
+      // O banco confere de novo o nível do usuário (migration 271)
       const { error } = await supabase.rpc('nf_certificado_salvar', {
-        p_raiz: cred.cnpj.slice(0, 8), p_cnpj: cred.cnpj, p_titular: cred.titular, p_validade: cred.validade.toISOString(),
+        p_usuario_id: usuario.id, p_raiz: cred.cnpj.slice(0, 8), p_cnpj: cred.cnpj, p_titular: cred.titular, p_validade: cred.validade.toISOString(),
         p_uf: uf, p_pfx_b64: paraBase64(bytes), p_senha: String(body.senha ?? ''), p_usuario_nome: usuario.nome,
       });
       if (error) throw new Error(error.message);
@@ -100,7 +103,7 @@ serve(async (req) => {
       const raiz = soDigitos(body.raiz);
       if (raiz.length !== 8) throw new ErroSefaz(400, 'Raiz de CNPJ inválida.');
       const { data: antes } = await supabase.from('nf_certificado').select('cnpj, titular').eq('raiz', raiz).maybeSingle();
-      const { error } = await supabase.rpc('nf_certificado_excluir', { p_raiz: raiz });
+      const { error } = await supabase.rpc('nf_certificado_excluir', { p_usuario_id: usuario.id, p_raiz: raiz });
       if (error) throw new Error(error.message);
       await registrarUsoCertificado(supabase, {
         raiz, cnpj: antes?.cnpj || null, finalidade: 'remocao', resultado: 'ok', quem: usuario,
