@@ -978,7 +978,15 @@ export function WizardNovoCliente({ open, onClose, onSaved, showToast, preRede =
         chave = mudou ? await mapService.atualizarChaveApi(chaveApiRecord.id, campos) : chaveApiRecord;
         if (mudou && modoVincular) showToast('success', 'Chave da rede atualizada');
       } else {
-        chave = await mapService.criarChaveApi({ ...campos, provedor: 'quality' });
+        // Rede nova: a mesma chave não pode virar dois cadastros. Se ela já existe
+        // sem empresa vinculada (wizard aberto de novo depois de um "Buscar"),
+        // reaproveita; se já é de uma rede com empresas, recusa.
+        const mesma = (await mapService.listarChavesApi()).filter(k => k.chave === campos.chave);
+        const emUso = mesma.find(k => k.clientes?.length);
+        if (emUso) throw new Error(`esta chave já está cadastrada na rede "${emUso.nome}". Para vincular mais empresas, use Editar rede › Empresas.`);
+        chave = mesma.length
+          ? await mapService.atualizarChaveApi(mesma[0].id, campos)
+          : await mapService.criarChaveApi({ ...campos, provedor: 'quality' });
       }
       setChaveApiRecord(chave);
 

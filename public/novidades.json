@@ -2,6 +2,19 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.70.0",
+      "data": "2026-12-23",
+      "resumo": "Rede Webposto não fica mais duplicada no cadastro.",
+      "itens": [
+        {
+          "tipo": "correcao",
+          "publico": "admin",
+          "titulo": "Chave API repetida",
+          "descricao": "Ao cadastrar uma rede Webposto, a mesma chave não gera mais um segundo cadastro (a rede aparecia duas vezes nas listas). Se a chave já pertence a uma rede com empresas, o portal avisa qual é."
+        }
+      ]
+    },
+    {
       "versao": "1.69.0",
       "data": "2026-12-23",
       "resumo": "Troca da chave API de uma rede Webposto.",
