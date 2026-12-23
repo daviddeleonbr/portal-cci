@@ -18,7 +18,7 @@ import * as autosystemService from '../services/autosystemService';
 import * as cobrancaService from '../services/cobrancaBpoService';
 import {
   calcularDemonstrativo, competenciaFechada, periodoDaCompetencia, rotuloCompetencia, rotuloTipoConta, dataBR,
-  linhasNotas, COLUNAS_NOTAS,
+  linhasNotas, COLUNAS_NOTAS, divisaoTitulos,
 } from '../utils/cobrancaBpo';
 import { baixarPdfDemonstrativo, baixarPdfRelacaoTitulos } from '../utils/cobrancaBpoPdf';
 import { paraCsv } from '../utils/nfManifestacao';
@@ -192,10 +192,19 @@ export default function AdminCobrancaBpo() {
   };
 
   const marcarTitulo = async (t, cobrar) => {
-    setMarcandoTitulo(t.id);
+    setMarcandoTitulo(`${t.id}:cobrar`);
     try {
       await cobrancaService.definirCobrancaTitulo(t.id, cobrar);
       setTitulos(lista => lista.map(x => (x.id === t.id ? { ...x, cobrar } : x)));
+    } catch (e) { setToast({ tipo: 'error', mensagem: e.message }); }
+    finally { setMarcandoTitulo(null); }
+  };
+  // Serviço (marcado) → "Notas de serviços lançados"; sem marca → "Outras contas"
+  const marcarServico = async (t, servico) => {
+    setMarcandoTitulo(`${t.id}:servico`);
+    try {
+      await cobrancaService.definirServicoTitulo(t.id, servico);
+      setTitulos(lista => lista.map(x => (x.id === t.id ? { ...x, servico } : x)));
     } catch (e) { setToast({ tipo: 'error', mensagem: e.message }); }
     finally { setMarcandoTitulo(null); }
   };
@@ -440,6 +449,11 @@ export default function AdminCobrancaBpo() {
                 <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
                   <p className="text-sm font-semibold text-gray-900 dark:text-gray-100">
                     Títulos lançados sem nota de entrada · {d.titulos?.quantidade || 0} cobrado(s) × {formatCurrency(d.titulos?.preco || 0)}
+                    {d.titulos && (() => { const dv = divisaoTitulos(d.titulos); return (
+                      <span className="mt-0.5 block text-[12px] font-normal text-gray-500 dark:text-gray-400">
+                        Notas de serviços lançados: {dv.servicos.quantidade} · Outras contas: {dv.outras.quantidade}
+                      </span>
+                    ); })()}
                   </p>
                   <div className="flex items-center gap-3">
                     {!ehEmitido && ehWebposto && (
@@ -479,7 +493,7 @@ export default function AdminCobrancaBpo() {
                     <table className="w-full min-w-[1080px] border-separate border-spacing-0 text-[12.5px]">
                       <thead className="sticky top-0 z-10 bg-gray-50 dark:bg-slate-800 text-left text-[10px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
                         <tr className="[&>th]:border-b [&>th]:border-gray-200 dark:[&>th]:border-white/10 [&>th]:px-3 [&>th]:py-2 [&>th]:whitespace-nowrap">
-                          <th className="w-16 text-center">Cobrar</th><th>Título</th><th>Fornecedor</th><th>Plano de contas</th>
+                          <th className="w-16 text-center">Cobrar</th><th className="w-16 text-center" title="Marque se o título era lançamento de serviço (vai para Notas de serviços lançados); sem marca vai para Outras contas">Serviço</th><th>Título</th><th>Fornecedor</th><th>Plano de contas</th>
                           <th>Lançamento</th><th>Vencimento</th><th>Lançado por</th><th className="text-right">Valor</th>
                         </tr>
                       </thead>
@@ -488,9 +502,15 @@ export default function AdminCobrancaBpo() {
                             <tr key={t.id}
                               className={`[&>td]:border-b [&>td]:border-gray-100 dark:[&>td]:border-white/10 [&>td]:px-3 [&>td]:py-2 [&>td]:align-top transition-colors ${t.cobrar ? 'bg-blue-50/70 dark:bg-blue-500/10' : 'hover:bg-gray-50 dark:hover:bg-white/[0.03]'}`}>
                               <td className="text-center">
-                                {marcandoTitulo === t.id ? <Loader2 className="mx-auto h-4 w-4 animate-spin text-blue-600" /> : (
+                                {marcandoTitulo === `${t.id}:cobrar` ? <Loader2 className="mx-auto h-4 w-4 animate-spin text-blue-600" /> : (
                                   <input type="checkbox" checked={t.cobrar} disabled={ehEmitido} onChange={e => marcarTitulo(t, e.target.checked)}
                                     className="h-4 w-4 cursor-pointer rounded border-gray-300 text-blue-600 disabled:cursor-default" aria-label={`Cobrar o título ${t.numero || t.referencia}`} />
+                                )}
+                              </td>
+                              <td className="text-center">
+                                {marcandoTitulo === `${t.id}:servico` ? <Loader2 className="mx-auto h-4 w-4 animate-spin text-teal-600" /> : (
+                                  <input type="checkbox" checked={!!t.servico} disabled={ehEmitido} onChange={e => marcarServico(t, e.target.checked)}
+                                    className="h-4 w-4 cursor-pointer rounded border-gray-300 text-teal-600 disabled:cursor-default" aria-label={`O título ${t.numero || t.referencia} era lançamento de serviço`} />
                                 )}
                               </td>
                               <td className="min-w-[190px] max-w-[280px]">
@@ -512,7 +532,7 @@ export default function AdminCobrancaBpo() {
                   </>
                 )}
                 <p className="mt-2 text-[11.5px] text-gray-500 dark:text-gray-400">
-                  Todos os títulos a pagar incluídos no Webposto no período sem nota de entrada vinculada, de qualquer usuário (os que nascem da nota já são cobrados pela nota). Marque em &quot;Cobrar&quot; os que entram na fatura; títulos excluídos depois no Webposto saem da lista.
+                  Todos os títulos a pagar incluídos no Webposto no período sem nota de entrada vinculada, de qualquer usuário (os que nascem da nota já são cobrados pela nota). Marque em &quot;Cobrar&quot; os que entram na fatura e em &quot;Serviço&quot; os que eram lançamento de serviço: no demonstrativo eles vão para &quot;Notas de serviços lançados&quot; e os demais para &quot;Outras contas&quot;. Títulos excluídos depois no Webposto saem da lista.
                 </p>
               </div>
             </div>

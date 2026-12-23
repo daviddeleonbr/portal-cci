@@ -2,6 +2,19 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.68.0",
+      "data": "2026-12-22",
+      "resumo": "Cobrança do BPO: serviços e outras contas separados.",
+      "itens": [
+        {
+          "tipo": "melhoria",
+          "publico": "admin",
+          "titulo": "Serviços e outras contas no demonstrativo",
+          "descricao": "Nos títulos lançados sem nota de entrada, marque em \"Serviço\" os que eram lançamento de serviço. No demonstrativo eles aparecem como \"Notas de serviços lançados\" e os demais como \"Outras contas\"."
+        }
+      ]
+    },
+    {
       "versao": "1.67.0",
       "data": "2026-12-22",
       "resumo": "Demonstrativo mensal de cobrança do BPO.",

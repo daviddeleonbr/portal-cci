@@ -14,7 +14,8 @@
 //    D39). Ficam fora, listadas à parte: as tiradas à mão (com motivo), as lançadas por
 //    quem não é da CCI e as que ainda não têm quem lançou identificado.
 //  - título lançado pela CCI sem nota de entrada (275, D40): preço por título, só os que
-//    a CCI marcou para cobrar.
+//    a CCI marcou para cobrar; os marcados como serviço (276) aparecem como "Notas de
+//    serviços lançados" e os demais como "Outras contas" (mesmo preço).
 
 const DIA = 864e5;
 const utc = (iso) => {
@@ -159,10 +160,12 @@ export function calcularDemonstrativo({ termo, contas = [], notas = [], titulos 
     id: t.id, referencia: t.referencia || '', numero: t.numero || '', parcela: t.parcela || '', parcelas: t.parcelas || '',
     fornecedor: t.fornecedor || '', plano_conta: t.plano_conta || '', descricao: t.descricao || '', valor: arred2(t.valor),
     vencimento: t.vencimento || null, data_lancamento: t.data_lancamento, lancado_por: String(t.lancado_por || '').trim(),
+    servico: !!t.servico,
   });
   const titCobrados = titDoPeriodo.filter(t => t.cobrar);
   const precoTitulo = arred2(termo.preco_titulo);
   const totalTitulos = arred2(titCobrados.length * precoTitulo);
+  const qtdServicos = titCobrados.filter(t => t.servico).length;
   if (titCobrados.length && !precoTitulo) avisos.push('Há títulos marcados para cobrar, mas o preço por título está zerado nos termos.');
 
   return {
@@ -174,11 +177,27 @@ export function calcularDemonstrativo({ termo, contas = [], notas = [], titulos 
     },
     titulos: {
       quantidade: titCobrados.length, preco: precoTitulo, total: totalTitulos,
+      // divisão do que é cobrado: serviços (marcados) × outras contas
+      servicos: { quantidade: qtdServicos, total: arred2(qtdServicos * precoTitulo) },
+      outras: { quantidade: titCobrados.length - qtdServicos, total: arred2((titCobrados.length - qtdServicos) * precoTitulo) },
       lista: titCobrados.map(linhaTitulo), nao_cobrados: titDoPeriodo.filter(t => !t.cobrar).map(linhaTitulo),
     },
     total: arred2(fixa.total + totalContas + totalNotas + totalTitulos),
     avisos,
   };
+}
+
+/**
+ * Títulos cobrados divididos em serviços × outras contas. Usa a divisão gravada ou,
+ * num demonstrativo emitido antes da 276, conta pela lista (sem marca = outras contas).
+ */
+export function divisaoTitulos(titulos) {
+  if (!titulos) return null;
+  if (titulos.servicos && titulos.outras) return { servicos: titulos.servicos, outras: titulos.outras };
+  const preco = Number(titulos.preco) || 0;
+  const qs = (titulos.lista || []).filter(t => t.servico).length;
+  const qo = (titulos.quantidade || 0) - qs;
+  return { servicos: { quantidade: qs, total: arred2(qs * preco) }, outras: { quantidade: qo, total: arred2(qo * preco) } };
 }
 
 /** Linhas do CSV das notas do demonstrativo. */

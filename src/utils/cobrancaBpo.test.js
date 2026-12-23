@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  periodoDaCompetencia, mesDaCompetencia, competenciaFechada, diasEntre, intersecao, calcularDemonstrativo, linhasNotas, situacaoNota,
+  periodoDaCompetencia, mesDaCompetencia, competenciaFechada, diasEntre, intersecao, calcularDemonstrativo, linhasNotas, situacaoNota, divisaoTitulos,
 } from './cobrancaBpo';
 
 const termo = {
@@ -126,6 +126,20 @@ describe('títulos sem nota', () => {
     expect(d.titulos.total).toBe(0);
     expect(d.avisos.some(a => a.includes('preço por título está zerado'))).toBe(true);
     expect(calcularDemonstrativo({ termo, contas: [], notas: [], competencia: '2027-01' }).titulos.quantidade).toBe(0);
+  });  it('divide os cobrados em serviços (marcados) e outras contas; não cobrado não entra', () => {
+    const d = calcularDemonstrativo({
+      termo: { ...termo, preco_titulo: 2.5 }, contas: [], notas: [], competencia: '2027-01',
+      titulos: [{ ...tit(1, true), servico: true }, { ...tit(2, true), servico: true }, tit(3, true), { ...tit(4, false), servico: true }],
+    });
+    expect(d.titulos.servicos).toEqual({ quantidade: 2, total: 5 });
+    expect(d.titulos.outras).toEqual({ quantidade: 1, total: 2.5 });
+    expect(d.titulos.total).toBe(7.5);
+    expect(divisaoTitulos(d.titulos)).toEqual({ servicos: d.titulos.servicos, outras: d.titulos.outras });
+  });
+  it('emitido antes da marca de serviço: tudo em outras contas', () => {
+    const antigo = { quantidade: 3, preco: 2, total: 6, lista: [{ id: 1 }, { id: 2 }, { id: 3 }] };
+    expect(divisaoTitulos(antigo)).toEqual({ servicos: { quantidade: 0, total: 0 }, outras: { quantidade: 3, total: 6 } });
+    expect(divisaoTitulos(null)).toBeNull();
   });
 });
 

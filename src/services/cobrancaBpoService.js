@@ -153,7 +153,7 @@ export async function lerTitulosErp(clienteId, de, ate) {
 
 // TODOS os títulos sem nota de entrada incluídos no período (qualquer usuário), não
 // excluídos no ERP; a CCI escolhe quais cobrar. Dia do lançamento = inclusão em Brasília.
-const COLS_TITULO = 'id, referencia, numero, parcela, parcelas, fornecedor, plano_conta, descricao, valor, data_movimento, vencimento, lancado_por, lancado_em, cobrar, cobrar_alterado_por_nome';
+const COLS_TITULO = 'id, referencia, numero, parcela, parcelas, fornecedor, plano_conta, descricao, valor, data_movimento, vencimento, lancado_por, lancado_em, cobrar, cobrar_alterado_por_nome, servico, servico_alterado_por_nome';
 const diaBR = (ts) => new Date(ts).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 export async function listarTitulosPeriodo(clienteId, de, ate) {
   const desde = `${de}T03:00:00Z`;                                   // 00:00 em Brasília
@@ -172,6 +172,12 @@ export async function listarTitulosPeriodo(clienteId, de, ate) {
 
 export async function definirCobrancaTitulo(id, cobrar) {
   const { error } = await supabase.from('bpo_cobranca_titulo').update({ cobrar: !!cobrar }).eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+// Marca se o título era lançamento de serviço (276): "Notas de serviços lançados" × "Outras contas"
+export async function definirServicoTitulo(id, servico) {
+  const { error } = await supabase.from('bpo_cobranca_titulo').update({ servico: !!servico }).eq('id', id);
   if (error) throw new Error(error.message);
 }
 

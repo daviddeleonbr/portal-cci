@@ -6,7 +6,7 @@
 // OFL) e cores da marca. Sem a fonte/logo (falha de rede) cai para Helvetica/texto.
 
 import { formatCurrency } from './format';
-import { rotuloTipoConta, dataBR, linhasNotas } from './cobrancaBpo';
+import { rotuloTipoConta, dataBR, linhasNotas, divisaoTitulos } from './cobrancaBpo';
 
 // Cores da marca (materiais_comerciais/_fontes/gerar_apresentacao.js)
 const PET = [14, 118, 109], AMAR = [252, 182, 26], AZUL = [31, 43, 58], GRAF = [34, 38, 43];
@@ -175,7 +175,12 @@ export async function montarPdfDemonstrativo(d, cab, emitido = null, { somente =
 
   y = secao('Serviços por volume', garantirEspaco(y + 22, 80));
   const volume = [['Notas lançadas pela CCI', String(d.notas.quantidade), formatCurrency(d.notas.preco), formatCurrency(d.notas.total)]];
-  if (d.titulos?.quantidade) volume.push(['Títulos lançados pela CCI sem nota de entrada', String(d.titulos.quantidade), formatCurrency(d.titulos.preco), formatCurrency(d.titulos.total)]);
+  // Títulos sem nota (275/276): serviços marcados × outras contas
+  const dv = divisaoTitulos(d.titulos);
+  if (dv) {
+    volume.push(['Notas de serviços lançados', String(dv.servicos.quantidade), formatCurrency(d.titulos.preco), formatCurrency(dv.servicos.total)]);
+    volume.push(['Outras contas', String(dv.outras.quantidade), formatCurrency(d.titulos.preco), formatCurrency(dv.outras.total)]);
+  }
   y = tabela({
     startY: y,
     head: [['Serviço', centro('Quantidade'), dir('Preço unitário'), dir('Valor')]],
@@ -235,12 +240,12 @@ export async function montarPdfDemonstrativo(d, cab, emitido = null, { somente =
     tabela({
       startY: yT,
       styles: { font: FAM.normal[0], fontStyle: FAM.normal[1], fontSize: 7.2, textColor: GRAF, cellPadding: { top: 4, bottom: 4, left: 3, right: 3 } },
-      head: [['Título', 'Fornecedor', 'Descrição', 'Lançamento', dir('Valor do título')]],
+      head: [['Título', 'Fornecedor', 'Descrição', 'Tipo', 'Lançamento', dir('Valor do título')]],
       body: d.titulos.lista.map(t => [
         `${t.numero || t.referencia}${t.parcelas && t.parcelas !== '1' ? ` (${t.parcela}/${t.parcelas})` : ''}`,
-        t.fornecedor, t.descricao, dataBR(t.data_lancamento), formatCurrency(t.valor),
+        t.fornecedor, t.descricao, t.servico ? 'Serviço' : 'Outras contas', dataBR(t.data_lancamento), formatCurrency(t.valor),
       ]),
-      columnStyles: { 0: { cellWidth: 72 }, 3: { cellWidth: 60 }, 4: { halign: 'right', cellWidth: 72 } },
+      columnStyles: { 0: { cellWidth: 66 }, 3: { cellWidth: 62 }, 4: { cellWidth: 58 }, 5: { halign: 'right', cellWidth: 70 } },
     });
   }
 
