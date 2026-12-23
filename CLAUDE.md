@@ -16,6 +16,14 @@ git pull --ff-only            # traz a origin/main
 - Faça `git pull --ff-only` de novo logo **antes de todo commit/push**, para nunca fazer push em cima de uma `main` desatualizada.
 - Depois de sincronizar, conte brevemente ao usuário o que chegou (commits e qualquer migration nova em `supabase/migrations/` que talvez ainda precise de `db push`).
 
+## Pedidos de outro projeto — avise e NÃO altere
+
+O escopo desta sessão é **só** este repositório (`c:\Projetos\cci\cci_web`). Se o pedido for sobre uma tela, recurso ou código de **outro projeto** (ex.: Visor360 em `c:\Projetos\cci\cci_v360_as`, ou qualquer outra pasta fora deste repositório):
+
+- **Avise o usuário** que o pedido é de outro projeto (diga qual e onde está) e **pare**.
+- **Não crie, edite, apague nem rode comandos que alterem arquivos** em pastas de outros projetos — nem "só um ajuste", nem para testar. Outras pessoas ou outras sessões do Claude podem estar trabalhando nelas ao mesmo tempo.
+- Ler para identificar onde fica o pedido é permitido; qualquer mudança só se o usuário pedir explicitamente para trabalhar naquele projeto nesta sessão.
+
 ## Documentação do projeto — leia no início de toda sessão
 
 Antes de qualquer desenvolvimento, leia nesta ordem: [docs/README.md](docs/README.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DATABASE.md](docs/DATABASE.md) (Parte A; Partes B/C só para as tabelas envolvidas), [docs/BUSINESS_RULES.md](docs/BUSINESS_RULES.md) (a seção do módulo), [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md), [docs/DECISIONS.md](docs/DECISIONS.md). Se docs e código divergirem, o **código é a referência** — sinalize a divergência e corrija o doc.

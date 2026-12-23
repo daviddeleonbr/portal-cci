@@ -42,3 +42,5 @@ vfp*.json
 
 # Branding e material de divulgação (fica só na máquina, fora do repo)
 materiais_comerciais/
+# contratos gerados por cliente (dados de terceiros) — fora do GitHub
+/contratos/
