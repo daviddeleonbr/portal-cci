@@ -30,7 +30,7 @@ describe('guardas de rota do admin (mesma regra do menu)', () => {
     const nomes = (perms) => itensDoMenuAdmin(filtrarNavegacao(n1(perms))).map(i => i.name);
     expect(nomes([])).toEqual([]);
     expect(primeiraPaginaAdmin(n1([]))).toBeNull();
-    expect(nomes(['contratos', 'pendencias', 'portal_demo'])).toEqual(['Contratos', 'Pendências', 'Portal cliente · Demo']);
+    expect(nomes(['contratos', 'pendencias', 'portal_demo'])).toEqual(['Contratos', 'Cobrança do BPO', 'Pendências', 'Portal cliente · Demo']);
   });
 
   it('nível mínimo: Exportação contábil só N3', () => {

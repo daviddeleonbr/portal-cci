@@ -2,6 +2,19 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.67.0",
+      "data": "2026-12-22",
+      "resumo": "Demonstrativo mensal de cobrança do BPO.",
+      "itens": [
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Cobrança do BPO",
+          "descricao": "No menu Administrativo, a tela Cobrança do BPO calcula o demonstrativo do mês de cada empresa: parcela fixa, contas bancárias conciliadas e notas lançadas no período pela equipe da CCI. Cadastre os termos e as contas do contrato, marque quais usuários do sistema de gestão são da CCI, clique em Identificar quem lançou, confira as notas, busque os títulos lançados sem nota de entrada e marque quais cobrar, emita e exporte o PDF para enviar ao cliente."
+        }
+      ]
+    },
+    {
       "versao": "1.66.0",
       "data": "2026-12-22",
       "resumo": "Administradores N2 também enviam certificados digitais.",

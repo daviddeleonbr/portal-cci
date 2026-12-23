@@ -46,6 +46,12 @@ const navigationAll = [
         icon: FileSignature,
         permissao: 'contratos',
       },
+      {
+        name: 'Cobrança do BPO',
+        href: '/admin/cobranca-bpo',
+        icon: Receipt,
+        permissao: 'contratos',
+      },
     ],
   },
   {

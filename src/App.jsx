@@ -22,6 +22,7 @@ const Dashboard = lazyComRetry(() => import('./pages/Dashboard'));
 const Financeiro = lazyComRetry(() => import('./pages/Financeiro'));
 const Cadastros = lazyComRetry(() => import('./pages/Cadastros'));
 const Contratos = lazyComRetry(() => import('./pages/Contratos'));
+const AdminCobrancaBpo = lazyComRetry(() => import('./pages/AdminCobrancaBpo'));
 const NotasFiscais = lazyComRetry(() => import('./pages/NotasFiscais'));
 const Boletos = lazyComRetry(() => import('./pages/Boletos'));
 const Clientes = lazyComRetry(() => import('./pages/Clientes'));
@@ -202,6 +203,8 @@ export default function App() {
 
           {/* Contratos — gestão de contratos ativos, propostas e catálogo de serviços */}
           <Route path="/admin/contratos" element={<RequirePermissaoAdmin permissao="contratos"><Contratos /></RequirePermissaoAdmin>} />
+          {/* Cobrança do BPO — demonstrativo mensal por empresa (migration 272) */}
+          <Route path="/admin/cobranca-bpo" element={<RequirePermissaoAdmin permissao="contratos"><AdminCobrancaBpo /></RequirePermissaoAdmin>} />
 
           {/* Ferramentas — restritas ao admin nível 3 */}
           <Route path="/admin/ferramentas/exportacao-contabil" element={<RequireNivelAdmin nivel={3}><AdminExportacaoContabil /></RequireNivelAdmin>} />
