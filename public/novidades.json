@@ -2,6 +2,19 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.69.0",
+      "data": "2026-12-23",
+      "resumo": "Troca da chave API de uma rede Webposto.",
+      "itens": [
+        {
+          "tipo": "correcao",
+          "publico": "admin",
+          "titulo": "Trocar a chave API da rede",
+          "descricao": "Em Editar rede › Empresas › Chave API, cole a nova chave e clique em \"Salvar chave e buscar empresas\": a rede passa a usar a chave nova. Antes a chave não era salva quando as empresas já estavam vinculadas."
+        }
+      ]
+    },
+    {
       "versao": "1.68.0",
       "data": "2026-12-22",
       "resumo": "Cobrança do BPO: serviços e outras contas separados.",

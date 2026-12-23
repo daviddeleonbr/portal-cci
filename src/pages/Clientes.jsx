@@ -958,17 +958,30 @@ export function WizardNovoCliente({ open, onClose, onSaved, showToast, preRede =
     if (!chaveValor.trim()) return;
     try {
       setBuscando(true);
-      // Salva a chave API no Supabase
-      const chave = await mapService.criarChaveApi({
-        nome: chaveNome || 'Webposto',
-        provedor: 'quality',
-        chave: chaveValor.trim(),
-        url_base: urlBase,
-      });
+      // 1º testa a chave na Quality (chave inválida não grava nada)
+      const empresas = await qualityApi.buscarEmpresas(chaveValor.trim());
+      const campos = { nome: chaveNome || 'Webposto', chave: chaveValor.trim(), url_base: urlBase };
+
+      // Já existe um cadastro de chave (rede existente ou 2º clique no wizard):
+      // ATUALIZA esse cadastro em vez de criar outro. Antes criava sempre um novo —
+      // na troca de chave de uma rede a rede seguia na chave antiga e sobravam
+      // cadastros de chave soltos, sem empresa vinculada.
+      let chave;
+      if (chaveApiRecord?.id) {
+        if (modoVincular && empresasJaVinculadas?.length) {
+          const codigos = new Set((empresas || []).map(e => e.codigo || e.empresaCodigo));
+          if (!empresasJaVinculadas.some(c => codigos.has(c))) {
+            throw new Error('esta chave não traz nenhuma das empresas já vinculadas a esta rede. Confira se é a chave da mesma rede.');
+          }
+        }
+        const mudou = campos.chave !== chaveApiRecord.chave || campos.nome !== chaveApiRecord.nome || campos.url_base !== chaveApiRecord.url_base;
+        chave = mudou ? await mapService.atualizarChaveApi(chaveApiRecord.id, campos) : chaveApiRecord;
+        if (mudou && modoVincular) showToast('success', 'Chave da rede atualizada');
+      } else {
+        chave = await mapService.criarChaveApi({ ...campos, provedor: 'quality' });
+      }
       setChaveApiRecord(chave);
 
-      // Busca empresas
-      const empresas = await qualityApi.buscarEmpresas(chaveValor.trim());
       await mapService.salvarEmpresasApi(chave.id, empresas);
       setEmpresasWebposto(empresas);
       setStep('webposto-select');
@@ -1064,7 +1077,7 @@ export function WizardNovoCliente({ open, onClose, onSaved, showToast, preRede =
             <button onClick={buscarEmpresasWebposto} disabled={buscando || !chaveValor.trim()}
               className="flex items-center gap-2 rounded-lg bg-amber-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-amber-600 transition-colors disabled:opacity-50">
               {buscando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Zap className="h-4 w-4" />}
-              Buscar empresas
+              {modoVincular ? 'Salvar chave e buscar empresas' : 'Buscar empresas'}
             </button>
           </div>
         ) : step === 'webposto-select' ? (
@@ -1166,7 +1179,9 @@ export function WizardNovoCliente({ open, onClose, onSaved, showToast, preRede =
             <div className="bg-amber-50/60 border border-amber-200 rounded-lg p-3 flex gap-2">
               <Key className="h-4 w-4 text-amber-600 flex-shrink-0 mt-0.5" />
               <p className="text-xs text-amber-800 leading-relaxed">
-                Forneca a <strong>chave de integração Webposto</strong> do cliente. Vamos buscar todas as empresas vinculadas a essa chave e você podera escolher quais cadastrar.
+                {modoVincular
+                  ? <>Para trocar a chave desta rede, cole a nova <strong>chave de integração Webposto</strong> e clique em <strong>Salvar chave e buscar empresas</strong>. A chave só é salva se trouxer as empresas desta rede.</>
+                  : <>Forneca a <strong>chave de integração Webposto</strong> do cliente. Vamos buscar todas as empresas vinculadas a essa chave e você podera escolher quais cadastrar.</>}
               </p>
             </div>
 
