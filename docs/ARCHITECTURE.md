@@ -75,7 +75,7 @@ flowchart LR
 | Animação | framer-motion | |
 | Drag & drop | `@dnd-kit/*` | máscaras DRE/Fluxo, ordenação |
 | PDF / planilha | jsPDF + jspdf-autotable, `xlsx` (SheetJS 0.18) | relatórios exportados no navegador |
-| Ponte SEFAZ | `api/sefaz.js` (Vercel Function, Node, `gru1`, 30 s) | só aceita `Authorization: Bearer SEFAZ_PONTE_SEGREDO` (comparação em tempo constante) e só os hosts da SEFAZ; recebe o .pfx e a senha da Edge a cada chamada (HTTPS) e não grava nada. Secrets: `SEFAZ_PONTE_URL` + `SEFAZ_PONTE_SEGREDO` no Supabase; `SEFAZ_PONTE_SEGREDO` na Vercel |
+| Ponte SEFAZ | `api/sefaz.js` (Vercel Function, Node, `gru1`, 30 s) | só aceita `Authorization: Bearer SEFAZ_PONTE_SEGREDO` (comparação em tempo constante) e só os hosts da SEFAZ; recebe da Edge, a cada chamada (HTTPS), uma cópia do certificado regravada em AES-256 com senha descartável (`pfxParaPonte` em `_shared/sefaz.ts`: o OpenSSL 3 do Node recusa os .pfx antigos em RC2/RC4) e não grava nada. Secrets: `SEFAZ_PONTE_URL` + `SEFAZ_PONTE_SEGREDO` no Supabase; `SEFAZ_PONTE_SEGREDO` na Vercel |
 | Código de barras | `barcode-detector` (ponyfill com ZXing em WebAssembly) | `components/nf/LeitorCamera.jsx`: nativo quando o navegador lê EAN, senão ZXing (iPhone); `.wasm` carregado sob demanda |
 | Ícones / fonte | lucide-react, Geist, Sora (Google Fonts) | |
 | Backend | Supabase (`@supabase/supabase-js` 2) | Postgres, PostgREST, Edge Functions, Realtime, Storage, Vault |

@@ -2,6 +2,19 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.71.1",
+      "data": "2026-12-28",
+      "resumo": "Certificados digitais em formato antigo voltam a funcionar.",
+      "itens": [
+        {
+          "tipo": "correcao",
+          "publico": "admin",
+          "titulo": "Certificado salvo, mas sem busca na Receita",
+          "descricao": "Alguns certificados A1 eram salvos normalmente, mas a busca de notas de serviço falhava com o aviso \"Unsupported PKCS12 PFX data\". Agora funcionam, sem precisar enviar o arquivo de novo."
+        }
+      ]
+    },
+    {
       "versao": "1.71.0",
       "data": "2026-12-28",
       "resumo": "Enviar a nota à CCI ficou mais rápido para empresas com certificado digital.",

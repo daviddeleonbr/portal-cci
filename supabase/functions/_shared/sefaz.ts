@@ -65,7 +65,22 @@ const binario = (bytes: Uint8Array) => {
 // ─── leitura do certificado ─────────────────────────────────────────────────
 export interface Credencial {
   cnpj: string; titular: string; validade: Date;
-  certB64: string; chave: any; pfxB64: string; senha: string;
+  certB64: string; chave: any;
+  /** Cópia regravada para a ponte e a senha descartável dela (não são o arquivo/senha do cliente). */
+  pfxB64: string; senha: string;
+}
+
+/**
+ * Regrava o certificado em AES-256 só para a chamada pela ponte (não vai para o
+ * Vault). Muitos A1 são exportados com a criptografia antiga (RC2/RC4), que o
+ * forge abre mas o OpenSSL 3 do Node recusa ("Unsupported PKCS12 PFX data").
+ * A senha é descartável: a original do cliente nem sai daqui.
+ */
+function pfxParaPonte(chave: any, folha: any, certs: any[]) {
+  const senha = forge.util.bytesToHex(forge.random.getBytesSync(24));
+  const cadeia = [folha, ...certs.filter((c) => c !== folha)]; // a 1ª é a pareada com a chave
+  const p12 = forge.pkcs12.toPkcs12Asn1(chave, cadeia, senha, { algorithm: 'aes256' });
+  return { pfxB64: forge.util.encode64(forge.asn1.toDer(p12).getBytes()), senha };
 }
 
 export function lerPfx(arquivo: Uint8Array, senha: string): Credencial {
@@ -100,7 +115,7 @@ export function lerPfx(arquivo: Uint8Array, senha: string): Credencial {
     titular: cn.split(':')[0].trim() || cn,
     validade: folha.validity.notAfter,
     certB64: forge.util.encode64(forge.asn1.toDer(forge.pki.certificateToAsn1(folha)).getBytes()),
-    chave, pfxB64: paraBase64(arquivo), senha,
+    chave, ...pfxParaPonte(chave, folha, certs),
   };
 }
 
