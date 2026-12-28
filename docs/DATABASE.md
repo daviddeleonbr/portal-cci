@@ -2356,7 +2356,7 @@ Credenciais da API Boa Vista e-extrato por rede (Diagnosticar › API Boa Vista)
 ### `nf_manifestacao_xml_item`
 
 **Propósito:** Itens do XML da NF-e, ligados a um item conferido, com o fator e "Não veio".  
-**Migrations:** 263
+**Migrations:** 263, 277
 
 | Coluna | Tipo | NN | Default | Obs |
 |---|---|---|---|---|
@@ -2364,6 +2364,8 @@ Credenciais da API Boa Vista e-extrato por rede (Diagnosticar › API Boa Vista)
 | `nf_manifestacao_id` | uuid | ✔ |  | FK cascade; UQ com `n_item` |
 | `n_item`, `codigo_fornecedor`, `ean`, `ean_trib`, `descricao`, `ncm`, `cfop`, `unidade` | | | | do `<det>/<prod>` |
 | `quantidade` numeric(14,4), `valor_unitario` numeric(16,6), `valor_total` numeric(14,2) | | ✔ | 0 | |
+| `unidade_trib`, `quantidade_trib` numeric(14,4) | | | | uTrib/qTrib (277): acha as unidades por caixa |
+| `valor_nota` | numeric(14,2) |  |  | quanto o item pesa no total da nota: produtos − desconto + frete, seguro, outras, IPI, II e ST (277) |
 | `produto_id` | uuid |  |  | → nf_manifestacao_produto ON DELETE SET NULL |
 | `fator` | numeric(14,4) | ✔ | 1 | unidades por unidade do XML (CHECK > 0) |
 | `vinculo_origem` | text |  |  | `manual` (CCI) · `de_para` (vínculo da rede) · `erp` (sugestão Autosystem) · `ean` · `cliente` |
@@ -2380,6 +2382,8 @@ Credenciais da API Boa Vista e-extrato por rede (Diagnosticar › API Boa Vista)
 `chave_api_id` / `as_rede_id` (XOR) · `cnpj_fornecedor` · `codigo_fornecedor` · `codigo_erp` · `descricao_erp` · `fator` · `atualizado_em` · `atualizado_por_nome`. Únicos parciais por rede (`uq_nf_produto_vinculo_wp/_as`). **RLS:** select admin no escopo ou `cci_rede_bate`; escrita só pela RPC.
 
 **Funções (263):** `nf_xml_ligar(p_nf)` (interna: 1º vínculo da rede → 2º sugestão do ERP → 3º EAN/cEANTrib = código lido, sem zeros à esquerda via `nf_gtin`; fator da embalagem lembrada quando leu o código da unidade), trigger `trg_nf_produto_religar_xml` (after insert/update de código no produto). RPCs `nf_xml_importar(p_nf, p_chave, p_itens, p_origem)` (confere a chave; substitui os itens), `nf_xml_vincular(p_xml_item, p_produto, p_fator)` (CCI; grava o vínculo), `nf_xml_ligar_item(p_xml_item, p_produto)` e `nf_xml_nao_veio(p_xml_item, p_nao_veio)` (cliente na conferência ou CCI), `nf_xml_religar(p_nf)`; servidor: `nf_xml_sugestoes_erp(p_nf, p_itens)`. Quem mexe: `nf_xml_pode_mexer` — CCI até lançar, cliente enquanto a nota está com ele. A guarda de `nf_manifestacao` passou a proteger `xml_importado_em`/`xml_origem`; `nf_regras_rede` ganhou `conferencia_xml` (e `nf_regras_salvar` o 5º parâmetro); `nf_enviar` exige todo item do XML ligado ou "não veio" quando a regra está ligada e há XML.
+
+**Funções (277):** `nf_xml_ligar_item(p_xml_item, p_produto, p_fator default null)` (ganhou o fator) e `nf_certificado_da_nota(p_nf)` (só sim/não para quem vê a nota), ambas para `authenticated`; gatilhos `trg_nf_xml_item_valor` (ao ligar) e `trg_nf_produto_valor_da_nota` (ao mudar a quantidade) gravam `nf_manifestacao_produto.valor_unitario` = `valor_nota` (ou `valor_total`) ÷ `quantidade`; ao desligar volta a 0; `nf_tem_certificado_valido(p_cliente_id)` interna. `nf_enviar` exige todos os itens do XML resolvidos também quando a empresa tem certificado válido (exceto nota devolvida).
 
 ### `nf_certificado`
 

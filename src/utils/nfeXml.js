@@ -34,6 +34,18 @@ const num = (v) => {
 // "SEM GTIN" e afins viram vazio.
 const gtin = (v) => (/^\d{8,14}$/.test(v) ? v : '');
 
+// Quanto o item pesa no TOTAL da nota (vNF): produtos − desconto + frete, seguro,
+// outras despesas, IPI, II e ST. indTot = 0: o item não compõe o total.
+function valorNaNota(prod, det) {
+  if (tag(prod, 'indTot') === '0') return 0;
+  const soma = (origem, nomes) => nomes.reduce((s, n) => s + num(tag(origem, n)), 0);
+  const imposto = bloco(det, 'imposto');
+  const desonerado = tag(imposto, 'indDeduzDeson') === '1' ? num(tag(imposto, 'vICMSDeson')) : 0;
+  const v = soma(prod, ['vProd', 'vFrete', 'vSeg', 'vOutro']) - num(tag(prod, 'vDesc'))
+    + soma(imposto, ['vICMSST', 'vFCPST', 'vIPI', 'vII']) - desonerado;
+  return Math.round(v * 100) / 100;
+}
+
 export function lerNfeXml(texto) {
   const t = String(texto ?? '').replace(/^\uFEFF/, '');
   const inf = bloco(t, 'infNFe');
@@ -61,6 +73,9 @@ export function lerNfeXml(texto) {
       quantidade: num(tag(p, 'qCom')),
       valor_unitario: num(tag(p, 'vUnCom')),
       valor_total: num(tag(p, 'vProd')),
+      unidade_trib: tag(p, 'uTrib'),
+      quantidade_trib: num(tag(p, 'qTrib')),
+      valor_nota: valorNaNota(p, m[2]),
     });
   }
   if (!itens.length) throw new Error('O XML não tem itens (pode ser só o resumo da nota, que chega antes da Ciência).');

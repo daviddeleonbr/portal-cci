@@ -2,6 +2,25 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.71.0",
+      "data": "2026-12-28",
+      "resumo": "Enviar a nota à CCI ficou mais rápido para empresas com certificado digital.",
+      "itens": [
+        {
+          "tipo": "novidade",
+          "publico": "todos",
+          "titulo": "Itens da nota carregados pelo certificado",
+          "descricao": "Leia o código de barras da nota, toque em \"Dar ciência e buscar os itens\" e os produtos aparecem na mesma ordem da nota. Toque em cada um para achar o produto pelo código de barras e informar a quantidade: o valor unitário é calculado e o item fica marcado como conferido. Dá para editar até o envio. Depois é só fotografar a nota e o boleto e enviar. Vale para empresas com certificado digital cadastrado na CCI."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "cliente",
+          "titulo": "Tirar foto da nota e do boleto",
+          "descricao": "No celular, o botão \"Tirar foto\" abre a câmera direto."
+        }
+      ]
+    },
+    {
       "versao": "1.70.0",
       "data": "2026-12-23",
       "resumo": "Rede Webposto não fica mais duplicada no cadastro.",

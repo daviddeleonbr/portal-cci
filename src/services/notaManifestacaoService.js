@@ -599,10 +599,32 @@ export async function vincularItemXml(xmlItemId, produtoId, fator = 1) {
   if (error) throw new Error(error.message);
 }
 
-// Cliente: liga o produto conferido ao item da nota (sem gravar vínculo).
-export async function ligarItemXml(xmlItemId, produtoId) {
-  const { error } = await supabase.rpc('nf_xml_ligar_item', { p_xml_item: xmlItemId, p_produto: produtoId });
+// Cliente: liga o produto conferido ao item da nota (sem gravar vínculo). `fator` =
+// unidades em 1 unidade da nota (277). O banco calcula o valor unitário do produto.
+export async function ligarItemXml(xmlItemId, produtoId, fator = null) {
+  const { error } = await supabase.rpc('nf_xml_ligar_item', {
+    p_xml_item: xmlItemId, p_produto: produtoId, ...(fator ? { p_fator: fator } : {}),
+  });
   if (error) throw new Error(error.message);
+}
+
+// ─── Envio com certificado A1 (migration 277, D42) ───────────
+
+// A empresa da nota tem certificado válido? (só sim/não; os dados são da CCI)
+export async function temCertificado(nfId) {
+  const { data, error } = await supabase.rpc('nf_certificado_da_nota', { p_nf: nfId });
+  if (error) throw error;
+  return !!data;
+}
+
+// Vínculos da rede para o fornecedor: Map cProd → { codigo_erp, fator }.
+export async function vinculosDoFornecedor(cnpj) {
+  const c = String(cnpj || '').replace(/\D/g, '');
+  if (!c) return new Map();
+  const { data, error } = await supabase.from('nf_produto_vinculo')
+    .select('codigo_fornecedor, codigo_erp, fator').eq('cnpj_fornecedor', c);
+  if (error) throw error;
+  return new Map((data || []).map(v => [v.codigo_fornecedor, v]));
 }
 
 export async function marcarNaoVeio(xmlItemId, naoVeio) {
@@ -704,7 +726,7 @@ export async function obterSefazNota(nfId) {
   return data;
 }
 
-// Ciência da Operação (210210). Devolve { feita, prazo_vencido?, protocolo }.
+// Ciência da Operação (210210) — CCI, ou o cliente enquanto a nota está com ele. Devolve { feita, prazo_vencido?, protocolo }.
 export function darCiencia(nfId) {
   return chamarNfSefaz({ acao: 'ciencia', nf_id: nfId });
 }

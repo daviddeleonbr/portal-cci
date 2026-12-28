@@ -8,7 +8,8 @@
 //                       a chave RSA e o CNPJ; grava os metadados e o segredo no
 //                       Vault (por raiz de CNPJ). Só admin N2 ou N3.
 //   certificado_excluir { raiz }                    → só admin N3.
-//   ciencia             { nf_id }   → Ciência da Operação (210210). CCI (notas_fiscais).
+//   ciencia             { nf_id }   → Ciência da Operação (210210). CCI (notas_fiscais) ou cliente da
+//                                     empresa enquanto a nota está com ele (migration 277, D42).
 //   confirmacao         { nf_id }   → Confirmação da Operação (210200). CCI.
 //   baixar_xml          { nf_id }   → { xml | null, motivo } pela Distribuição DF-e.
 //                                     CCI ou cliente da empresa da nota.
@@ -116,22 +117,28 @@ serve(async (req) => {
     const nfId = String(body?.nf_id || '');
     if (!/^[0-9a-f-]{36}$/i.test(nfId)) throw new ErroSefaz(400, 'nf_id inválido');
 
-    if (acao === 'ciencia' || acao === 'confirmacao') {
-      if (!ehCci) throw new ErroSefaz(403, 'Só a CCI (permissão Manifestação de Notas) manifesta na SEFAZ.');
-      await carregarNota(supabase, nfId);   // valida nota/CNPJ antes de abrir o certificado
-      return json(await manifestar(supabase, nfId, acao === 'ciencia' ? EVENTO_CIENCIA : EVENTO_CONFIRMACAO, usuario));
+    if (acao === 'confirmacao' && !ehCci) {
+      throw new ErroSefaz(403, 'Só a CCI (permissão Manifestação de Notas) confirma a operação na SEFAZ.');
     }
 
-    // baixar_xml: CCI ou cliente da empresa da nota
+    // ciencia e baixar_xml: CCI ou cliente da empresa da nota
     if (!ehCci) {
       if (tipo !== 'cliente' || !perms.includes('notas_fiscais')) throw new ErroSefaz(403, 'Sem permissão para Notas Fiscais.');
-      const { data: nota } = await supabase.from('nf_manifestacao').select('cliente_id').eq('id', nfId).maybeSingle();
+      const { data: nota } = await supabase.from('nf_manifestacao').select('cliente_id, status_portal').eq('id', nfId).maybeSingle();
       const { data: cli } = nota ? await supabase.from('clientes').select('chave_api_id, as_rede_id').eq('id', nota.cliente_id).maybeSingle() : { data: null };
       const daRede = cli && ((cli.chave_api_id && String(c?.chave_api_id || '') === cli.chave_api_id)
         || (cli.as_rede_id && String(c?.as_rede_id || '') === cli.as_rede_id));
       const permitidas = c?.empresas_permitidas;
       const empresaOk = !Array.isArray(permitidas) || permitidas.length === 0 || permitidas.map(String).includes(String(nota?.cliente_id));
       if (!daRede || !empresaOk) throw new ErroSefaz(404, 'Nota não encontrada.');
+      if (acao === 'ciencia' && !['pendente', 'em_preenchimento', 'devolvida'].includes(nota!.status_portal)) {
+        throw new ErroSefaz(409, 'Esta nota já está com a CCI.');
+      }
+    }
+
+    if (acao === 'ciencia' || acao === 'confirmacao') {
+      await carregarNota(supabase, nfId);   // valida nota/CNPJ antes de abrir o certificado
+      return json(await manifestar(supabase, nfId, acao === 'ciencia' ? EVENTO_CIENCIA : EVENTO_CONFIRMACAO, usuario));
     }
     return json(await baixarXml(supabase, nfId, usuario));
   } catch (e) {

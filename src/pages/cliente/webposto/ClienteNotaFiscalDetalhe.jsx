@@ -26,6 +26,8 @@ import { numeroNotaDaChave, serieDaChave, formatNumeroNota } from '../../../util
 import { useAtualizacaoAutomatica } from '../../../hooks/useAtualizacaoAutomatica';
 import { validadeParaData, dataParaValidade } from '../../../utils/nfManifestacao';
 import ConferenciaXmlCliente from '../../../components/nf/ConferenciaXmlCliente';
+import EnvioComCertificado from '../../../components/nf/EnvioComCertificado';
+import { itensPendentes, quantidadeInicial, fatorDoItem, aceitaDecimal, valorDoItem } from '../../../utils/nfEnvioCertificado';
 
 function fmtData(iso) {
   if (!iso) return '—';
@@ -101,6 +103,9 @@ export default function ClienteNotaFiscalDetalhe() {
   const [produtosLocal, setProdutosLocal] = useState([]);
   const [modalScan, setModalScan] = useState(false);
   const [xmlItens, setXmlItens] = useState([]);
+  // Empresa com certificado A1 (277): ciência → itens da SEFAZ → produto e quantidade de cada um.
+  const [certificado, setCertificado] = useState({ tem: false, sefaz: null, vinculos: new Map() });
+  const [mostrarProdutos, setMostrarProdutos] = useState(false);
   const [xmlAlvo, setXmlAlvo] = useState(null);       // item do XML sendo conferido (abre a busca com o EAN dele)
   const [modalNovoProduto, setModalNovoProduto] = useState(false);
   const [modalUsoConsumo, setModalUsoConsumo] = useState(false);
@@ -117,13 +122,21 @@ export default function ClienteNotaFiscalDetalhe() {
       if (!pertence) throw new Error('Você não tem acesso a esta nota');
       setNota(n);
       setProdutosLocal(n.produtos || []);
-      setXmlItens(await nfService.listarItensXml(n.id).catch(() => []));
+      const [itensXml, tem, sefaz, vinculos] = await Promise.all([
+        nfService.listarItensXml(n.id).catch(() => []),
+        nfService.temCertificado(n.id).catch(() => false),
+        nfService.obterSefazNota(n.id).catch(() => null),
+        nfService.vinculosDoFornecedor(n.cnpj_fornecedor).catch(() => new Map()),
+      ]);
+      setXmlItens(itensXml);
+      setCertificado({ tem, sefaz, vinculos });
     } catch (err) {
       if (!silencioso) setError(err.message || 'Falha ao carregar nota');
     } finally { if (!silencioso) setLoading(false); }
   }, [id, cliente?.id, clientesRede]);
 
   useEffect(() => { carregar(); }, [carregar]);
+  const atualizarSilencioso = useCallback(() => carregar({ silencioso: true }), [carregar]);
 
   // Tempo real (CCI devolveu/lançou, outra pessoa editou). Não atropela quem
   // está digitando: com campo em foco ou janela aberta, adia e tenta de novo.
@@ -144,6 +157,7 @@ export default function ClienteNotaFiscalDetalhe() {
       { table: 'nf_manifestacao_produto', filter: `nf_manifestacao_id=eq.${id}` },
       { table: 'nf_manifestacao_xml_item', filter: `nf_manifestacao_id=eq.${id}` },
       { table: 'nf_manifestacao_arquivo', filter: `nf_manifestacao_id=eq.${id}` },
+      { table: 'nf_sefaz_nota', filter: `nf_manifestacao_id=eq.${id}` },
     ],
     recarregar: recarregarSilencioso,
     ativo: !!id,
@@ -184,6 +198,8 @@ export default function ClienteNotaFiscalDetalhe() {
     ocupadoRef.current = !!(modalScan || modalNovoProduto || modalUsoConsumo || editandoIdx != null || enviando);
   }, [modalScan, modalNovoProduto, modalUsoConsumo, editandoIdx, enviando]);
 
+  const vinculoDe = (x) => certificado.vinculos.get(x?.codigo_fornecedor);
+
   const editarProdutoLocal = (idx, campos) => {
     setProdutosLocal(prev => prev.map((p, i) => i === idx ? { ...p, ...campos } : p));
   };
@@ -194,6 +210,9 @@ export default function ClienteNotaFiscalDetalhe() {
     try {
       const atualizado = await nfService.atualizarProduto(p.id, campos);
       setProdutosLocal(prev => prev.map((x, i) => i === idx ? atualizado : x));
+      // Mudou a embalagem de um item da nota: refaz o fator que a CCI compara.
+      const item = 'unidades_por_embalagem' in campos ? xmlItens.find(x => x.produto_id === p.id) : null;
+      if (item) await nfService.ligarItemXml(item.id, p.id, fatorDoItem(item, vinculoDe(item), atualizado));
     } catch (err) {
       setToast({ tipo: 'error', mensagem: 'Erro ao salvar produto: ' + err.message });
     }
@@ -206,9 +225,33 @@ export default function ClienteNotaFiscalDetalhe() {
     try {
       await nfService.excluirProduto(p.id);
       setProdutosLocal(prev => prev.filter((_, i) => i !== idx));
+      if (xmlItens.length) await carregar({ silencioso: true });   // o item da nota volta a pendente
     } catch (err) {
       setToast({ tipo: 'error', mensagem: 'Erro ao remover: ' + err.message });
     }
+  };
+
+  // ─── Item da nota (XML) ↔ produto conferido ──────────────
+  const fecharConferencia = () => { setModalScan(false); setModalNovoProduto(false); setModalUsoConsumo(false); setXmlAlvo(null); };
+
+  // Liga o produto recém-criado ao item que estava sendo conferido. Numa troca, o
+  // produto anterior sai. Se a ligação falhar, desfaz: nada de produto solto na nota.
+  const ligarAoItem = async (novo) => {
+    if (!xmlAlvo || !novo?.id) return true;
+    try {
+      await nfService.ligarItemXml(xmlAlvo.id, novo.id, fatorDoItem(xmlAlvo, vinculoDe(xmlAlvo), novo));
+    } catch (err) {
+      await nfService.excluirProduto(novo.id).catch(() => {});
+      setToast({ tipo: 'error', mensagem: 'Não foi possível vincular ao item da nota: ' + err.message });
+      await carregar({ silencioso: true });
+      return false;
+    }
+    if (xmlAlvo.produto_id && xmlAlvo.produto_id !== novo.id) {
+      await nfService.excluirProduto(xmlAlvo.produto_id)
+        .catch(err => setToast({ tipo: 'error', mensagem: 'O produto anterior continua na nota: ' + err.message }));
+    }
+    await carregar({ silencioso: true });
+    return true;
   };
 
   // ─── Arquivos ────────────────────────────────────────────
@@ -299,6 +342,10 @@ export default function ClienteNotaFiscalDetalhe() {
   // Em correção (devolvida), o cliente vê SÓ o que tem motivo de devolução:
   // itens marcados + Nota Fiscal / Boletos marcados.
   const soCorrecao = nota.status_portal === 'devolvida';
+  // Caminho com certificado: a lista da nota no lugar da conferência pela regra da
+  // rede; os produtos ficam recolhidos (só para ajuste ou item fora da nota).
+  const comCertificado = certificado.tem && !soCorrecao && (!readonly || xmlItens.length > 0);
+  const recolherProdutos = comCertificado && xmlItens.length > 0 && !regras.travar_itens_incompletos && !mostrarProdutos;
   const itemVisivel = (p) => !soCorrecao || !!p.motivo_devolucao;
   const produtosVisiveis = produtosLocal.filter(itemVisivel);
   const mostrarNF = !soCorrecao || !!nota.motivo_devol_nf;
@@ -329,9 +376,9 @@ export default function ClienteNotaFiscalDetalhe() {
       pendencias.push(`Conferir todos os itens: ${produtosLocal.length} de ${nota.itens_informados} (regra da rede)`);
     }
   }
-  if (regras.conferencia_xml && nota.xml_importado_em) {
-    const pend = xmlItens.filter(x => !x.produto_id && !x.nao_veio).length;
-    if (pend > 0) pendencias.push(`Conferir ou marcar "Não veio" em ${pend} item(ns) da nota (regra da rede)`);
+  if ((regras.conferencia_xml || comCertificado) && nota.xml_importado_em) {
+    const pend = itensPendentes(xmlItens);
+    if (pend > 0) pendencias.push(`Conferir ou marcar "Não veio" em ${pend} ${pend === 1 ? 'item' : 'itens'} da nota`);
   }
   if (arquivosNF.length === 0)            pendencias.push('Nota fiscal anexada');
   const motivoSemBoletoOk = !!(nota.motivo_sem_boleto && nota.motivo_sem_boleto.trim());
@@ -421,8 +468,20 @@ export default function ClienteNotaFiscalDetalhe() {
         )}
       </div>
 
+      {/* Empresa com certificado A1: ciência, itens da SEFAZ e quantidade */}
+      {comCertificado && (
+        <EnvioComCertificado nota={nota} itens={xmlItens} produtos={produtosLocal}
+          sefaz={certificado.sefaz}
+          cego={!!regras.conferencia_xml} readonly={readonly}
+          temFotoNota={arquivosNF.length > 0} temBoleto={arquivosBol.length > 0 || motivoSemBoletoOk}
+          onConferir={(x) => { setXmlAlvo(x); setModalScan(true); }}
+          onEditar={(x) => { const i = produtosLocal.findIndex(p => p.id === x.produto_id); if (i >= 0) setEditandoIdx(i); }}
+          onAtualizar={atualizarSilencioso}
+          onToast={setToast} />
+      )}
+
       {/* Conferência pelo XML (regra da rede) */}
-      {regras.conferencia_xml && !soCorrecao && (
+      {regras.conferencia_xml && !soCorrecao && !comCertificado && (
         <ConferenciaXmlCliente nota={nota} itens={xmlItens} produtos={produtosLocal}
           ehAutosystem={origem === 'autosystem'} readonly={readonly}
           onConferir={(x) => { setXmlAlvo(x); setModalScan(true); }}
@@ -431,7 +490,13 @@ export default function ClienteNotaFiscalDetalhe() {
       )}
 
       {/* Produtos (em correção, só os itens marcados aparecem) */}
-      {(!soCorrecao || produtosVisiveis.length > 0) && (
+      {recolherProdutos && (
+        <button onClick={() => setMostrarProdutos(true)}
+          className="h-11 px-1 text-sm font-medium text-blue-700 dark:text-blue-300 hover:underline">
+          {readonly ? 'Ver os produtos conferidos' : 'Ajustar produtos ou incluir item fora da nota'}
+        </button>
+      )}
+      {(!soCorrecao || produtosVisiveis.length > 0) && !recolherProdutos && (
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-gray-200/60 dark:border-white/10 shadow-sm overflow-hidden">
         <div className="px-4 sm:px-5 py-3 border-b border-gray-100 dark:border-white/10 flex items-center gap-2 flex-wrap">
           <p className="text-sm font-semibold text-gray-900 dark:text-gray-100">{soCorrecao ? 'Itens a corrigir' : 'Produtos da nota'}</p>
@@ -600,24 +665,21 @@ export default function ClienteNotaFiscalDetalhe() {
 
       {modalScan && (
         <ModalScanProduto
-          codigoInicial={xmlAlvo?.ean || xmlAlvo?.ean_trib || ''}
-          tituloItem={xmlAlvo?.descricao || ''}
+          codigoInicial={xmlAlvo?.ean_trib || xmlAlvo?.ean || ''}
+          itemNota={xmlAlvo}
+          vinculo={vinculoDe(xmlAlvo)}
+          cego={!!regras.conferencia_xml}
           cliente={cliente}
           empresaCodigo={nota?.empresa_codigo ?? cliente?.empresa_codigo}
           origem={origem}
           redeId={asRedeId}
-          onClose={() => { setModalScan(false); setXmlAlvo(null); }}
+          onClose={fecharConferencia}
+          onProdutoNovo={() => { setModalScan(false); setModalNovoProduto(true); }}
+          onUsoConsumo={() => { setModalScan(false); setModalUsoConsumo(true); }}
           onAdicionar={async (dados) => {
             // Default scan = estoque. Bonificação vem do checkbox do modal.
-            const novo = await adicionarProduto({ tipo_destinacao: 'estoque', ...dados });
-            // Conferindo um item da nota: liga o produto a ele (se o código de
-            // barras não bateu sozinho).
-            if (novo?.id && xmlAlvo) {
-              await nfService.ligarItemXml(xmlAlvo.id, novo.id).catch(() => {});
-              setXmlItens(await nfService.listarItensXml(nota.id).catch(() => xmlItens));
-            }
-            setModalScan(false);
-            setXmlAlvo(null);
+            const novo = await adicionarProduto({ tipo_destinacao: 'estoque', ...dados, ...(xmlAlvo ? { ordem: xmlAlvo.n_item } : {}) });
+            if (novo && await ligarAoItem(novo)) fecharConferencia();
           }}
           onErro={(msg) => setToast({ tipo: 'error', mensagem: msg })}
         />
@@ -625,10 +687,16 @@ export default function ClienteNotaFiscalDetalhe() {
 
       {modalUsoConsumo && (
         <ModalUsoConsumo
-          onClose={() => setModalUsoConsumo(false)}
+          itemNota={xmlAlvo}
+          vinculo={vinculoDe(xmlAlvo)}
+          onClose={fecharConferencia}
           onAdicionar={async (dados) => {
-            await adicionarProduto({ ...dados, tipo_destinacao: 'uso_consumo' });
-            setModalUsoConsumo(false);
+            const novo = await adicionarProduto({
+              ...dados, tipo_destinacao: 'uso_consumo',
+              ...(xmlAlvo ? { ordem: xmlAlvo.n_item, codigo_barras: xmlAlvo.ean_trib || xmlAlvo.ean || '' } : {}),
+            });
+            if (!novo || !await ligarAoItem(novo)) return;
+            fecharConferencia();
             setToast({ tipo: 'success', mensagem: 'Item de uso e consumo adicionado' });
           }}
           onErro={(msg) => setToast({ tipo: 'error', mensagem: msg })}
@@ -637,21 +705,24 @@ export default function ClienteNotaFiscalDetalhe() {
 
       {modalNovoProduto && (
         <ModalNovoProduto
+          itemNota={xmlAlvo}
+          vinculo={vinculoDe(xmlAlvo)}
           sistemaLabel={sistemaLabel}
-          onClose={() => setModalNovoProduto(false)}
+          onClose={fecharConferencia}
           onAdicionar={async (dados) => {
             try {
-              await nfService.adicionarProdutoNovo({
+              const novo = await nfService.adicionarProdutoNovo({
                 nfId: nota.id,
                 clienteId: nota.cliente_id,
                 ...dados,
-                ordem: produtosLocal.length,
+                ordem: xmlAlvo ? xmlAlvo.n_item : produtosLocal.length,
               });
               if (nota.status_portal === 'pendente') {
                 await nfService.atualizar(nota.id, { status_portal: 'em_preenchimento' });
               }
-              await carregar();
-              setModalNovoProduto(false);
+              if (!await ligarAoItem(novo)) return;
+              await carregar({ silencioso: true });
+              fecharConferencia();
               setToast({ tipo: 'success', mensagem: `Produto novo adicionado à nota — CCI cadastrará no ${sistemaLabel}` });
             } catch (err) {
               setToast({ tipo: 'error', mensagem: err.message });
@@ -660,12 +731,17 @@ export default function ClienteNotaFiscalDetalhe() {
         />
       )}
 
-      {editandoIdx != null && produtosLocal[editandoIdx] && (
-        <ModalEditarProduto produto={produtosLocal[editandoIdx]} numero={editandoIdx + 1} readonly={readonly} sistemaLabel={sistemaLabel}
-          onClose={() => setEditandoIdx(null)}
-          onSalvar={async (campos) => { await commitProduto(editandoIdx, campos); setEditandoIdx(null); }}
-          onRemover={async () => { const i = editandoIdx; setEditandoIdx(null); await removerProduto(i); }} />
-      )}
+      {editandoIdx != null && produtosLocal[editandoIdx] && (() => {
+        const item = xmlItens.find(x => x.produto_id === produtosLocal[editandoIdx].id);
+        return (
+          <ModalEditarProduto produto={produtosLocal[editandoIdx]} numero={item?.n_item ?? editandoIdx + 1} readonly={readonly} sistemaLabel={sistemaLabel}
+            itemNota={item}
+            onTrocar={item && comCertificado ? () => { setEditandoIdx(null); setXmlAlvo(item); setModalScan(true); } : null}
+            onClose={() => setEditandoIdx(null)}
+            onSalvar={async (campos) => { await commitProduto(editandoIdx, campos); setEditandoIdx(null); }}
+            onRemover={async () => { const i = editandoIdx; setEditandoIdx(null); await removerProduto(i); }} />
+        );
+      })()}
 
       {toast && <Toast tipo={toast.tipo} mensagem={toast.mensagem} onClose={() => setToast(null)} />}
     </div>
@@ -829,7 +905,7 @@ function ProdutoCard({ produto, idx, readonly, sistemaLabel = 'Webposto', onAbri
 }
 
 // ─── Editar item (gaveta no celular, janela no computador) ────
-function ModalEditarProduto({ produto, numero, readonly, sistemaLabel = 'Webposto', onClose, onSalvar, onRemover }) {
+function ModalEditarProduto({ produto, numero, readonly, sistemaLabel = 'Webposto', itemNota = null, onTrocar = null, onClose, onSalvar, onRemover }) {
   const [f, setF] = useState(() => ({
     descricao: produto.descricao || '',
     codigo_barras: produto.codigo_barras || '',
@@ -881,6 +957,7 @@ function ModalEditarProduto({ produto, numero, readonly, sistemaLabel = 'Webpost
           </div>
           <div className="flex-1 min-w-0">
             <h2 id="titulo-editar-item" className="text-base font-semibold text-gray-900 dark:text-gray-100">{readonly ? 'Item' : 'Editar item'} #{numero}</h2>
+            {itemNota && <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Na nota: {itemNota.descricao}</p>}
             {produto.produto_novo && <p className="text-xs text-amber-700 dark:text-amber-300 mt-0.5">Produto novo — a CCI cadastrará no {sistemaLabel}</p>}
           </div>
           <button onClick={onClose} disabled={salvando} className="p-2 -mr-1 rounded-lg hover:bg-gray-100 dark:hover:bg-white/[0.06] text-gray-500 dark:text-gray-400" aria-label="Fechar">
@@ -889,6 +966,12 @@ function ModalEditarProduto({ produto, numero, readonly, sistemaLabel = 'Webpost
         </div>
 
         <div className="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-5 py-4 space-y-3">
+          {onTrocar && !readonly && (
+            <button type="button" onClick={onTrocar} disabled={salvando}
+              className="w-full h-11 inline-flex items-center justify-center gap-1.5 rounded-lg border border-blue-300 dark:border-blue-500/40 text-sm font-semibold text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-500/10">
+              <ScanLine className="h-4 w-4" /> Trocar o produto
+            </button>
+          )}
           <div>
             <label htmlFor="ed-desc" className={rot}>Descrição</label>
             <input id="ed-desc" type="text" value={f.descricao} onChange={set('descricao')} disabled={readonly} placeholder="Descrição do produto" className={inp} />
@@ -905,7 +988,8 @@ function ModalEditarProduto({ produto, numero, readonly, sistemaLabel = 'Webpost
                 : <input id="ed-ci" type="text" value={f.codigo_interno} onChange={set('codigo_interno')} disabled={readonly} className={`${inp} font-mono`} />}
             </div>
           </div>
-          <CampoQuantidadeNf valor={qtd} onChange={setQtd} disabled={readonly} idBase="ed" />
+          <CampoQuantidadeNf valor={qtd} onChange={setQtd} disabled={readonly} idBase="ed"
+            valorNota={itemNota ? valorDoItem(itemNota) : null} decimal={!!itemNota && aceitaDecimal(itemNota)} />
 
           <div>
             <p className={rot}>Destinação</p>
@@ -979,6 +1063,7 @@ function ModalEditarProduto({ produto, numero, readonly, sistemaLabel = 'Webpost
 // ─── Zona de upload de arquivos ──────────────────────────────
 function ZonaArquivos({ titulo, subtitulo, tipo, icone: Icon, cor, arquivos, readonly, onUpload, onRemove, onBaixar }) {
   const inputRef = useRef(null);
+  const fotoRef = useRef(null);
   const corClasses = {
     blue:    { bg: 'bg-blue-50 dark:bg-blue-500/10',       text: 'text-blue-600 dark:text-blue-400',       border: 'border-blue-200 dark:border-blue-500/20' },
     emerald: { bg: 'bg-emerald-50 dark:bg-emerald-500/10', text: 'text-emerald-600 dark:text-emerald-400', border: 'border-emerald-200 dark:border-emerald-500/20' },
@@ -987,6 +1072,7 @@ function ZonaArquivos({ titulo, subtitulo, tipo, icone: Icon, cor, arquivos, rea
   const handleFiles = (files) => {
     Array.from(files || []).forEach(f => onUpload(f));
     if (inputRef.current) inputRef.current.value = '';
+    if (fotoRef.current) fotoRef.current.value = '';
   };
 
   return (
@@ -999,6 +1085,13 @@ function ZonaArquivos({ titulo, subtitulo, tipo, icone: Icon, cor, arquivos, rea
         </div>
         {!readonly && (
           <>
+            {/* Celular/tablet: abre direto a câmera traseira */}
+            <button onClick={() => fotoRef.current?.click()}
+              className="lg:hidden inline-flex items-center gap-1.5 rounded-lg px-3 h-10 text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700">
+              <Camera className="h-4 w-4" /> Tirar foto
+            </button>
+            <input type="file" ref={fotoRef} className="hidden" accept="image/*" capture="environment"
+              onChange={e => handleFiles(e.target.files)} />
             <button onClick={() => inputRef.current?.click()}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold ${corClasses.bg} ${corClasses.text} hover:opacity-80`}>
               <Upload className="h-3.5 w-3.5" /> Anexar
@@ -1127,9 +1220,9 @@ function MotivoSemBoleto({ valor, temBoletos, readonly, onSalvar }) {
 }
 
 // ─── Modal de item de uso e consumo (interno, não vai pro estoque) ──
-function ModalUsoConsumo({ onClose, onAdicionar }) {
-  const [descricao, setDescricao] = useState('');
-  const [qtd, setQtd] = useState(() => estadoQuantidade());
+function ModalUsoConsumo({ itemNota = null, vinculo = null, onClose, onAdicionar }) {
+  const [descricao, setDescricao] = useState(itemNota?.descricao || '');
+  const [qtd, setQtd] = useState(() => (itemNota ? quantidadeInicial(itemNota, vinculo) : estadoQuantidade()));
   const [salvando, setSalvando] = useState(false);
 
   useEffect(() => {
@@ -1184,7 +1277,8 @@ function ModalUsoConsumo({ onClose, onAdicionar }) {
               className="w-full h-11 px-3 mt-1 rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 text-sm text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:border-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-100 dark:focus:ring-violet-900/40" />
           </label>
 
-          <CampoQuantidadeNf valor={qtd} onChange={setQtd} idBase="uso" />
+          <CampoQuantidadeNf valor={qtd} onChange={setQtd} idBase="uso"
+            valorNota={itemNota ? valorDoItem(itemNota) : null} decimal={!!itemNota && aceitaDecimal(itemNota)} />
         </form>
 
         <div className="px-5 py-3 border-t border-gray-100 dark:border-white/10 bg-gray-50/60 dark:bg-white/[0.02] flex items-center gap-2">
@@ -1207,10 +1301,10 @@ function ModalUsoConsumo({ onClose, onAdicionar }) {
 // ─── Modal de cadastro de produto NOVO (não existe no Webposto) ──
 // Cliente preenche descrição, quantidade (ou caixas × unidades) e anexa 2 fotos (produto +
 // código de barras). CCI usa as fotos pra cadastrar antes de lançar.
-function ModalNovoProduto({ sistemaLabel = 'Webposto', onClose, onAdicionar }) {
-  const [descricao, setDescricao] = useState('');
-  const [codigoBarras, setCodigoBarras] = useState('');
-  const [qtd, setQtd] = useState(() => estadoQuantidade());
+function ModalNovoProduto({ itemNota = null, vinculo = null, sistemaLabel = 'Webposto', onClose, onAdicionar }) {
+  const [descricao, setDescricao] = useState(itemNota?.descricao || '');
+  const [codigoBarras, setCodigoBarras] = useState(itemNota?.ean_trib || itemNota?.ean || '');
+  const [qtd, setQtd] = useState(() => (itemNota ? quantidadeInicial(itemNota, vinculo) : estadoQuantidade()));
   const [fotoProduto, setFotoProduto] = useState(null);
   const [fotoCodigoBarras, setFotoCodigoBarras] = useState(null);
   const [lendoCodigo, setLendoCodigo] = useState(false); // leitura do código pela câmera
@@ -1329,7 +1423,8 @@ function ModalNovoProduto({ sistemaLabel = 'Webposto', onClose, onAdicionar }) {
             )}
           </div>
 
-          <CampoQuantidadeNf valor={qtd} onChange={setQtd} idBase="novo" />
+          <CampoQuantidadeNf valor={qtd} onChange={setQtd} idBase="novo"
+            valorNota={itemNota ? valorDoItem(itemNota) : null} decimal={!!itemNota && aceitaDecimal(itemNota)} />
         </form>
 
         {/* Footer: Cancelar à esquerda, Adicionar à direita (mesma linha) */}
@@ -1403,7 +1498,10 @@ function UploadFoto({ label, file, onChange }) {
 // Câmera: componente compartilhado (nativo ou ZXing/WebAssembly — funciona no iPhone).
 const CAMERA_DISPONIVEL = CAMERA_OK;
 
-function ModalScanProduto({ cliente, empresaCodigo = null, origem = 'webposto', redeId, onClose, onAdicionar, onErro, codigoInicial = '', tituloItem = '' }) {
+function ModalScanProduto({ cliente, empresaCodigo = null, origem = 'webposto', redeId, onClose, onAdicionar, onErro, codigoInicial = '', itemNota = null, vinculo = null, cego = false, onProdutoNovo, onUsoConsumo }) {
+  // Conferindo um item da nota: a quantidade começa em branco (o recebedor conta e digita).
+  const qtdPadrao = () => (itemNota ? quantidadeInicial(itemNota, vinculo) : estadoQuantidade());
+  const [salvando, setSalvando] = useState(false);
   const ehAutosystem = origem === 'autosystem';
   const sistemaLabel = ehAutosystem ? 'Autosystem' : 'Webposto';
   const [codigo, setCodigo] = useState(codigoInicial);
@@ -1411,7 +1509,7 @@ function ModalScanProduto({ cliente, empresaCodigo = null, origem = 'webposto', 
   const [produto, setProduto] = useState(null);  // produto encontrado
   const [resultados, setResultados] = useState([]); // múltiplos (busca por descrição)
   const [naoEncontrado, setNaoEncontrado] = useState(false);
-  const [qtd, setQtd] = useState(() => estadoQuantidade()); // unidades ou caixas × unidades
+  const [qtd, setQtd] = useState(qtdPadrao); // unidades ou caixas × unidades
   const [embLembrada, setEmbLembrada] = useState(null);       // { embalagem_tipo, unidades } da rede
   const [bonificacao, setBonificacao] = useState(false);
   const [modoCamera, setModoCamera] = useState(false);
@@ -1453,6 +1551,11 @@ function ModalScanProduto({ cliente, empresaCodigo = null, origem = 'webposto', 
     const e = await nfService.buscarEmbalagemLembrada(codBarra);
     if (!e) return;
     setEmbLembrada(e);
+    if (itemNota) {
+      setQtd(q => (q.modo === 'embalagem' && !q.unidades_por_embalagem
+        ? { ...q, embalagem_tipo: e.embalagem_tipo || q.embalagem_tipo, unidades_por_embalagem: String(e.unidades) } : q));
+      return;
+    }
     setQtd(estadoQuantidade({ quantidade: e.unidades, embalagem_qtd: 1, embalagem_tipo: e.embalagem_tipo, unidades_por_embalagem: e.unidades }));
   };
 
@@ -1524,19 +1627,22 @@ function ModalScanProduto({ cliente, empresaCodigo = null, origem = 'webposto', 
   };
 
   const confirmar = async () => {
-    if (!produto && !naoEncontrado) return;
-    // Não encontrado: o que foi digitado é código de barras (só dígitos) ou descrição
-    await onAdicionar({
-      codigo_barras: produto?.codigo_barra || (termoEhCodBarra ? codigo.trim() : ''),
-      codigo_interno: codigoSistema(produto),
-      descricao: produto?.nome || (!produto && !termoEhCodBarra ? codigo.trim() : ''),
-      ...colunasQuantidade(qtd),
-      bonificacao,
-    });
+    if ((!produto && !naoEncontrado) || salvando) return;
+    setSalvando(true);
+    try {
+      // Não encontrado: o que foi digitado é código de barras (só dígitos) ou descrição
+      await onAdicionar({
+        codigo_barras: produto?.codigo_barra || (termoEhCodBarra ? codigo.trim() : ''),
+        codigo_interno: codigoSistema(produto),
+        descricao: produto?.nome || (!produto && !termoEhCodBarra ? codigo.trim() : '') || itemNota?.descricao || '',
+        ...colunasQuantidade(qtd),
+        bonificacao,
+      });
+    } finally { setSalvando(false); }
   };
 
   const limparEResearch = () => {
-    setProduto(null); setResultados([]); setNaoEncontrado(false); setCodigo(''); setQtd(estadoQuantidade()); setBonificacao(false); setEmbLembrada(null);
+    setProduto(null); setResultados([]); setNaoEncontrado(false); setCodigo(''); setQtd(qtdPadrao()); setBonificacao(false); setEmbLembrada(null);
     ultimoBuscado.current = '';
     setTimeout(() => inputRef.current?.focus(), 50);
   };
@@ -1553,9 +1659,9 @@ function ModalScanProduto({ cliente, empresaCodigo = null, origem = 'webposto', 
             <ScanLine className="h-5 w-5 text-blue-600 dark:text-blue-400" />
           </div>
           <div className="flex-1 min-w-0">
-            <h2 className="text-base font-semibold text-gray-900 dark:text-gray-100">Adicionar produto</h2>
+            <h2 className="text-base font-semibold text-gray-900 dark:text-gray-100">{itemNota ? `Conferir item ${itemNota.n_item}` : 'Adicionar produto'}</h2>
             <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-              {tituloItem ? <>Conferindo: <strong className="text-gray-700 dark:text-gray-200">{tituloItem}</strong></> : 'Escaneie o código de barras ou digite o código ou a descrição do produto.'}
+              {itemNota ? <><strong className="text-gray-700 dark:text-gray-200">{itemNota.descricao}</strong>{!cego && <> · na nota: {Number(itemNota.quantidade).toLocaleString('pt-BR')} {itemNota.unidade}</>}</> : 'Escaneie o código de barras ou digite o código ou a descrição do produto.'}
             </p>
           </div>
           <button onClick={onClose} className="p-2 -mr-1 rounded-lg hover:bg-gray-100 dark:hover:bg-white/[0.06] text-gray-500 dark:text-gray-400" aria-label="Fechar">
@@ -1667,7 +1773,8 @@ function ModalScanProduto({ cliente, empresaCodigo = null, origem = 'webposto', 
               <p className="text-sm font-semibold text-amber-800 dark:text-amber-300 mb-1">Produto não encontrado no catálogo</p>
               <p className="text-xs text-amber-700 dark:text-amber-300/80">
                 Nada encontrado no {sistemaLabel} para <span className={termoEhCodBarra ? 'font-mono' : 'font-semibold'}>{codigo.trim()}</span>.
-                Você pode adicionar mesmo assim {termoEhCodBarra ? '(preencha a descrição na tabela)' : '(vai com essa descrição)'} ou tentar outra busca.
+                Você pode adicionar mesmo assim {itemNota ? '(vai com a descrição da nota)' : termoEhCodBarra ? '(preencha a descrição na tabela)' : '(vai com essa descrição)'} ou tentar outra busca.
+                {itemNota && ' Se ele não existe no sistema, use Produto novo.'}
               </p>
             </div>
           )}
@@ -1710,8 +1817,23 @@ function ModalScanProduto({ cliente, empresaCodigo = null, origem = 'webposto', 
                   A rede já recebeu este produto em {nomeEmbalagem(embLembrada.embalagem_tipo, 1)} com {embLembrada.unidades} un — confira a quantidade.
                 </p>
               )}
-              <CampoQuantidadeNf valor={qtd} onChange={setQtd} idBase="scan" />
+              <CampoQuantidadeNf valor={qtd} onChange={setQtd} idBase="scan"
+                valorNota={itemNota ? valorDoItem(itemNota) : null} decimal={!!itemNota && aceitaDecimal(itemNota)} />
             </>
+          )}
+
+          {/* Item da nota que não é revenda cadastrada */}
+          {itemNota && !produto && !modoCamera && (
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button type="button" onClick={onProdutoNovo}
+                className="h-11 inline-flex items-center justify-center gap-1.5 rounded-lg border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300 text-[13px] font-semibold hover:bg-amber-100 dark:hover:bg-amber-500/20">
+                <PackagePlus className="h-4 w-4" /> Produto novo
+              </button>
+              <button type="button" onClick={onUsoConsumo}
+                className="h-11 inline-flex items-center justify-center gap-1.5 rounded-lg border border-violet-300 dark:border-violet-500/40 bg-violet-50 dark:bg-violet-500/10 text-violet-800 dark:text-violet-300 text-[13px] font-semibold hover:bg-violet-100 dark:hover:bg-violet-500/20">
+                <Briefcase className="h-4 w-4" /> Uso e consumo
+              </button>
+            </div>
           )}
         </div>
 
@@ -1724,9 +1846,9 @@ function ModalScanProduto({ cliente, empresaCodigo = null, origem = 'webposto', 
             className="rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 px-4 h-11 sm:h-10 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/[0.06]">
             Cancelar
           </button>
-          <button onClick={confirmar} disabled={(!produto && !naoEncontrado) || !quantidadeValida(qtd)}
+          <button onClick={confirmar} disabled={salvando || (!produto && !naoEncontrado) || !quantidadeValida(qtd)}
             className="inline-flex flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-lg bg-blue-600 text-white px-4 h-11 sm:h-10 text-sm font-semibold hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed">
-            <Plus className="h-4 w-4" /> Adicionar à nota
+            {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : itemNota ? <CheckCircle2 className="h-4 w-4" /> : <Plus className="h-4 w-4" />} {itemNota ? 'Confirmar item' : 'Adicionar à nota'}
           </button>
         </div>
       </motion.div>

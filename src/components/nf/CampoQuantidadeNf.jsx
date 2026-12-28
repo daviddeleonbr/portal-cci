@@ -5,6 +5,7 @@
 // <select> — no celular a lista nativa abre solta e desalinhada).
 import { Minus, Plus } from 'lucide-react';
 import { TIPOS_EMBALAGEM, fmtQtd, nomeEmbalagem, totalUnidades } from '../../utils/nfQuantidade';
+import { valorUnitario } from '../../utils/nfEnvioCertificado';
 
 const num = (v) => {
   const n = Number(String(v ?? '').replace(',', '.'));
@@ -14,10 +15,13 @@ const num = (v) => {
 // Só dígitos: os campos abrem o teclado NUMÉRICO do celular (inputMode=numeric +
 // pattern p/ o iOS) — sem vírgula/sinais; colar "2 cx" vira "2".
 const soDigitos = (v) => String(v ?? '').replace(/\D+/g, '');
+// Peso/volume (kg, litro): uma vírgula.
+const comVirgula = (v) => String(v ?? '').replace(/\./g, ',').replace(/[^\d,]+/g, '').replace(/(,.*),/g, '$1');
+const reais = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 4 });
 
 // Número com − e + colados (um bloco só): digita no teclado numérico ou ajusta
 // de 1 em 1. Mínimo 1 (vazio + "+" vira 1).
-function CampoNumero({ id, valor, onChange, disabled, placeholder, rotulo }) {
+function CampoNumero({ id, valor, onChange, disabled, placeholder, rotulo, decimal = false }) {
   const atual = Math.round(num(valor));
   const passo = (d) => onChange(String(Math.max(1, atual + d)));
   const btn = 'flex w-10 shrink-0 items-center justify-center text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/[0.06] active:bg-gray-100 disabled:opacity-30 disabled:hover:bg-transparent';
@@ -26,8 +30,8 @@ function CampoNumero({ id, valor, onChange, disabled, placeholder, rotulo }) {
       <button type="button" onClick={() => passo(-1)} disabled={disabled || atual <= 1} className={`${btn} border-r border-gray-200 dark:border-white/10`} aria-label={`Diminuir ${rotulo}`}>
         <Minus className="h-4 w-4" aria-hidden="true" />
       </button>
-      <input id={id} type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" enterKeyHint="done" value={valor}
-        onChange={e => onChange(soDigitos(e.target.value))} disabled={disabled} placeholder={placeholder}
+      <input id={id} type="text" inputMode={decimal ? 'decimal' : 'numeric'} pattern={decimal ? '[0-9,]*' : '[0-9]*'} autoComplete="off" enterKeyHint="done" value={valor}
+        onChange={e => onChange((decimal ? comVirgula : soDigitos)(e.target.value))} disabled={disabled} placeholder={placeholder}
         className="h-full w-full min-w-0 bg-transparent px-1 text-center text-base sm:text-sm font-semibold tabular-nums text-gray-900 dark:text-gray-100 placeholder:font-normal placeholder:text-gray-400 focus:outline-none disabled:text-gray-500" />
       <button type="button" onClick={() => passo(1)} disabled={disabled} className={`${btn} border-l border-gray-200 dark:border-white/10`} aria-label={`Aumentar ${rotulo}`}>
         <Plus className="h-4 w-4" aria-hidden="true" />
@@ -36,9 +40,11 @@ function CampoNumero({ id, valor, onChange, disabled, placeholder, rotulo }) {
   );
 }
 
-export default function CampoQuantidadeNf({ valor, onChange, disabled = false, idBase = 'qtd' }) {
+// valorNota: valor do item na nota → mostra o valor unitário conforme a quantidade.
+export default function CampoQuantidadeNf({ valor, onChange, disabled = false, idBase = 'qtd', valorNota = null, decimal = false }) {
   const set = (campo, v) => onChange({ ...valor, [campo]: v });
   const total = totalUnidades(valor);
+  const unitario = valorNota != null ? valorUnitario(valorNota, total) : null;
   const rot = 'block text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1';
   const emb = valor.modo === 'embalagem';
   const nomeSing = nomeEmbalagem(valor.embalagem_tipo, 1);
@@ -59,7 +65,7 @@ export default function CampoQuantidadeNf({ valor, onChange, disabled = false, i
       {!emb ? (
         <div>
           <label htmlFor={`${idBase}-un`} className={rot}>Quantidade (unidades)</label>
-          <CampoNumero id={`${idBase}-un`} valor={valor.quantidade} onChange={v => set('quantidade', v)} disabled={disabled} rotulo="quantidade" />
+          <CampoNumero id={`${idBase}-un`} valor={valor.quantidade} onChange={v => set('quantidade', v)} disabled={disabled} rotulo="quantidade" decimal={decimal} />
         </div>
       ) : (
         <>
@@ -115,6 +121,12 @@ export default function CampoQuantidadeNf({ valor, onChange, disabled = false, i
           </>
         )}
       </div>
+      {valorNota != null && (
+        <div className="flex items-center justify-between gap-2 px-3 text-sm text-gray-600 dark:text-gray-300" aria-live="polite">
+          <span>Valor unitário <span className="text-xs text-gray-500 dark:text-gray-400">({reais(Number(valorNota))} na nota)</span></span>
+          <strong className="whitespace-nowrap tabular-nums text-gray-900 dark:text-gray-100">{unitario != null ? reais(unitario) : '—'}</strong>
+        </div>
+      )}
     </div>
   );
 }

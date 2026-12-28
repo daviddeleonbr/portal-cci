@@ -24,6 +24,14 @@ describe('lerNfeXml', () => {
     expect(r.itens[1]).toMatchObject({ ean: '', descricao: 'SALGADO P&Q', quantidade: 10, valor_unitario: 1.5 });
   });
 
+  it('valor do item no total da nota: desconto, frete, IPI e ST', () => {
+    const d = (extra, imp = '') => `<det nItem="1"><prod><cProd>1</cProd><vProd>100.00</vProd>${extra}</prod><imposto>${imp}</imposto></det>`;
+    const valor = (x) => lerNfeXml(xml(x)).itens[0].valor_nota;
+    expect(valor(d('<vFrete>5.00</vFrete><vDesc>10.00</vDesc><indTot>1</indTot>', '<ICMS><ICMS10><vICMS>18.00</vICMS><vICMSST>7.50</vICMSST></ICMS10></ICMS><IPI><IPITrib><vIPI>2.50</vIPI></IPITrib></IPI>'))).toBe(105);
+    expect(valor(d('', '<ICMS><ICMS60><vICMSSTRet>9.00</vICMSSTRet></ICMS60></ICMS>'))).toBe(100);
+    expect(valor(d('<indTot>0</indTot>'))).toBe(0);
+  });
+
   it('aceita prefixo de namespace e lixo depois do fim', () => {
     const r = lerNfeXml(`<ns:nfeProc><ns:NFe><ns:infNFe Id="NFe${CHAVE}"><ns:emit><ns:CNPJ>1</ns:CNPJ></ns:emit>`
       + `<ns:det nItem="1"><ns:prod><ns:cProd>X</ns:cProd><ns:qCom>3</ns:qCom></ns:prod></ns:det></ns:infNFe></ns:NFe></ns:nfeProc>\u0000lixo`);

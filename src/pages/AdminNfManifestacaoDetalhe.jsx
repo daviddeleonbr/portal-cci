@@ -405,6 +405,7 @@ export default function AdminNfManifestacaoDetalhe() {
                   <th className="px-3 py-2 bg-gray-50 dark:bg-white/[0.03]">Cód. interno</th>
                   <th className="px-3 py-2 bg-gray-50 dark:bg-white/[0.03]">Descrição</th>
                   <th className="px-3 py-2 bg-gray-50 dark:bg-white/[0.03] w-64">Quantidade</th>
+                  <th className="px-3 py-2 bg-gray-50 dark:bg-white/[0.03] text-right" title="Valor do item na nota ÷ quantidade recebida">Valor unit.</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-white/10">
@@ -464,6 +465,14 @@ export default function AdminNfManifestacaoDetalhe() {
                       <td className="px-3 py-2 tabular-nums text-gray-800 dark:text-gray-200">
                         <p className="font-semibold">{Number(p.quantidade || 0).toLocaleString('pt-BR', { maximumFractionDigits: 4 })} un</p>
                         {temEmbalagem(p) && <p className="text-[11px] text-gray-500 dark:text-gray-400">{textoQuantidade(p)}</p>}
+                      </td>
+                      <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap text-gray-800 dark:text-gray-200">
+                        {Number(p.valor_unitario) > 0 ? (
+                          <>
+                            <p>{Number(p.valor_unitario).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 4 })}</p>
+                            <p className="text-[11px] text-gray-500 dark:text-gray-400">{formatCurrency(p.subtotal)}</p>
+                          </>
+                        ) : '—'}
                       </td>
                     </tr>
                   );

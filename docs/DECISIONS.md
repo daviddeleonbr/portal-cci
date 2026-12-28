@@ -39,6 +39,7 @@
 | D27 | Boa Vista e-extrato: credenciais só no servidor (função admin), vendas convertidas para o formato dos arquivos | Integração/segurança | 03/12/2026 |
 | D28 | Sync Webposto: o dia é a unidade de controle e a fila é do servidor (pg_cron), com no máx. 3 workers | Integração/infra | 09/12/2026 |
 | D29 | Painel de cartões: liquidados importados por dia no banco, em aberto ao vivo; taxa ÷ bruto; tipo aplicado na leitura | Produto/dados | 09/12/2026 |
+| D42 | Empresa com certificado A1: o recebedor dá a Ciência e confere item a item: produto do ERP, quantidade e valor unitário pela nota | Produto/integração | 28/12/2026 |
 | D41 | Cobrança do BPO: contas bancárias pelo mês civil da competência; o dia de fim do período vale só para notas e títulos | Produto/financeiro | 22/12/2026 |
 | D40 | Cobrança do BPO: títulos lançados pela CCI sem nota de entrada, lidos da auditoria do Webposto e escolhidos um a um | Produto/financeiro/dados | 22/12/2026 |
 | D39 | Cobrança do BPO só conta nota lançada por usuário da CCI: quem lançou vem do ERP sob demanda; lista de usuários da CCI por rede | Produto/financeiro/dados | 22/12/2026 |
@@ -55,6 +56,12 @@
 ---
 
 ## 2. Decisões
+
+### D42 — Envio da nota à CCI com certificado A1 (28/12/2026)
+
+- **Contexto:** o David definiu o caminho do recebedor quando a empresa tem certificado: ler a chave, dar a Ciência, receber os itens na ordem da nota, conferir cada um, fotografar a nota e o boleto e enviar. No mesmo dia ajustou o passo dos itens: em vez de só confirmar a quantidade, tocar no item, achar o produto cadastrado pelo código de barras e digitar a quantidade. Até aqui a Ciência era só da CCI (D33) e a lista do XML só aparecia com a regra `conferencia_xml`, sem a quantidade (D32).
+- **Decisão:** ter certificado válido liga esse caminho sozinho, sem regra por rede. A **Ciência** passa a ser permitida ao cliente da empresa (`notas_fiscais`) enquanto a nota está com ele; a **Confirmação da Operação** continua só da CCI. O item ligado a um produto fica marcado como **conferido** e pode ser editado (ou o produto trocado) até o envio. A quantidade começa **em branco**; a da nota aparece como referência, menos onde a regra `conferencia_xml` estiver ligada (conferência cega). O **valor unitário** é calculado no banco: valor do item no total da nota (produtos − desconto + frete, seguro, outras, IPI e ST) ÷ unidades recebidas. Com os itens carregados, o banco só aceita o envio com todos conferidos ou "Não veio".
+- **Consequências:** se o recebedor contar menos do que veio na nota, o valor unitário sobe (o valor do item é dividido pelo que ele informou) e a CCI vê a falta no painel do XML. Bonificação, produto novo (2 fotos) e uso e consumo seguem as regras de antes. Sem certificado, ou se a SEFAZ não entregar o XML, vale o caminho manual.
 
 ### D41 — Cobrança do BPO: contas bancárias pelo mês civil (22/12/2026)
 
