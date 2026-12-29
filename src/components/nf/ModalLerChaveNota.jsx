@@ -1,13 +1,14 @@
 // Lê o código de barras do DANFE (a própria chave de acesso, 44 dígitos) e abre
 // a nota. Se ela ainda não chegou ao portal, oferece sincronizar a rede na hora.
+// Sem câmera (ou com leitor USB), a chave é digitada/colada no campo de baixo.
 // Adaptado do ModalLerNota do NotaOK.
 
 import { useState } from 'react';
-import { ScanLine, SearchX, RefreshCw, RotateCcw, X } from 'lucide-react';
+import { ScanLine, Search, SearchX, RefreshCw, RotateCcw, X } from 'lucide-react';
 import LeitorCamera from './LeitorCamera';
-import { ehChaveNfe } from './leitorCodigos';
+import { CAMERA_OK, ehChaveNfe } from './leitorCodigos';
 import * as nfService from '../../services/notaManifestacaoService';
-import { numeroNotaDaChave } from '../../utils/nfe';
+import { chaveNfeValida, numeroNotaDaChave } from '../../utils/nfe';
 
 // Chave: cUF(2) AAMM(4) … → mês de emissão "MM/AAAA"
 function mesDaChave(chave) {
@@ -57,7 +58,7 @@ export default function ModalLerChaveNota({ abrir, sincronizar, onFechar }) {
           </div>
           <div className="flex-1 min-w-0">
             <h2 id="titulo-ler-nota" className="text-base font-semibold text-gray-900 dark:text-gray-100">Ler nota fiscal</h2>
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Aponte para o código de barras do DANFE (o de cima, comprido).</p>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{CAMERA_OK ? 'Aponte para o código de barras do DANFE (o de cima, comprido) ou digite a chave.' : 'Digite a chave de acesso do DANFE ou use o leitor USB.'}</p>
           </div>
           <button onClick={onFechar} disabled={fase === 'sincronizando'} aria-label="Fechar"
             className="p-2 -mr-1 rounded-lg hover:bg-gray-100 dark:hover:bg-white/[0.06] text-gray-500 dark:text-gray-400">
@@ -66,7 +67,7 @@ export default function ModalLerChaveNota({ abrir, sincronizar, onFechar }) {
         </div>
 
         <div className="p-4 overflow-y-auto">
-          {fase === 'lendo' && (
+          {fase === 'lendo' && CAMERA_OK && (
             <LeitorCamera key={leitura} largo aceitar={ehChaveNfe} instrucao="Aponte para o código de barras da nota"
               onLido={(v) => procurar(v.replace(/\D/g, ''))}
               onErro={(m) => { setErro(m); setFase('nao_achou'); }} />
@@ -92,14 +93,15 @@ export default function ModalLerChaveNota({ abrir, sincronizar, onFechar }) {
               </> : <p className="text-[13px] text-gray-600 dark:text-gray-300 leading-snug">{erro}</p>}
             </div>
           )}
+          {(fase === 'lendo' || (fase === 'nao_achou' && !chave)) && <CampoChave onChave={procurar} focar={!CAMERA_OK} />}
         </div>
 
         {fase === 'nao_achou' && (
           <div className="px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:pb-4 pt-1 flex gap-2 justify-end">
-            <button onClick={outra}
+            {(chave || CAMERA_OK) && <button onClick={outra}
               className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 dark:border-white/10 px-3 h-10 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/[0.04]">
               <RotateCcw className="h-4 w-4" /> Ler outra
-            </button>
+            </button>}
             {chave && (
               <button onClick={buscarNoErp}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 text-white px-3 h-10 text-sm font-semibold hover:bg-blue-700">
@@ -110,5 +112,39 @@ export default function ModalLerChaveNota({ abrir, sincronizar, onFechar }) {
         )}
       </div>
     </div>
+  );
+}
+
+// Chave digitada, colada (com ou sem espaços) ou vinda do leitor USB, que
+// digita os 44 números e dá Enter.
+function CampoChave({ onChave, focar }) {
+  const [texto, setTexto] = useState('');
+  const [aviso, setAviso] = useState('');
+  const digitos = texto.replace(/\D/g, '');
+  const enviar = (e) => {
+    e.preventDefault();
+    if (digitos.length !== 44) { setAviso(`A chave tem 44 números; foram digitados ${digitos.length}.`); return; }
+    if (!chaveNfeValida(digitos)) { setAviso('Algum número não confere. Compare com a chave impressa no DANFE.'); return; }
+    onChave(digitos);
+  };
+  return (
+    <form onSubmit={enviar} className={CAMERA_OK ? 'mt-4' : ''}>
+      <label htmlFor="chave-nota" className="block text-[12.5px] font-medium text-gray-700 dark:text-gray-300 mb-1">
+        Chave de acesso (44 números)
+      </label>
+      <div className="flex gap-2">
+        <input id="chave-nota" type="text" inputMode="numeric" autoComplete="off" autoFocus={focar} value={texto}
+          onChange={e => { setTexto(e.target.value); setAviso(''); }}
+          aria-invalid={!!aviso} aria-describedby="chave-nota-ajuda"
+          className="min-w-0 flex-1 h-11 rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 text-gray-900 dark:text-gray-100 px-3 text-[13px] font-mono focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/40" />
+        <button type="submit" disabled={!digitos}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 text-white px-3 h-11 text-sm font-semibold hover:bg-blue-700 disabled:opacity-50">
+          <Search className="h-4 w-4" /> Abrir
+        </button>
+      </div>
+      <p id="chave-nota-ajuda" className={`mt-1 text-[11.5px] ${aviso ? 'text-rose-600 dark:text-rose-400' : 'text-gray-500 dark:text-gray-400'}`}>
+        {aviso || `${digitos.length} de 44`}
+      </p>
+    </form>
   );
 }

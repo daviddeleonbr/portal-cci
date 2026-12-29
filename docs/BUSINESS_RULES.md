@@ -1121,6 +1121,13 @@ No relatório geral (`modeloSangrias`): por funcionário `aDepositar = apresenta
 - **Tela da CCI (`PainelXmlNota`):** importa, religa, "Vínculos do ERP" (Autosystem), liga à mão escolhendo o item conferido (grava o vínculo da rede) e ajusta o fator; lista conferidos sem item no XML. **Comparar preços** (Webposto, só CCI): última compra do produto em `COMPRA_ITEM` (180 dias, sem a própria compra), ligada pela "Ref." via cadastro `PRODUTO`; por unidade quando a compra informa o agrupado, senão por embalagem com a mesma unidade; ±0,5% conta como igual (`compararPreco`).
 - **Regra "Conferência pelo XML"** (`nf_regras_rede.conferencia_xml`, desligada): o cliente vê a lista de itens da nota **sem a quantidade** (conferência cega), toca em **Conferir** (a busca abre com o EAN do item e o produto adicionado é ligado a ele) ou marca **Não veio**; `nf_enviar` só aceita com todo item resolvido (quando há XML). Sem XML ainda, o cliente pode buscar no ERP (Autosystem), usar o XML anexado ou enviar o arquivo.
 
+**Quem vê as notas pendentes (280, DECISIONS D46):**
+- Permissão do cliente `notas_fiscais_ver_pendentes` (requer `notas_fiscais`). **O padrão é não ter**; só admin **N2/N3** concede. O gerente do cliente não a concede nem se tiver (pode retirar).
+- **Sem ela**, a nota `pendente` não aparece na lista. O usuário abre pelo **Ler nota**: código de barras do DANFE pela câmera, leitor USB ou chave digitada (44 números, com dígito verificador). A nota lida passa a aparecer só para ele.
+- **Com ela**, a lista mostra todas as pendentes das empresas do usuário.
+- As outras situações (preenchendo, enviada, lançada, devolvida) aparecem para todos com `notas_fiscais`. O aviso de prazo continua indo a todos eles, só com a quantidade.
+- Quem garante é o banco (RLS). Limite no Webposto: a chave da Quality fica no navegador do cliente (D10), então um usuário técnico ainda consegue consultar a API direto.
+
 **Envio com certificado (277, DECISIONS D42):** se a empresa da nota tem certificado A1 **válido**, o detalhe da nota do cliente segue estes passos (`components/nf/EnvioComCertificado.jsx`, `utils/nfEnvioCertificado.js`):
 1. **Ler nota** (código de barras do DANFE) abre a nota.
 2. **Dar ciência e buscar os itens**: Ciência (210210) em nome do usuário e, em seguida, o XML (ERP no Autosystem, depois SEFAZ). Se o XML ainda não saiu, tenta de novo a cada 65 s, até 4 vezes. Passados 10 dias da emissão a Ciência não é aceita.

@@ -39,6 +39,17 @@ export function parseChaveNFe(chave) {
   };
 }
 
+// Chave com 44 dígitos e dígito verificador certo (módulo 11, pesos 2 a 9 da
+// direita para a esquerda; resto 0 ou 1 → DV 0). Pega erro de digitação.
+export function chaveNfeValida(chave) {
+  const c = somenteDigitos(chave);
+  if (!RE_DIGITOS.test(c)) return false;
+  let soma = 0;
+  for (let i = 0; i < 43; i++) soma += Number(c[42 - i]) * (2 + (i % 8));
+  const resto = soma % 11;
+  return Number(c[43]) === (resto < 2 ? 0 : 11 - resto);
+}
+
 // Retorna o número da nota como inteiro (sem zeros à esquerda) ou null.
 // Ex: chave "...000029192190896741" → 29192
 export function numeroNotaDaChave(chave) {

@@ -34,7 +34,7 @@ export default function ClienteUsuarios() {
   const [toast, setToast] = useState({ show: false, type: 'success', message: '' });
   const [perfis, setPerfis] = useState([]); // modelos de permissão de cliente (migration 235)
   // Migration 234: o gerente só concede o que tem e, se restrito, só as empresas dele.
-  const minhasPerms = useMemo(() => new Set(usuarioLogado?.permissoes || []), [usuarioLogado]);
+  const minhasPerms = useMemo(() => usuariosService.concediveisPeloGerente(usuarioLogado), [usuarioLogado]);
   const restrito = Array.isArray(usuarioLogado?.empresas_permitidas) && usuarioLogado.empresas_permitidas.length > 0;
 
   const showToast = (type, message) => {

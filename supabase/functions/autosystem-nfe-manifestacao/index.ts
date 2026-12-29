@@ -87,10 +87,10 @@ serve(async (req) => {
   const supabase = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
 
   try {
-    // Autoriza: rede + permissão 'notas_fiscais' + empresas permitidas (quando
-    // informadas). Admin passa direto por autorizarAcesso.
+    // Autoriza: rede + permissão de ver as pendentes sem escanear (migration
+    // 280 — esta lista mostra todas) + empresas permitidas (quando informadas). Admin passa direto por autorizarAcesso.
     await autorizarAcesso(supabase, req, redeId, {
-      permissoes: ['notas_fiscais'],
+      permissoes: ['notas_fiscais_ver_pendentes'],
       empresasCodigos: temCodigos ? codigos : undefined,
     });
     const rede = await obterRede(supabase, redeId);
