@@ -133,9 +133,6 @@ export const PERMISSOES_CLIENTE = [
   { key: 'documentos', label: 'Documentos', grupo: 'Operacional' },
   { key: 'financeiro', label: 'Financeiro', grupo: 'Operacional' },
   { key: 'notas_fiscais', label: 'Notas Fiscais (manifestação)', grupo: 'Operacional' },
-  // `soCci`: só admin N2/N3 concede — o gerente do cliente não repassa nem se
-  // tiver (o banco garante em cci_validar_concessao, migration 280).
-  { key: 'notas_fiscais_ver_pendentes', label: 'Notas Fiscais · ver as notas pendentes sem escanear', grupo: 'Operacional', soCci: true },
   { key: 'bpo_contas_pagar', label: 'Contas a pagar (BPO) · agenda de pagamentos', grupo: 'Operacional' },
   { key: 'bpo_contas_pagar_autorizar', label: 'Contas a pagar (BPO) · marcar como autorizada no banco', grupo: 'Operacional' },
   { key: 'bpo_contas_receber', label: 'Contas a receber (BPO) · clientes a prazo em aberto', grupo: 'Operacional' },
@@ -148,12 +145,6 @@ export const PERMISSOES_CLIENTE = [
   { key: 'gerenciar_usuarios', label: 'Gerenciar usuários da rede', grupo: 'Administração da Rede' },
   { key: 'configuracoes', label: 'Configurações de rede', grupo: 'Administração da Rede' },
 ];
-
-// O que o gerente da rede pode CONCEDER: o que ele tem, menos as reservadas à CCI.
-export function concediveisPeloGerente(usuario) {
-  const reservadas = new Set(PERMISSOES_CLIENTE.filter(p => p.soCci).map(p => p.key));
-  return new Set((usuario?.permissoes || []).filter(k => !reservadas.has(k)));
-}
 
 export function permissoesPorTipo(tipo) {
   return tipo === 'cliente' ? PERMISSOES_CLIENTE : PERMISSOES_ADMIN;

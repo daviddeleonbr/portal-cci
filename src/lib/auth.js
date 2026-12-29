@@ -267,7 +267,7 @@ export async function acessarPortalDemo({ chaveApiId, asRedeId }) {
     permissoes: [
       'dashboard', 'comercial_vendas', 'comercial_operacao',
       'comercial_produtividade', 'comercial_estoques', 'financeiro',
-      'documentos', 'notas_fiscais', 'notas_fiscais_ver_pendentes',
+      'documentos', 'notas_fiscais',
       'sangrias', 'fechamento_caixa',
     ],
     empresas_permitidas: null,

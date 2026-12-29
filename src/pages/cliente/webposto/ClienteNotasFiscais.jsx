@@ -21,6 +21,7 @@ import AbasPagina from '../../../components/ui/AbasPagina';
 import { useAtualizacaoAutomatica } from '../../../hooks/useAtualizacaoAutomatica';
 import ModalLerChaveNota from '../../../components/nf/ModalLerChaveNota';
 import SeloPrazoManifestacao from '../../../components/nf/SeloPrazoManifestacao';
+import { CAMERA_OK } from '../../../components/nf/leitorCodigos';
 
 const STATUS_PILLS = {
   pendente:         { label: 'Pendente',      bg: 'bg-gray-100 dark:bg-white/[0.06]',      text: 'text-gray-700 dark:text-gray-300 dark:text-gray-600',    dot: 'bg-gray-400' },
@@ -54,9 +55,6 @@ function chaveAbreviada(chave) {
 
 export default function ClienteNotasFiscais() {
   const session = useClienteSession();
-  // Sem esta permissão (só a CCI libera), a RLS esconde as pendentes até o
-  // usuário ler a chave da nota (migration 280). Aqui só mudam os textos.
-  const vePendentes = (session?.usuario?.permissoes || []).includes('notas_fiscais_ver_pendentes');
   const cliente = session?.cliente;
   const navigate = useNavigate();
 
@@ -130,7 +128,7 @@ export default function ClienteNotasFiscais() {
       setToast({
         tipo: 'success',
         mensagem: r.novas > 0
-          ? `${r.novas} nova(s) nota(s) sincronizada(s)${vePendentes ? '' : '. Leia o código da nota para abrir'}`
+          ? `${r.novas} nova(s) nota(s) sincronizada(s)`
           : 'Nenhuma nota nova — tudo já estava sincronizado',
       });
       await carregar();
@@ -271,12 +269,14 @@ export default function ClienteNotasFiscais() {
           <InputData value={dataAte} onChange={e => setDataAte(e.target.value)}
             className="h-9 rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 text-gray-900 dark:text-gray-100 px-2 text-xs focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/40" />
         </div>
-        <button onClick={() => setLendoNota(true)}
-          aria-label="Ler o código de barras da nota"
-          className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 sm:px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors min-w-[44px] justify-center">
-          <ScanBarcode className="h-4 w-4" />
-          <span className="hidden sm:inline">Ler nota</span>
-        </button>
+        {CAMERA_OK && (
+          <button onClick={() => setLendoNota(true)}
+            aria-label="Ler o código de barras da nota"
+            className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 sm:px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors min-w-[44px] justify-center">
+            <ScanBarcode className="h-4 w-4" />
+            <span className="hidden sm:inline">Ler nota</span>
+          </button>
+        )}
         <button onClick={sincronizar} disabled={sincronizando}
           aria-label="Sincronizar com Quality"
           className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 sm:px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-50 min-w-[44px] justify-center">
@@ -316,20 +316,12 @@ export default function ClienteNotasFiscais() {
             </div>
             <p className="text-sm font-medium text-gray-900">
               {tabStatus === 'pendente'
-                ? (vePendentes ? 'Nenhuma nota pendente' : 'Leia o código da nota para começar')
+                ? 'Nenhuma nota pendente'
                 : `Nenhuma nota com status "${STATUS_PILLS[tabStatus]?.label}"`}
             </p>
             <p className="text-xs text-gray-500 mt-1">
-              {tabStatus === 'pendente' && (vePendentes
-                ? 'Clique em Sincronizar para buscar novas notas no Webposto.'
-                : 'A nota aparece aqui depois que você lê o código de barras do DANFE ou digita a chave de acesso.')}
+              {tabStatus === 'pendente' && 'Clique em Sincronizar para buscar novas notas no Webposto.'}
             </p>
-            {tabStatus === 'pendente' && !vePendentes && (
-              <button onClick={() => setLendoNota(true)}
-                className="mt-4 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 h-11 text-sm font-semibold text-white hover:bg-blue-700">
-                <ScanBarcode className="h-4 w-4" /> Ler nota
-              </button>
-            )}
           </div>
         ) : (
           <>

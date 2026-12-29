@@ -127,7 +127,7 @@ export default function EditorPermissoes({
                   return (
                     <li key={p.key} className={`-mx-2 rounded-md px-2 ${bloqueado ? 'opacity-50' : 'hover:bg-gray-50 dark:hover:bg-white/[0.03]'}`}>
                       <label className={`flex items-start gap-2.5 py-1.5 ${bloqueado ? 'cursor-not-allowed' : 'cursor-pointer'}`}
-                        title={bloqueado ? (p.soCci ? 'Só a CCI libera esta permissão.' : 'Você não tem esta permissão, então não pode concedê-la.') : undefined}>
+                        title={bloqueado ? 'Você não tem esta permissão, então não pode concedê-la.' : undefined}>
                         <input type="checkbox" checked={ativo} disabled={bloqueado}
                           onChange={() => alternar(p.key, !ativo)}
                           className="mt-[2px] h-3.5 w-3.5 flex-shrink-0 rounded border-gray-300 text-blue-600 focus:ring-2 focus:ring-blue-200 focus:ring-offset-0 dark:border-white/20 dark:bg-slate-950" />
@@ -145,7 +145,7 @@ export default function EditorPermissoes({
                                 <Link2 className="h-2.5 w-2.5" /> requer {p.depende.map(d => rotuloPermissao(cat, d)).join(', ')}
                               </span>
                             )}
-                            {bloqueado && <span className="text-[10px] text-gray-400">{p.soCci ? 'só a CCI libera' : 'indisponível'}</span>}
+                            {bloqueado && <span className="text-[10px] text-gray-400">indisponível</span>}
                           </span>
                           {p.desc && <span className="mt-0.5 block text-[11px] leading-snug text-gray-500 dark:text-gray-400">{p.desc}</span>}
                         </span>

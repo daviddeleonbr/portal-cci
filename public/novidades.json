@@ -2,21 +2,15 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
-      "versao": "1.75.0",
+      "versao": "1.75.1",
       "data": "2026-12-29",
-      "resumo": "Notas fiscais: abra a nota lendo o código ou digitando a chave de acesso.",
+      "resumo": "Notas fiscais: a lista de notas pendentes voltou a aparecer para todos.",
       "itens": [
         {
           "tipo": "melhoria",
-          "publico": "cliente",
-          "titulo": "Leia a nota para começar",
-          "descricao": "Em Notas Fiscais, toque em \"Ler nota\" e aponte para o código de barras do DANFE. A nota abre na hora e fica na sua lista. Sem câmera, digite a chave de acesso ou use o leitor USB. Para ver todas as notas pendentes sem ler o código, peça a liberação à CCI."
-        },
-        {
-          "tipo": "novidade",
-          "publico": "admin",
-          "titulo": "Permissão para ver as notas pendentes sem escanear",
-          "descricao": "Nos acessos do usuário do cliente há uma permissão nova: \"Notas Fiscais · ver as notas pendentes sem escanear\". Ela vem desligada para todos, e só administradores de nível 2 ou 3 podem liberar."
+          "publico": "todos",
+          "titulo": "Notas pendentes de volta na lista",
+          "descricao": "Quem tem acesso a Notas Fiscais volta a ver todas as notas pendentes das suas empresas, sem precisar ler o código antes. \"Ler nota\" continua disponível para achar uma nota pela câmera."
         }
       ]
     },

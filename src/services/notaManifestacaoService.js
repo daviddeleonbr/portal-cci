@@ -81,13 +81,16 @@ export async function listarParaAdmin({ chaveApiId = null, asRedeId = null, data
   return rows.map(enriquecerContagens);
 }
 
-// Acha a nota pela chave de 44 dígitos (código de barras do DANFE), nas empresas
-// do usuário. Ler a chave também LIBERA a nota pendente para quem não tem
-// 'notas_fiscais_ver_pendentes' (migration 280). Devolve { id, status_portal } ou null.
+// Acha a nota pela chave de 44 dígitos (leitura do código de barras do DANFE).
+// A RLS limita ao que o usuário vê. Devolve { id, status_portal } ou null.
 export async function buscarPorChave(chave) {
   const c = String(chave || '').replace(/\D/g, '');
   if (c.length !== 44) return null;
-  const { data, error } = await supabase.rpc('nf_abrir_por_chave', { p_chave: c });
+  const { data, error } = await supabase
+    .from('nf_manifestacao')
+    .select('id, status_portal, cliente_id')
+    .eq('chave_documento', c)
+    .limit(1);
   if (error) throw error;
   return data?.[0] || null;
 }
