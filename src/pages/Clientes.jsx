@@ -4,7 +4,7 @@ import {
   Search, Plus, Building2, Mail, Phone, MapPin, Users as UsersIcon,
   Loader2, AlertCircle, Pencil, Trash2, ChevronRight, ChevronDown,
   Check, Zap, ArrowLeft, RefreshCw, Key, Network, Landmark, Wallet, Coins, Boxes,
-  Link2, BarChart3, TrendingUp, Eye, EyeOff, Server, Database, Lock, CreditCard, X, Settings2, Tags, Copy,
+  Link2, BarChart3, TrendingUp, Eye, EyeOff, Server, Database, Lock, CreditCard, X, Settings2, Tags, Copy, KeyRound,
 } from 'lucide-react';
 import { useAdminSession } from '../hooks/useAuth';
 import PageHeader from '../components/ui/PageHeader';
@@ -12,6 +12,8 @@ import AbasPagina from '../components/ui/AbasPagina';
 import StatusBadge from '../components/ui/StatusBadge';
 import Modal from '../components/ui/Modal';
 import ModalEditarRedeHub from '../components/clientes/ModalEditarRedeHub';
+import PainelCertificadosRede from '../components/nf/PainelCertificadosRede';
+import ModalResumoCertificados from '../components/nf/ModalResumoCertificados';
 import Toast from '../components/ui/Toast';
 import { TableSkeleton } from '../components/ui/LoadingSkeleton';
 import * as clientesService from '../services/clientesService';
@@ -22,6 +24,7 @@ import * as usuariosSistemaService from '../services/usuariosSistemaService';
 import * as catalogoCartaoService from '../services/bpoCartaoCatalogoService';
 import * as contasBancariasService from '../services/clienteContasBancariasService';
 import * as administradorasService from '../services/clienteAdministradorasService';
+import { nivelAdmin } from '../services/usuariosSistemaService';
 import { buscarCep } from '../services/viacepService';
 
 // Mascara IP exibindo apenas o primeiro e o ultimo octeto (ex.: 187.***.***.45).
@@ -70,6 +73,11 @@ export default function Clientes({ embedded = false }) {
     setToast({ show: true, type, message });
     setTimeout(() => setToast(t => ({ ...t, show: false })), 3500);
   };
+
+  // Certificados A1 (D44): N2/N3 envia, só N3 remove (a Edge e o banco conferem de novo).
+  const nivel = nivelAdmin(useAdminSession()?.usuario);
+  const [verCertificados, setVerCertificados] = useState(false);
+  const avisoCertificado = useCallback(({ tipo, mensagem }) => setToast({ show: true, type: tipo, message: mensagem }), []); // o Toast some sozinho
 
   const carregar = useCallback(async () => {
     try {
@@ -263,6 +271,23 @@ export default function Clientes({ embedded = false }) {
         .slice()
         .sort((a, b) => (a.nome || a.razao_social || '').localeCompare(b.nome || b.razao_social || ''))
     : [];
+  // Empresas da rede aberta, da lista completa (a da tela pode estar filtrada pela busca).
+  const hubEmpresas = !hubRede ? [] : clientes.filter(c => (modalRedeHub.tipo === 'webposto'
+    ? c.chave_api_id === hubRede.chaveApiId
+    : c.as_rede_id === hubRede.id));
+  const painelCertificados = (
+    <PainelCertificadosRede key={hubRede?.id} empresas={hubEmpresas} clientes={clientes}
+      podeIncluir={nivel >= 2} podeRemover={nivel === 3} onToast={avisoCertificado} />
+  );
+  const abrirCertificadosDaRede = (id) => {
+    const [tipo, redeId] = [id.slice(0, 2), id.slice(3)];
+    const asRede = redesAutosystem.find(r => r.id === redeId);
+    const empresas = clientes.filter(c => c.chave_api_id === redeId);
+    setVerCertificados(false);
+    setModalRedeHub(tipo === 'as'
+      ? { open: true, tipo: 'autosystem', rede: asRede, aba: 'certificados' }
+      : { open: true, tipo: 'webposto', aba: 'certificados', rede: { id, tipoIntegracao: 'webposto', chaveApi: empresas[0]?.chaves_api || null, chaveApiId: redeId, asRede: null, asRedeId: null, empresas } });
+  };
   const paineisRedeHub = !modalRedeHub.open
     ? null
     : modalRedeHub.tipo === 'webposto'
@@ -271,12 +296,21 @@ export default function Clientes({ embedded = false }) {
           categorias: <PainelCategoriasEmpresas empresas={hubEmpresasWebposto} showToast={showToast} onCategoriaSalva={onCategoriaSalva} />,
           contas:  <ModalContasBancarias inline open cliente={hubEmp0} onClose={fecharHub} showToast={showToast} />,
           admin:   <ModalAdministradorasFrota inline open cliente={hubEmp0} onClose={fecharHub} showToast={showToast} />,
+          certificados: painelCertificados,
         }
       : {
           rede:     <WizardNovoCliente inline open editandoRede={hubRede} onClose={fecharHub} onSaved={carregar} showToast={showToast} />,
           empresas: <ModalEmpresasAutosystem inline open rede={hubRede} clientesExistentes={clientes} onClose={fecharHub} onSaved={carregar} showToast={showToast} onCategoriaSalva={onCategoriaSalva} />,
           contas:   <ModalContasCategoriaAutosystem inline open rede={hubRede} onClose={fecharHub} showToast={showToast} />,
+          certificados: painelCertificados,
         };
+
+  const botaoCertificados = (
+    <button onClick={() => setVerCertificados(true)} title="Certificados digitais A1 de todas as redes"
+      className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors shadow-sm">
+      <KeyRound className="h-4 w-4" /> Certificados A1
+    </button>
+  );
 
   // Dentro de Cadastros (painel de altura fixa no desktop): só a lista de redes rola.
   return (
@@ -285,6 +319,7 @@ export default function Clientes({ embedded = false }) {
 
       {!embedded && (
         <PageHeader title="Clientes" description="Gestão de clientes e empresas atendidas">
+          {botaoCertificados}
           <button onClick={() => setModalWizard({ open: true, preRede: null, editandoRede: null })}
             className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 transition-colors shadow-sm">
             <Plus className="h-4 w-4" /> Novo Cliente
@@ -292,7 +327,8 @@ export default function Clientes({ embedded = false }) {
         </PageHeader>
       )}
       {embedded && (
-        <div className="flex justify-end mb-4">
+        <div className="flex justify-end gap-2 mb-4">
+          {botaoCertificados}
           <button onClick={() => setModalWizard({ open: true, preRede: null, editandoRede: null })}
             className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-700 transition-colors shadow-sm">
             <Plus className="h-4 w-4" /> Novo Cliente
@@ -566,8 +602,13 @@ export default function Clientes({ embedded = false }) {
         showToast={showToast}
       />
 
+      <ModalResumoCertificados open={verCertificados} onClose={() => setVerCertificados(false)}
+        clientes={clientes} redesAutosystem={redesAutosystem} onAbrirRede={abrirCertificadosDaRede}
+        podeRemover={nivel === 3} onToast={avisoCertificado} />
+
       <ModalEditarRedeHub
         open={modalRedeHub.open}
+        abaInicial={modalRedeHub.aba}
         tipo={modalRedeHub.tipo}
         rede={modalRedeHub.rede}
         onClose={() => setModalRedeHub({ open: false, tipo: null, rede: null })}

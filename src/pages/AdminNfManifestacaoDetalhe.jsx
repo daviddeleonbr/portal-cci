@@ -18,6 +18,7 @@ import Modal from '../components/ui/Modal';
 import * as nfService from '../services/notaManifestacaoService';
 import { formatCurrency } from '../utils/format';
 import { textoQuantidade, temEmbalagem } from '../utils/nfQuantidade';
+import { fmtLitros, tanquesComLitros, temTanques } from '../utils/nfTanques';
 import { numeroNotaDaChave, serieDaChave, formatNumeroNota } from '../utils/nfe';
 import { useAtualizacaoAutomatica } from '../hooks/useAtualizacaoAutomatica';
 
@@ -463,7 +464,13 @@ export default function AdminNfManifestacaoDetalhe() {
                       </td>
                       {/* total em unidades em destaque; a conversão (caixas × un) embaixo */}
                       <td className="px-3 py-2 tabular-nums text-gray-800 dark:text-gray-200">
-                        <p className="font-semibold">{Number(p.quantidade || 0).toLocaleString('pt-BR', { maximumFractionDigits: 4 })} un</p>
+                        <p className="font-semibold">{Number(p.quantidade || 0).toLocaleString('pt-BR', { maximumFractionDigits: 4 })} {temTanques(p) ? 'L' : 'un'}</p>
+                        {/* combustível: a divisão por tanque que vai para a entrada no ERP */}
+                        {tanquesComLitros(p).map(t => (
+                          <p key={t.codigo} className="text-[12px] text-gray-700 dark:text-gray-300">
+                            {t.nome} <span className="text-gray-500 dark:text-gray-400">(cód. {t.codigo})</span>: <strong className="font-semibold whitespace-nowrap">{fmtLitros(t.litros)}</strong>
+                          </p>
+                        ))}
                         {temEmbalagem(p) && <p className="text-[11px] text-gray-500 dark:text-gray-400">{textoQuantidade(p)}</p>}
                       </td>
                       <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap text-gray-800 dark:text-gray-200">

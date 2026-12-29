@@ -320,6 +320,14 @@ export async function buscarProdutoPorCodigoBarras(apiKey, codigoBarras, urlBase
   }) || null;
 }
 
+const codigosDeBarras = (p) => {
+  const lista = p?.produtoCodigoBarra;
+  const arr = Array.isArray(lista) ? lista : (lista != null ? [lista] : []);
+  return arr.map(c => (typeof c === 'object' && c ? String(c.codigoBarra ?? c.codigo ?? '') : String(c ?? '')).trim()).filter(Boolean);
+};
+// Produto do catálogo com os dois códigos que a tela usa.
+export const produtoComCodigos = (p) => ({ ...p, codigo_barra: codigosDeBarras(p)[0] || '', codigo_interno: p.referenciaCodigo != null ? String(p.referenciaCodigo) : '' });
+
 // Busca no catálogo PRODUTO (em cache) por código de barras, código interno
 // ou descrição. Só dígitos (≥ 6) = código de barras exato; dígitos curtos =
 // código interno; texto = todas as palavras na descrição (sem acento/caixa).
@@ -345,12 +353,8 @@ export async function buscarProdutosPorTermo(apiKey, termo, { limite = 30, empre
     if (a === false || a === 0) return false;
     return !['N', 'I', 'F', '0', 'FALSE', 'INATIVO'].includes(String(a).trim().toUpperCase());
   });
-  const cbs = (p) => {
-    const lista = p?.produtoCodigoBarra;
-    const arr = Array.isArray(lista) ? lista : (lista != null ? [lista] : []);
-    return arr.map(c => (typeof c === 'object' && c ? String(c.codigoBarra ?? c.codigo ?? '') : String(c ?? '')).trim()).filter(Boolean);
-  };
-  const comCb = (p) => ({ ...p, codigo_barra: cbs(p)[0] || '', codigo_interno: p.referenciaCodigo != null ? String(p.referenciaCodigo) : '' });
+  const cbs = codigosDeBarras;
+  const comCb = produtoComCodigos;
   if (/^\d{6,}$/.test(alvo)) {
     return produtos.filter(p => cbs(p).includes(alvo)).slice(0, limite).map(comCb);
   }
@@ -367,6 +371,18 @@ export async function buscarProdutosPorTermo(apiKey, termo, { limite = 30, empre
     .sort((a, b) => norm(a.nome).indexOf(palavras[0]) - norm(b.nome).indexOf(palavras[0]))
     .slice(0, limite)
     .map(comCb);
+}
+
+// Tanques da empresa (endpoint TANQUE): tanqueCodigo, name, produtoCodigo, capacidade.
+export async function buscarTanques(apiKey, empresaCodigo, urlBase = DEFAULT_URL_BASE) {
+  const lista = await fetchCatalogo(urlBase, 'TANQUE', apiKey, { limite: LIMITE_PADRAO, empresaCodigo });
+  const vistos = new Set();
+  return (lista || []).filter(t => {
+    if (t?.tanqueCodigo == null || vistos.has(t.tanqueCodigo)) return false;
+    if (t.empresaCodigo != null && Number(t.empresaCodigo) !== Number(empresaCodigo)) return false;
+    vistos.add(t.tanqueCodigo);
+    return true;
+  });
 }
 
 export async function buscarGrupos(apiKey, urlBase = DEFAULT_URL_BASE) {

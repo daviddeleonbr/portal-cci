@@ -2291,7 +2291,7 @@ Credenciais da API Boa Vista e-extrato por rede (Diagnosticar › API Boa Vista)
 ### `nf_manifestacao_produto`
 
 **Propósito:** Produtos de uma NF a manifestar (destinação, bonificação, embalagem, produto novo).  
-**Migrations:** 061, 063, 064, 121, 167, 217
+**Migrations:** 061, 063, 064, 121, 167, 217, 262, 277, 278
 
 | Coluna | Tipo | NN | Default | PK/UQ/FK | Check / gerada | Mig | Obs |
 |---|---|---|---|---|---|---|---|
@@ -2314,13 +2314,14 @@ Credenciais da API Boa Vista e-extrato por rede (Diagnosticar › API Boa Vista)
 | `unidades_por_embalagem` | numeric |  |  |  |  | 217 |  |
 | `validade` | date |  |  |  |  | 262 | só mês/ano → último dia do mês |
 | `observacao` | text |  |  |  |  | 262 | |
+| `tanques` | jsonb |  |  |  | validado no trigger | 278 | combustível: `[{codigo, nome, capacidade, litros}]`, todos os tanques do produto na unidade; null = sem tanque |
 
 **Constraints de tabela:**
 - `constraint nf_produto_embalagem_valida check ( (embalagem_qtd is null and unidades_por_embalagem is null) or (embalagem_qtd > 0 and unidades_por_embalagem > 0) )` (217 via DO)
 
 **Índices:** `idx_nf_manif_produto_nf` (nf_manifestacao_id) (061); `idx_nf_manif_produto_destinacao` (nf_manifestacao_id, tipo_destinacao) (064)
 
-**Triggers:** `trg_nf_produto_guarda` (261: travado com a nota na CCI; motivo de devolução só da CCI); `trg_nf_produto_exige_erp` (262: com a regra `exigir_produto_erp`, item de estoque que não é produto novo precisa de `codigo_interno`; admin passa)
+**Triggers:** `trg_nf_produto_guarda` (261: travado com a nota na CCI; motivo de devolução só da CCI); `trg_nf_produto_exige_erp` (262: com a regra `exigir_produto_erp`, item de estoque que não é produto novo precisa de `codigo_interno`; admin passa); `trg_nf_produto_tanques` (278: com `tanques`, valida a lista, faz `quantidade` = soma dos litros e zera a embalagem); `trg_nf_produto_valor_da_nota` (277; desde a 278 também quando `tanques` muda). Ordem alfabética: guarda → tanques → valor
 
 **RLS:** habilitado (121)
 - `nf_produto_tenant`: for all using (cci_pode_ver_manifestacao(nf_manifestacao_id)) with check (cci_pode_ver_manifestacao(nf_manifestacao_id)) (121)

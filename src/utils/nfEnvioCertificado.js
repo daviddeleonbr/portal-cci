@@ -1,6 +1,8 @@
 // Envio da nota com certificado A1 (migration 277, D42): regras puras da lista de
 // itens da nota que o recebedor confere (produto do ERP + quantidade).
 
+import { ehMetroCubico } from './nfTanques';
+
 // Unidade comercial do XML → tipo de embalagem do portal ("CX12", "FD", "PCT"…).
 const EMBALAGENS = [
   [/^(CX|CXA|CAIXA)$/, 'caixa'],
@@ -49,8 +51,9 @@ export function quantidadeInicial(x, vinculo = null) {
 }
 
 // Fator do item (unidades em 1 unidade da nota): o conhecido ou, sem ele, o que o
-// recebedor informou na embalagem.
+// recebedor informou na embalagem. Combustível faturado em m³: 1 m³ = 1.000 litros.
 export function fatorDoItem(x, vinculo, produto) {
+  if (produto?.tanques?.length && ehMetroCubico(x?.unidade)) return 1000;
   return conversaoDoItem(x, vinculo).unidades || Number(produto?.unidades_por_embalagem) || 1;
 }
 

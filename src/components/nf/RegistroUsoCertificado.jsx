@@ -1,5 +1,5 @@
 // Registro de uso do certificado A1 (migration 267, DECISIONS D35). Mostrado
-// dentro de "Certificados digitais": cada uso do certificado pelo portal (Ciência,
+// na aba "Certificados A1" da rede (só as raízes dela) e no resumo de todas as redes: cada uso do certificado pelo portal (Ciência,
 // Confirmação, XML, NFS-e) e o cadastro/remoção, com data, hora, usuário,
 // finalidade e resultado. Exporta em CSV e PDF — é o registro que o contrato
 // promete entregar ao cliente quando ele pedir.
@@ -30,7 +30,8 @@ const COR_RESULTADO = {
   erro: 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300',
 };
 
-export default function RegistroUsoCertificado({ certificados = [], raizInicial = '', onVoltar, onToast }) {
+// raizes: limita o registro às raízes de uma rede (inclui certificado já removido); null = todas.
+export default function RegistroUsoCertificado({ certificados = [], raizInicial = '', raizes = null, onVoltar, onToast }) {
   const [raiz, setRaiz] = useState(raizInicial);
   const [finalidade, setFinalidade] = useState('');
   const [de, setDe] = useState(hojeBR(-29));
@@ -41,19 +42,19 @@ export default function RegistroUsoCertificado({ certificados = [], raizInicial 
   const carregar = useCallback(async () => {
     setCarregando(true);
     try {
-      setDados(await nfService.listarUsoCertificado({ raiz, finalidade, de, ate }));
+      setDados(await nfService.listarUsoCertificado({ raiz, raizes, finalidade, de, ate }));
     } catch (err) {
       onToast?.({ tipo: 'error', mensagem: err.message });
       setDados({ registros: [], nomes: new Map() });
     } finally { setCarregando(false); }
-  }, [raiz, finalidade, de, ate, onToast]);
+  }, [raiz, raizes, finalidade, de, ate, onToast]);
 
   useEffect(() => { carregar(); }, [carregar]);
 
   const linhas = linhasUso(dados.registros, dados.nomes);
   const cert = certificados.find(c => c.raiz === raiz);
-  const titulo = cert ? `${cert.titular || 'Certificado'} · raiz ${cert.raiz}` : raiz ? `Raiz ${raiz}` : 'Todas as raízes';
-  const nomeArquivo = (ext) => `registro-uso-certificado-${raiz || 'todas'}-${de}-a-${ate}.${ext}`;
+  const titulo = cert ? `${cert.titular || 'Certificado'} · raiz ${cert.raiz}` : raiz ? `Raiz ${raiz}` : raizes ? 'Todos os certificados da rede' : 'Todas as raízes';
+  const nomeArquivo = (ext) => `registro-uso-certificado-${raiz || (raizes ? 'rede' : 'todas')}-${de}-a-${ate}.${ext}`;
   const periodo = `${de.split('-').reverse().join('/')} a ${ate.split('-').reverse().join('/')}`;
 
   const exportarCsv = () => baixarArquivo(csvUso(dados.registros, dados.nomes), nomeArquivo('csv'), 'text/csv;charset=utf-8');
@@ -94,7 +95,8 @@ export default function RegistroUsoCertificado({ certificados = [], raizInicial 
       <div className="flex flex-wrap items-end gap-2">
         <label className="text-[11px] text-gray-500 dark:text-gray-400 flex flex-col gap-1">Certificado
           <select value={raiz} onChange={e => setRaiz(e.target.value)} className={inp}>
-            <option value="">Todas as raízes</option>
+            <option value="">{raizes ? 'Todos da rede' : 'Todas as raízes'}</option>
+            {raiz && !cert && <option value={raiz}>Raiz {raiz}</option>}
             {certificados.map(c => <option key={c.raiz} value={c.raiz}>{c.titular || c.raiz} · {c.raiz}</option>)}
           </select>
         </label>

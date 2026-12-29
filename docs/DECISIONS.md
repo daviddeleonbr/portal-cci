@@ -39,6 +39,8 @@
 | D27 | Boa Vista e-extrato: credenciais só no servidor (função admin), vendas convertidas para o formato dos arquivos | Integração/segurança | 03/12/2026 |
 | D28 | Sync Webposto: o dia é a unidade de controle e a fila é do servidor (pg_cron), com no máx. 3 workers | Integração/infra | 09/12/2026 |
 | D29 | Painel de cartões: liquidados importados por dia no banco, em aberto ao vivo; taxa ÷ bruto; tipo aplicado na leitura | Produto/dados | 09/12/2026 |
+| D43 | Combustível na nota: litros por tanque informados pelo recebedor, com os tanques lidos do ERP; guardados em JSON no item e somados pelo banco | Produto/dados/integração | 28/12/2026 |
+| D44 | Certificados A1 em Cadastros, dentro de cada rede; a rede sai do CNPJ das empresas, sem coluna nova | Produto/segurança | 28/12/2026 |
 | D42 | Empresa com certificado A1: o recebedor dá a Ciência e confere item a item: produto do ERP, quantidade e valor unitário pela nota | Produto/integração | 28/12/2026 |
 | D41 | Cobrança do BPO: contas bancárias pelo mês civil da competência; o dia de fim do período vale só para notas e títulos | Produto/financeiro | 22/12/2026 |
 | D40 | Cobrança do BPO: títulos lançados pela CCI sem nota de entrada, lidos da auditoria do Webposto e escolhidos um a um | Produto/financeiro/dados | 22/12/2026 |
@@ -56,6 +58,18 @@
 ---
 
 ## 2. Decisões
+
+### D44 — Certificados A1 em Cadastros, por rede (28/12/2026)
+
+- **Contexto:** os certificados ficavam numa lista única, num botão da fila de Manifestação. O David pediu para levá-los para Cadastros, organizados em cada rede.
+- **Decisão:** aba "Certificados A1" no "Editar rede" (Webposto e Autosystem) e um resumo de todas as redes no topo de Clientes; o botão da fila saiu. O certificado continua **um por raiz de CNPJ e sem coluna de rede**: a rede é deduzida do CNPJ das empresas, então mudar uma empresa de rede não exige mexer no certificado. Sem migration e sem mudança na Edge.
+- **Consequências:** a tela passa a exigir a permissão `clientes` (antes, `notas_fiscais`); em 28/12/2026 nenhum admin ativo perdeu acesso. Quem envia (N2/N3) e quem remove (N3) não mudou. O CNPJ do arquivo só é conhecido depois que o servidor o abre: arquivo trocado é guardado para o CNPJ dele e a tela avisa. Raiz com empresas em duas redes aparece nas duas (não havia nenhum caso).
+
+### D43 — Combustível na nota: litros por tanque (28/12/2026)
+
+- **Contexto:** o David pediu que, no combustível, a pessoa selecione o produto, o portal mostre os tanques daquele produto na unidade e ela informe quantos litros entraram em cada um. Até aqui o combustível era conferido como qualquer item (uma quantidade só).
+- **Decisão:** os tanques vêm **do ERP, na hora**: Webposto pelo `TANQUE` da Quality (por empresa); Autosystem pelos `deposito` ativos com produto fixo, na Edge `autosystem-tanques`. O portal não mantém cadastro próprio. O item da nota guarda `tanques` em **JSON** com todos os tanques do combustível (litros 0 = não recebeu), porque é uma fotografia da descarga e nada consulta por tanque; assim dá para editar sem voltar ao ERP. A `quantidade` do item é **sempre a soma**, calculada por trigger. Como combustível não tem código de barras, a tela mostra a lista dos combustíveis da unidade no lugar da câmera (reconhecido pelo NCM; sem NCM, pelo nome).
+- **Consequências:** diferença para a nota e litros acima da capacidade **avisam, não travam** (a descarga real pode diferir e a capacidade do ERP pode estar desatualizada). Se o ERP não responder ou não tiver tanque cadastrado, a tela avisa e aceita só o total: a nota não fica presa, e a CCI vê o item sem a divisão. GNV fica de fora (m³, por tubulação). No Autosystem a empresa é a do **cadastro** (`clientes.empresa_codigo` = `empresa.grid`), não o `empresa_codigo` da nota (`empresa.codigo`): eram diferentes em 18 das 19 empresas com nota em 28/12/2026. Nota faturada em m³: fator 1.000 no painel do XML.
 
 ### D42 — Envio da nota à CCI com certificado A1 (28/12/2026)
 

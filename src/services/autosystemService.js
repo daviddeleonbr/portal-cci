@@ -984,6 +984,20 @@ export async function buscarProdutoAutosystem(redeId, { codigoBarra, termo } = {
   return Array.isArray(data?.produtos) ? data.produtos : [];
 }
 
+// ─── Tanques de combustível de uma empresa ─────
+// Tabela `deposito` com produto fixo (= tanque). `empresaCodigo` é o do cadastro
+// do cliente (empresa.grid), não o `empresa_codigo` da nota (empresa.codigo).
+//   tanques: [{ grid, codigo, nome, capacidade, produto, produto_codigo, produto_nome, produto_codigo_barra }]
+export async function listarTanquesAutosystem(redeId, empresaCodigo) {
+  if (!redeId || empresaCodigo == null) throw new Error('rede_id e empresa_codigo são obrigatórios');
+  const { data, error } = await supabase.functions.invoke('autosystem-tanques', {
+    body: { rede_id: redeId, empresa_codigo: empresaCodigo },
+  });
+  if (error) throw await _extrairErroFn(error, 'Falha ao buscar os tanques');
+  if (data?.error) throw new Error(data.detail || data.error);
+  return Array.isArray(data?.tanques) ? data.tanques : [];
+}
+
 // ─── Catálogo COMPLETO de pessoas (fornecedores/clientes ativos) ─────
 // Retorna todas as pessoas ativas da tabela `pessoa`. Usado em buscas
 // de formulários (ex: novo pedido de compra → escolher fornecedor).

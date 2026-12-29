@@ -223,6 +223,8 @@ export async function adicionarProduto(nfId, produto) {
     // 262: validade (opcional) e observação do item
     validade: produto.validade || null,
     observacao: (produto.observacao || '').trim() || null,
+    // 278: combustível — litros por tanque (a quantidade é a soma)
+    ...(produto.tanques?.length ? { tanques: produto.tanques } : {}),
   };
   const { data, error } = await supabase
     .from('nf_manifestacao_produto')
@@ -674,7 +676,7 @@ export async function listarCertificados() {
   return data || [];
 }
 
-// Envia o .pfx/.p12 e a senha (só admin N3). O arquivo vai para o Vault no servidor.
+// Envia o .pfx/.p12 e a senha (admin N2 ou N3). O arquivo vai para o Vault no servidor.
 export async function salvarCertificado({ file, senha, uf }) {
   if (!file) throw new Error('Escolha o arquivo do certificado (.pfx ou .p12)');
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -688,9 +690,9 @@ export function excluirCertificado(raiz) {
 }
 
 // Registro de uso do certificado (migration 267, só admin). Período em datas
-// de Brasília, fim inclusivo; raiz e finalidade opcionais. Lê em páginas de 1000.
+// de Brasília, fim inclusivo; raiz (uma), raizes (as de uma rede) e finalidade opcionais. Lê em páginas de 1000.
 // Devolve { registros, nomes } — nomes: Map cliente_id → nome da empresa.
-export async function listarUsoCertificado({ raiz = '', finalidade = '', de, ate }) {
+export async function listarUsoCertificado({ raiz = '', raizes = null, finalidade = '', de, ate }) {
   const { desde, ateExclusivo } = intervaloPeriodo(de, ate);
   const registros = [];
   for (let inicio = 0; ; inicio += 1000) {
@@ -703,6 +705,7 @@ export async function listarUsoCertificado({ raiz = '', finalidade = '', de, ate
       .order('id', { ascending: false })
       .range(inicio, inicio + 999);
     if (raiz) q = q.eq('raiz', raiz);
+    else if (raizes) q = q.in('raiz', raizes);
     if (finalidade) q = q.eq('finalidade', finalidade);
     const { data, error } = await q;
     if (error) throw error;

@@ -204,7 +204,7 @@ function LinhaXml({ x, produtos, conferido, compras, podeEditar, onVincular, onN
           <option value="">— sem ligação —</option>
           {produtos.map(p => (
             <option key={p.id} value={p.id}>
-              {(p.descricao || p.codigo_barras || 'item').slice(0, 40)}{p.codigo_interno ? ` · ${p.codigo_interno}` : ''} · {fmtNum(p.quantidade)} un
+              {(p.descricao || p.codigo_barras || 'item').slice(0, 40)}{p.codigo_interno ? ` · ${p.codigo_interno}` : ''} · {fmtNum(p.quantidade)} {p.tanques?.length ? 'L' : 'un'}
             </option>
           ))}
         </select>

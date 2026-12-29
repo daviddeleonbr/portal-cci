@@ -51,7 +51,7 @@ export default function CaixaSefazNota({ nota, sefaz, temCertificado, onAtualiza
         {sefaz?.recusa && <p className="text-rose-600 dark:text-rose-400">Última recusa da SEFAZ: {sefaz.recusa}</p>}
         {sefaz?.consulta_em && <p className="text-gray-500 dark:text-gray-400">Última consulta do XML: {fmt(sefaz.consulta_em)} — {sefaz.consulta_resultado}</p>}
         {!temCertificado && (
-          <p className="text-gray-500 dark:text-gray-400">A CCI não tem o certificado digital desta empresa (cadastre em Certificados A1 na fila).</p>
+          <p className="text-gray-500 dark:text-gray-400">A CCI não tem o certificado digital desta empresa (envie em Cadastros › Clientes › Editar rede › Certificados A1).</p>
         )}
       </div>
 

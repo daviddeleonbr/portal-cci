@@ -19,8 +19,14 @@ import * as qualityApi from '../../../services/qualityApiService';
 import * as autosystemService from '../../../services/autosystemService';
 import { formatCurrency } from '../../../utils/format';
 import CampoQuantidadeNf from '../../../components/nf/CampoQuantidadeNf';
+import CampoTanquesNf, { EscolhaCombustivel } from '../../../components/nf/CampoTanquesNf';
 import LeitorCamera from '../../../components/nf/LeitorCamera';
 import { CAMERA_OK } from '../../../components/nf/leitorCodigos';
+import { listarTanques, idDoProduto } from '../../../services/tanquesService';
+import {
+  pareceCombustivel, litrosDaNota, tanquesDoProduto, combustiveisDaUnidade, estadoTanques, tanquesValidos,
+  colunasTanques, temTanques, tanquesComLitros, fmtLitros,
+} from '../../../utils/nfTanques';
 import { estadoQuantidade, colunasQuantidade, quantidadeValida, textoQuantidade, nomeEmbalagem } from '../../../utils/nfQuantidade';
 import { numeroNotaDaChave, serieDaChave, formatNumeroNota } from '../../../utils/nfe';
 import { useAtualizacaoAutomatica } from '../../../hooks/useAtualizacaoAutomatica';
@@ -671,6 +677,7 @@ export default function ClienteNotaFiscalDetalhe() {
           cego={!!regras.conferencia_xml}
           cliente={cliente}
           empresaCodigo={nota?.empresa_codigo ?? cliente?.empresa_codigo}
+          empresaCadastro={clientesRede.find(c => c.id === nota.cliente_id)?.empresa_codigo ?? (cliente?.id === nota.cliente_id ? cliente.empresa_codigo : null)}
           origem={origem}
           redeId={asRedeId}
           onClose={fecharConferencia}
@@ -735,7 +742,7 @@ export default function ClienteNotaFiscalDetalhe() {
         const item = xmlItens.find(x => x.produto_id === produtosLocal[editandoIdx].id);
         return (
           <ModalEditarProduto produto={produtosLocal[editandoIdx]} numero={item?.n_item ?? editandoIdx + 1} readonly={readonly} sistemaLabel={sistemaLabel}
-            itemNota={item}
+            itemNota={item} cego={!!regras.conferencia_xml}
             onTrocar={item && comCertificado ? () => { setEditandoIdx(null); setXmlAlvo(item); setModalScan(true); } : null}
             onClose={() => setEditandoIdx(null)}
             onSalvar={async (campos) => { await commitProduto(editandoIdx, campos); setEditandoIdx(null); }}
@@ -835,6 +842,7 @@ function ProdutoRow({ produto, idx, readonly, onEdit, onCommit, onAbrir, onRemov
           className="w-full text-left rounded px-2 py-1 text-[11.5px] tabular-nums text-gray-800 dark:text-gray-200 hover:bg-blue-50 dark:hover:bg-blue-500/10"
           title={readonly ? 'Ver item' : 'Alterar a quantidade'}>
           {textoQuantidade(produto)}
+          {tanquesComLitros(produto).map(t => <span key={t.codigo} className="block text-[11px] text-gray-600 dark:text-gray-400">{t.nome}: {fmtLitros(t.litros)}</span>)}
         </button>
       </td>
       {!readonly && (
@@ -879,6 +887,7 @@ function ProdutoCard({ produto, idx, readonly, sistemaLabel = 'Webposto', onAbri
           </p>
           {codigos && <p className="mt-0.5 truncate text-[11px] font-mono text-gray-500 dark:text-gray-400">{codigos}</p>}
           <p className="mt-1 text-xs font-medium text-gray-800 dark:text-gray-200 tabular-nums">{textoQuantidade(produto)}</p>
+          {tanquesComLitros(produto).map(t => <p key={t.codigo} className="text-[12px] text-gray-600 dark:text-gray-400 tabular-nums">{t.nome}: {fmtLitros(t.litros)}</p>)}
         </button>
         {!readonly && (
           <div className="flex flex-shrink-0 items-center gap-1">
@@ -905,7 +914,7 @@ function ProdutoCard({ produto, idx, readonly, sistemaLabel = 'Webposto', onAbri
 }
 
 // ─── Editar item (gaveta no celular, janela no computador) ────
-function ModalEditarProduto({ produto, numero, readonly, sistemaLabel = 'Webposto', itemNota = null, onTrocar = null, onClose, onSalvar, onRemover }) {
+function ModalEditarProduto({ produto, numero, readonly, sistemaLabel = 'Webposto', itemNota = null, cego = false, onTrocar = null, onClose, onSalvar, onRemover }) {
   const [f, setF] = useState(() => ({
     descricao: produto.descricao || '',
     codigo_barras: produto.codigo_barras || '',
@@ -916,6 +925,8 @@ function ModalEditarProduto({ produto, numero, readonly, sistemaLabel = 'Webpost
     observacao: produto.observacao || '',
   }));
   const [qtd, setQtd] = useState(() => estadoQuantidade(produto));
+  const emTanque = temTanques(produto);   // combustível: litros por tanque
+  const [litros, setLitros] = useState(() => estadoTanques(produto.tanques));
   const [salvando, setSalvando] = useState(false);
   const validadeIso = validadeParaData(f.validade);   // null = digitada errada
   const set = (campo) => (e) => setF(x => ({ ...x, [campo]: e?.target ? (e.target.type === 'checkbox' ? e.target.checked : e.target.value) : e }));
@@ -933,7 +944,7 @@ function ModalEditarProduto({ produto, numero, readonly, sistemaLabel = 'Webpost
         descricao: f.descricao.trim(),
         codigo_barras: f.codigo_barras.trim(),
         ...(produto.produto_novo ? {} : { codigo_interno: f.codigo_interno.trim() }),
-        ...colunasQuantidade(qtd),
+        ...(emTanque ? colunasTanques(litros) : colunasQuantidade(qtd)),
         bonificacao: f.bonificacao,
         tipo_destinacao: f.tipo_destinacao,
         validade: validadeIso || null,
@@ -988,8 +999,13 @@ function ModalEditarProduto({ produto, numero, readonly, sistemaLabel = 'Webpost
                 : <input id="ed-ci" type="text" value={f.codigo_interno} onChange={set('codigo_interno')} disabled={readonly} className={`${inp} font-mono`} />}
             </div>
           </div>
-          <CampoQuantidadeNf valor={qtd} onChange={setQtd} disabled={readonly} idBase="ed"
-            valorNota={itemNota ? valorDoItem(itemNota) : null} decimal={!!itemNota && aceitaDecimal(itemNota)} />
+          {emTanque ? (
+            <CampoTanquesNf valor={litros} onChange={setLitros} disabled={readonly} idBase="ed-tq"
+              litrosNota={itemNota && !cego ? litrosDaNota(itemNota) : null} valorNota={itemNota ? valorDoItem(itemNota) : null} />
+          ) : (
+            <CampoQuantidadeNf valor={qtd} onChange={setQtd} disabled={readonly} idBase="ed"
+              valorNota={itemNota ? valorDoItem(itemNota) : null} decimal={!!itemNota && aceitaDecimal(itemNota)} />
+          )}
 
           <div>
             <p className={rot}>Destinação</p>
@@ -1049,7 +1065,7 @@ function ModalEditarProduto({ produto, numero, readonly, sistemaLabel = 'Webpost
             {readonly ? 'Fechar' : 'Cancelar'}
           </button>
           {!readonly && (
-            <button onClick={salvar} disabled={salvando || !quantidadeValida(qtd) || validadeIso === null}
+            <button onClick={salvar} disabled={salvando || !(emTanque ? tanquesValidos(litros) : quantidadeValida(qtd)) || validadeIso === null}
               className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-blue-600 text-white px-4 h-11 sm:h-auto sm:py-2 text-sm font-semibold hover:bg-blue-700 disabled:opacity-50">
               {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Salvar
             </button>
@@ -1498,7 +1514,7 @@ function UploadFoto({ label, file, onChange }) {
 // Câmera: componente compartilhado (nativo ou ZXing/WebAssembly — funciona no iPhone).
 const CAMERA_DISPONIVEL = CAMERA_OK;
 
-function ModalScanProduto({ cliente, empresaCodigo = null, origem = 'webposto', redeId, onClose, onAdicionar, onErro, codigoInicial = '', itemNota = null, vinculo = null, cego = false, onProdutoNovo, onUsoConsumo }) {
+function ModalScanProduto({ cliente, empresaCodigo = null, empresaCadastro = null, origem = 'webposto', redeId, onClose, onAdicionar, onErro, codigoInicial = '', itemNota = null, vinculo = null, cego = false, onProdutoNovo, onUsoConsumo }) {
   // Conferindo um item da nota: a quantidade começa em branco (o recebedor conta e digita).
   const qtdPadrao = () => (itemNota ? quantidadeInicial(itemNota, vinculo) : estadoQuantidade());
   const [salvando, setSalvando] = useState(false);
@@ -1515,6 +1531,31 @@ function ModalScanProduto({ cliente, empresaCodigo = null, origem = 'webposto', 
   const [modoCamera, setModoCamera] = useState(false);
   const inputRef = useRef(null);
   const cameraButtonRef = useRef(null);
+  // Combustível (278): os tanques da unidade. A empresa é a do CADASTRO — no
+  // Autosystem o empresa_codigo da nota é outro número.
+  const [tanques, setTanques] = useState({ carregando: true, erro: '', lista: [] });
+  const [litros, setLitros] = useState([]);  // litros por tanque do combustível escolhido
+  const chaveApiId = cliente?.chave_api_id;
+  const carregarTanques = useCallback(async () => {
+    setTanques({ carregando: true, erro: '', lista: [] });
+    try {
+      const lista = await listarTanques({ origem, chaveApiId, redeId, empresaCodigo: empresaCadastro });
+      setTanques({ carregando: false, erro: '', lista });
+    } catch (err) {
+      setTanques({ carregando: false, erro: err.message || String(err), lista: [] });
+    }
+  }, [origem, chaveApiId, redeId, empresaCadastro]);
+  useEffect(() => { carregarTanques(); }, [carregarTanques]);
+
+  const itemCombustivel = !!itemNota && pareceCombustivel(itemNota);
+  const tanquesProduto = useMemo(() => tanquesDoProduto(tanques.lista, idDoProduto(produto, origem)), [tanques.lista, produto, origem]);
+  const combustiveis = useMemo(() => combustiveisDaUnidade(tanques.lista), [tanques.lista]);
+  const emTanque = tanquesProduto.length > 0;
+  const ehCombustivel = emTanque || itemCombustivel || pareceCombustivel(produto);
+  // Veio da lista (sem busca digitada): a tela fica só com os tanques.
+  const combustivelEscolhido = emTanque && !codigo.trim();
+  useEffect(() => { setLitros(estadoTanques(tanquesProduto)); }, [tanquesProduto]);
+
   const buscaSeq = useRef(0);       // ignora respostas de buscas antigas
   const ultimoBuscado = useRef(''); // não repete a mesma busca
 
@@ -1626,8 +1667,11 @@ function ModalScanProduto({ cliente, empresaCodigo = null, origem = 'webposto', 
     return v != null ? String(v) : '';
   };
 
+  const podeConfirmar = emTanque ? tanquesValidos(litros)
+    : !(produto && ehCombustivel && tanques.carregando) && quantidadeValida(qtd);
+
   const confirmar = async () => {
-    if ((!produto && !naoEncontrado) || salvando) return;
+    if ((!produto && !naoEncontrado) || salvando || !podeConfirmar) return;
     setSalvando(true);
     try {
       // Não encontrado: o que foi digitado é código de barras (só dígitos) ou descrição
@@ -1635,7 +1679,7 @@ function ModalScanProduto({ cliente, empresaCodigo = null, origem = 'webposto', 
         codigo_barras: produto?.codigo_barra || (termoEhCodBarra ? codigo.trim() : ''),
         codigo_interno: codigoSistema(produto),
         descricao: produto?.nome || (!produto && !termoEhCodBarra ? codigo.trim() : '') || itemNota?.descricao || '',
-        ...colunasQuantidade(qtd),
+        ...(emTanque ? colunasTanques(litros) : colunasQuantidade(qtd)),
         bonificacao,
       });
     } finally { setSalvando(false); }
@@ -1689,17 +1733,28 @@ function ModalScanProduto({ cliente, empresaCodigo = null, origem = 'webposto', 
               </button>
             </div>
           </div>
-        ) : (
+        ) : !combustivelEscolhido && (
           /* Modo input manual / leitor USB */
           <div className="px-4 sm:px-5 pt-4">
-            {CAMERA_DISPONIVEL && (
+            {/* Combustível não tem código de barras: escolhe entre os da unidade */}
+            {itemCombustivel && !produto && (!codigo.trim() || naoEncontrado) && combustiveis.length > 0 && (
+              <div className="mb-4">
+                <EscolhaCombustivel combustiveis={combustiveis} titulo="Qual combustível chegou?" onEscolher={selecionarProduto} />
+              </div>
+            )}
+            {itemCombustivel && !produto && tanques.carregando && (
+              <p className="mb-4 flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300" role="status">
+                <Loader2 className="h-4 w-4 animate-spin" /> Buscando os combustíveis desta unidade…
+              </p>
+            )}
+            {CAMERA_DISPONIVEL && !itemCombustivel && (
               <button ref={cameraButtonRef} onClick={() => setModoCamera(true)}
                 className="w-full mb-3 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white px-4 py-3.5 text-sm font-bold shadow-lg shadow-blue-500/30 hover:shadow-xl hover:shadow-blue-500/40 transition-all ring-1 ring-blue-400/40 focus:outline-none focus:ring-2 focus:ring-blue-300 dark:focus:ring-blue-400">
                 <Camera className="h-5 w-5" />
                 Escanear com a câmera
               </button>
             )}
-            {CAMERA_DISPONIVEL && (
+            {CAMERA_DISPONIVEL && !itemCombustivel && (
               <div className="flex items-center gap-2 my-3">
                 <div className="h-px flex-1 bg-gray-200 dark:bg-white/10" />
                 <span className="text-[10px] uppercase tracking-wider text-gray-400 dark:text-gray-500 font-semibold">ou digite</span>
@@ -1707,14 +1762,14 @@ function ModalScanProduto({ cliente, empresaCodigo = null, origem = 'webposto', 
               </div>
             )}
             <label htmlFor="busca-produto-nf" className="block text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1">
-              Código de barras, código ou descrição
+              {itemCombustivel ? 'Ou busque pelo nome ou código' : 'Código de barras, código ou descrição'}
             </label>
             {/* Busca sozinha ao digitar; Enter (leitor USB) busca na hora */}
             <form onSubmit={e => { e.preventDefault(); buscar(); }} className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" aria-hidden="true" />
               <input id="busca-produto-nf" ref={inputRef} type="search" value={codigo} enterKeyHint="search" autoComplete="off"
                 onChange={e => { setCodigo(e.target.value); setProduto(null); setResultados([]); setNaoEncontrado(false); }}
-                placeholder="Ex.: 7891234567890 ou óleo 20w50"
+                placeholder={itemCombustivel ? 'Ex.: gasolina' : 'Ex.: 7891234567890 ou óleo 20w50'}
                 className={`w-full h-11 pl-9 pr-10 rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 text-base text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/40 ${termoEhCodBarra ? 'font-mono' : ''}`} />
               {buscando && <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-gray-400" aria-label="Buscando" />}
             </form>
@@ -1728,11 +1783,14 @@ function ModalScanProduto({ cliente, empresaCodigo = null, origem = 'webposto', 
             <div className="mb-2 flex justify-end">
               <button type="button" onClick={limparEResearch}
                 className="text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline">
-                Limpar e buscar outro
+                {combustivelEscolhido ? 'Trocar o combustível' : 'Limpar e buscar outro'}
               </button>
             </div>
           )}
-          {!produto && !naoEncontrado && !buscando && resultados.length === 0 && (
+          {!itemNota && !produto && !codigo.trim() && combustiveis.length > 0 && (
+            <EscolhaCombustivel combustiveis={combustiveis} titulo="É combustível? Escolha aqui" onEscolher={selecionarProduto} />
+          )}
+          {!produto && !naoEncontrado && !buscando && resultados.length === 0 && !(!codigo.trim() && (itemCombustivel || (!itemNota && combustiveis.length > 0))) && (
             <p className="text-xs text-gray-400 dark:text-gray-500 italic text-center py-8">
               {codigo.trim() && !termoEhCodBarra && codigo.trim().length < 3 ? 'Continue digitando…' : 'Aguardando código ou descrição…'}
             </p>
@@ -1812,13 +1870,35 @@ function ModalScanProduto({ cliente, empresaCodigo = null, origem = 'webposto', 
                 <span className="hidden sm:inline text-[10.5px] text-gray-500 dark:text-gray-400 ml-auto">(CCI lança como bonificação)</span>
               </label>
 
-              {embLembrada && (
+              {/* Combustível sem os tanques: avisa, e o total em litros vai assim mesmo */}
+              {produto && ehCombustivel && tanques.carregando && (
+                <p className="flex items-center gap-2 py-3 text-sm text-gray-600 dark:text-gray-300" role="status">
+                  <Loader2 className="h-4 w-4 animate-spin" /> Buscando os tanques deste combustível…
+                </p>
+              )}
+              {produto && ehCombustivel && !emTanque && !tanques.carregando && (
+                <div className="mb-2 rounded-lg border border-amber-200 dark:border-amber-500/20 bg-amber-50 dark:bg-amber-500/10 p-3 text-[13px] text-amber-900 dark:text-amber-200" role="status">
+                  {tanques.erro ? (
+                    <>
+                      <p>Não foi possível buscar os tanques no {sistemaLabel}. Tente de novo ou informe só o total de litros.</p>
+                      <button type="button" onClick={carregarTanques} className="mt-1 h-10 font-semibold underline underline-offset-2">Tentar de novo</button>
+                    </>
+                  ) : <p>Nenhum tanque deste combustível está cadastrado no {sistemaLabel} para esta unidade. Confira o produto escolhido ou informe só o total de litros.</p>}
+                </div>
+              )}
+
+              {embLembrada && !emTanque && (
                 <p className="text-[11.5px] text-blue-700 dark:text-blue-300 -mb-1">
                   A rede já recebeu este produto em {nomeEmbalagem(embLembrada.embalagem_tipo, 1)} com {embLembrada.unidades} un — confira a quantidade.
                 </p>
               )}
-              <CampoQuantidadeNf valor={qtd} onChange={setQtd} idBase="scan"
-                valorNota={itemNota ? valorDoItem(itemNota) : null} decimal={!!itemNota && aceitaDecimal(itemNota)} />
+              {emTanque ? (
+                <CampoTanquesNf valor={litros} onChange={setLitros} idBase="scan-tq"
+                  litrosNota={itemNota && !cego ? litrosDaNota(itemNota) : null} valorNota={itemNota ? valorDoItem(itemNota) : null} />
+              ) : !(produto && ehCombustivel && tanques.carregando) && (
+                <CampoQuantidadeNf valor={qtd} onChange={setQtd} idBase="scan"
+                  valorNota={itemNota ? valorDoItem(itemNota) : null} decimal={!!itemNota && aceitaDecimal(itemNota)} />
+              )}
             </>
           )}
 
@@ -1846,7 +1926,7 @@ function ModalScanProduto({ cliente, empresaCodigo = null, origem = 'webposto', 
             className="rounded-lg border border-gray-200 dark:border-white/10 bg-white dark:bg-slate-800 px-4 h-11 sm:h-10 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/[0.06]">
             Cancelar
           </button>
-          <button onClick={confirmar} disabled={salvando || (!produto && !naoEncontrado) || !quantidadeValida(qtd)}
+          <button onClick={confirmar} disabled={salvando || (!produto && !naoEncontrado) || !podeConfirmar}
             className="inline-flex flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-lg bg-blue-600 text-white px-4 h-11 sm:h-10 text-sm font-semibold hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed">
             {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : itemNota ? <CheckCircle2 className="h-4 w-4" /> : <Plus className="h-4 w-4" />} {itemNota ? 'Confirmar item' : 'Adicionar à nota'}
           </button>

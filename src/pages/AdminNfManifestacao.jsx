@@ -13,13 +13,10 @@ import { useNavigate } from 'react-router-dom';
 import {
   Loader2, AlertCircle, Search, RefreshCw,
   ChevronRight, ChevronDown, Building2, Paperclip,
-  CalendarRange, CloudDownload, AlertTriangle, FileDown, ShieldCheck, UserCheck, KeyRound, Fuel,
+  CalendarRange, CloudDownload, AlertTriangle, FileDown, ShieldCheck, UserCheck, Fuel,
 } from 'lucide-react';
-import ModalCertificados from '../components/nf/ModalCertificados';
 import ModalFornecedoresCombustivel from '../components/nf/ModalFornecedoresCombustivel';
 import Toast from '../components/ui/Toast';
-import { useAdminSession } from '../hooks/useAuth';
-import { nivelAdmin } from '../services/usuariosSistemaService';
 import PageHeader from '../components/ui/PageHeader';
 import AbasPagina from '../components/ui/AbasPagina';
 import FiltrosFlutuantes from '../components/ui/FiltrosFlutuantes';
@@ -115,12 +112,8 @@ export default function AdminNfManifestacao() {
   const [verRedes, setVerRedes] = useState(false);
   const [regras, setRegras] = useState(null);
   const [salvandoRegras, setSalvandoRegras] = useState(false);
-  const [verCertificados, setVerCertificados] = useState(false);
   const [verCombustivel, setVerCombustivel] = useState(false);
   const [toast, setToast] = useState(null);
-  const nivel = nivelAdmin(useAdminSession()?.usuario);
-  const ehN3 = nivel === 3;
-  const ehN2ouN3 = nivel === 2 || nivel === 3; // incluir certificado A1
 
   const toggleEmpresa = (id) => setExpandidos(prev => {
     const s = new Set(prev);
@@ -379,9 +372,6 @@ export default function AdminNfManifestacao() {
         <button onClick={() => carregar()} disabled={loading} aria-label="Atualizar" className={btnCls}>
           <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
           <span className="hidden sm:inline">Atualizar</span>
-        </button>
-        <button onClick={() => setVerCertificados(true)} aria-label="Certificados digitais" className={btnCls} title="Certificados digitais A1 das empresas (SEFAZ)">
-          <KeyRound className="h-4 w-4" /><span className="hidden sm:inline">Certificados A1</span>
         </button>
         <button onClick={exportarCsv} disabled={!filtradas.length} aria-label="Exportar CSV" className={btnCls} title="Exportar a aba em CSV (Excel)">
           <FileDown className="h-4 w-4" /><span className="hidden sm:inline">CSV</span>
@@ -721,7 +711,6 @@ export default function AdminNfManifestacao() {
         )}
       </AbasPagina>
 
-      <ModalCertificados open={verCertificados} onClose={() => setVerCertificados(false)} podeIncluir={ehN2ouN3} podeRemover={ehN3} onToast={setToast} />
       {redeSel && (
         <ModalFornecedoresCombustivel open={verCombustivel} onClose={() => setVerCombustivel(false)} onToast={setToast}
           rede={{ chaveApiId: redeSel.chaveApiId || null, asRedeId: redeSel.asRedeId || null }} />

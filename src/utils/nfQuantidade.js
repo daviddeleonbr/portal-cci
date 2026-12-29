@@ -25,9 +25,10 @@ export function nomeEmbalagem(tipo, qtd) {
 export const temEmbalagem = (p) => p?.embalagem_qtd != null && p?.unidades_por_embalagem != null
   && num(p.embalagem_qtd) > 0 && num(p.unidades_por_embalagem) > 0;
 
-// "2 caixas × 24 un = 48 unidades"  |  "48 unidades"
+// "2 caixas × 24 un = 48 unidades"  |  "48 unidades"  |  "10.000 litros" (combustível em tanques)
 export function textoQuantidade(p) {
   const total = num(p?.quantidade);
+  if (p?.tanques?.length) return `${fmtQtd(total)} ${total === 1 ? 'litro' : 'litros'}`;
   const un = `${fmtQtd(total)} ${total === 1 ? 'unidade' : 'unidades'}`;
   if (!temEmbalagem(p)) return un;
   return `${fmtQtd(p.embalagem_qtd)} ${nomeEmbalagem(p.embalagem_tipo, p.embalagem_qtd)} × ${fmtQtd(p.unidades_por_embalagem)} un = ${un}`;

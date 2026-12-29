@@ -6,7 +6,7 @@ import { useState, useEffect } from 'react';
 import {
   X, Link2, Landmark, CreditCard, Layers, Network,
   Database, Wallet, Trash2, Settings2,
-  BarChart3, TrendingUp, Loader2, Eye, Tags,
+  BarChart3, TrendingUp, Loader2, Eye, Tags, KeyRound,
 } from 'lucide-react';
 import SeletorMascarasRede from './SeletorMascarasRede';
 import AbasPagina from '../ui/AbasPagina';
@@ -55,6 +55,7 @@ export default function ModalEditarRedeHub({
   onExcluirRede, onToggleRelatorio, togglesAtivos,
   // Painéis inline (sub-modais/wizard em modo inline) por aba, montados pelo pai
   paineis,
+  abaInicial, // aba em que abre (padrão: a primeira)
 }) {
   const webposto = tipo === 'webposto';
   const abas = webposto
@@ -63,21 +64,23 @@ export default function ModalEditarRedeHub({
         { key: 'categorias', label: 'Categorias',         icon: Tags },
         { key: 'contas',    label: 'Contas bancárias',    icon: Landmark },
         { key: 'admin',     label: 'Administradoras',     icon: CreditCard },
+        { key: 'certificados', label: 'Certificados A1',  icon: KeyRound },
         { key: 'mascaras',  label: 'Máscaras',            icon: Layers },
       ]
     : [
         { key: 'rede',      label: 'Parametrização da rede', icon: Settings2 },
         { key: 'empresas',  label: 'Empresas',            icon: Database },
         { key: 'contas',    label: 'Contas / recebimento', icon: Wallet },
+        { key: 'certificados', label: 'Certificados A1',  icon: KeyRound },
         { key: 'relatorios', label: 'Relatórios',         icon: BarChart3 },
         { key: 'mascaras',  label: 'Máscaras',            icon: Layers },
       ];
-  const [aba, setAba] = useState(abas[0].key);
+  const [aba, setAba] = useState(abaInicial || abas[0].key);
 
-  // Ao (re)abrir, ou trocar de rede/tipo, volta sempre pra primeira aba —
+  // Ao (re)abrir, ou trocar de rede/tipo, volta pra aba inicial (a primeira) —
   // senão o estado fica preso na aba da rede anterior (ex.: "Sem conteúdo").
   useEffect(() => {
-    if (open) setAba(abas[0].key);
+    if (open) setAba(abaInicial || abas[0].key);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, tipo, rede?.id]);
 
@@ -98,7 +101,7 @@ export default function ModalEditarRedeHub({
           <div className="flex-1 min-w-0">
             <h2 className="text-base font-semibold text-gray-900 truncate">Editar rede</h2>
             <p className="text-xs text-gray-500 mt-0.5 truncate">
-              {rede.nome} · {webposto ? 'Webposto' : 'Autosystem'}
+              {rede.nome || rede.chaveApi?.nome} · {webposto ? 'Webposto' : 'Autosystem'}
             </p>
           </div>
           <button onClick={onClose} className="p-2 -mr-1 rounded-lg hover:bg-gray-100 text-gray-500"><X className="h-5 w-5" /></button>

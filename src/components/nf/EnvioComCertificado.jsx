@@ -10,6 +10,7 @@ import { BadgeCheck, Check, CheckCircle2, CircleDashed, ListChecks, Loader2, Pac
 import * as nfService from '../../services/notaManifestacaoService';
 import { itensPendentes, passosDoEnvio, valorDoItem } from '../../utils/nfEnvioCertificado';
 import { fmtQtd, textoQuantidade } from '../../utils/nfQuantidade';
+import { fmtLitros, tanquesComLitros, temTanques } from '../../utils/nfTanques';
 import { formatCurrency } from '../../utils/format';
 
 // O XML completo pode demorar a sair depois da Ciência, e a SEFAZ aceita uma
@@ -186,8 +187,11 @@ function ItemDaNota({ x, produto, cego, readonly, ocupado, travado, onConferir, 
                 </p>
                 <p className="text-[13px] tabular-nums text-gray-700 dark:text-gray-300">
                   {textoQuantidade(produto)}
-                  {Number(produto.valor_unitario) > 0 && <> · {Number(produto.valor_unitario).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 4 })} por unidade</>}
+                  {Number(produto.valor_unitario) > 0 && <> · {Number(produto.valor_unitario).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 4 })} por {temTanques(produto) ? 'litro' : 'unidade'}</>}
                 </p>
+                {tanquesComLitros(produto).map(t => (
+                  <p key={t.codigo} className="text-[13px] tabular-nums text-gray-700 dark:text-gray-300">{t.nome}: <strong className="font-semibold">{fmtLitros(t.litros)}</strong></p>
+                ))}
                 {(produto.produto_novo || produto.bonificacao || produto.tipo_destinacao === 'uso_consumo') && (
                   <p className="text-[12px] text-gray-600 dark:text-gray-400">
                     {[produto.produto_novo && 'Produto novo', produto.bonificacao && 'Bonificação', produto.tipo_destinacao === 'uso_consumo' && 'Uso e consumo'].filter(Boolean).join(' · ')}
