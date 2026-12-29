@@ -258,7 +258,7 @@ export async function credencialDoCnpj(supabase: any, cnpj: string): Promise<(Cr
   const c = Array.isArray(data) ? data[0] : data;
   if (!c?.pfx_b64) return null;
   if (new Date(c.validade).getTime() < Date.now()) {
-    throw new ErroSefaz(400, `O certificado digital da raiz ${cnpj.slice(0, 8)} venceu. Envie o novo em Manifestação › Certificados.`);
+    throw new ErroSefaz(400, `O certificado digital da raiz ${cnpj.slice(0, 8)} venceu. Envie o novo em Cadastros › Clientes › Editar rede › Certificados A1.`);
   }
   return { ...lerPfx(deBase64(c.pfx_b64), c.senha || ''), uf: c.uf || 'SP' };
 }

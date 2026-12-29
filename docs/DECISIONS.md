@@ -42,6 +42,7 @@
 | D43 | Combustível na nota: litros por tanque informados pelo recebedor, com os tanques lidos do ERP; guardados em JSON no item e somados pelo banco | Produto/dados/integração | 28/12/2026 |
 | D44 | Certificados A1 em Cadastros, dentro de cada rede; a rede sai do CNPJ das empresas, sem coluna nova | Produto/segurança | 28/12/2026 |
 | D46 | **Revertida no mesmo dia (281).** Nota pendente só aparece na lista com permissão dada pela CCI; sem ela, a leitura da chave do DANFE libera a nota para quem leu | Produto/segurança | 29/12/2026 |
+| D45 | Webposto: `compraCodigo` 0 não é compra; a nota só é "lançada pelo ERP" com compra de verdade | Integração/dados | 29/12/2026 |
 | D42 | Empresa com certificado A1: o recebedor dá a Ciência e confere item a item: produto do ERP, quantidade e valor unitário pela nota | Produto/integração | 28/12/2026 |
 | D41 | Cobrança do BPO: contas bancárias pelo mês civil da competência; o dia de fim do período vale só para notas e títulos | Produto/financeiro | 22/12/2026 |
 | D40 | Cobrança do BPO: títulos lançados pela CCI sem nota de entrada, lidos da auditoria do Webposto e escolhidos um a um | Produto/financeiro/dados | 22/12/2026 |
@@ -66,6 +67,12 @@
 - **Contexto:** todo usuário do cliente com `notas_fiscais` via a lista completa das notas a manifestar. O David pediu que ver a lista sem escanear a nota fosse uma permissão, desligada por padrão e dada só pela CCI.
 - **Decisão:** chave nova `notas_fiscais_ver_pendentes`, concedida por admin N2/N3 (o David confirmou manter o N1 sem gestão de usuários). A regra fica na RLS, e não na tela. Ler a chave do DANFE (RPC `nf_abrir_por_chave`) grava a leitura e libera a nota só para aquele usuário. O gerente do cliente não repassa a permissão, exceção à regra da 234 ("concede o que tem").
 - **Consequências:** ao aplicar a migration 280, os usuários atuais (6 ativos em 5 redes em 29/12/2026) deixam de ver as pendentes até a CCI liberar. "Ler nota" passou a aceitar a chave digitada, porque sem câmera não haveria como abrir a nota. Migration e frontend precisam sair juntos.
+
+### D45 — Webposto: compra 0 não é lançamento (29/12/2026)
+
+- **Contexto:** o David perguntou por que notas da Rede Medeiros sem manifestação não estavam em "Para cobrar". A API devolve `compraCodigo = 0` na nota ainda sem compra, e a `nf-manifestacao-sync` tratava qualquer valor não nulo como compra: 1.415 notas chegaram a ser marcadas "lançada pelo ERP" com ref `0`. Em 842 a compra apareceu depois (só a ref ficou velha); **573 não tinham compra** e saíram da cobrança e do alerta de prazo.
+- **Decisão:** 0 vira nulo na leitura, e a conferência só aceita `compra_codigo > 0` (além da busca em `COMPRA` pela chave). A migration 279 devolveu ao status anterior as **391 sem manifestação**, com evento `reaberta` do "Sistema" no histórico.
+- **Consequências:** as **182 já manifestadas** e sem compra (`compra_codigo = 0`) continuam "lançadas", até a CCI decidir. Conferido depois da correção: a sincronização da Medeiros manteve as 143 pendentes. Continua valendo que **lançada ≠ manifestada**: nota lançada de verdade e sem manifestação só aparece em "Lançadas" com o filtro "0 · Sem manifestação" e não entra no alerta de prazo (aba própria sugerida, ainda não aprovada).
 
 ### D44 — Certificados A1 em Cadastros, por rede (28/12/2026)
 

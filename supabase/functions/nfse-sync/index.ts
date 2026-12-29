@@ -8,7 +8,11 @@
 //     (nf_certificado / Vault), lê a Distribuição do ADN a partir do último NSU
 //     (cnpjConsulta = CNPJ da empresa), grava as notas em nfse_documento e os
 //     eventos em nfse_evento (cancelamento/substituição mudam a situação) e
-//     guarda o NSU em nfse_sync_empresa. Uma empresa por vez, com trava.
+//     guarda o NSU em nfse_sync_empresa. Trava por empresa.
+//     Abrir o .pfx gasta quase toda a CPU de uma execução (com 4 certificados a
+//     Edge caía em WORKER_RESOURCE_LIMIT, sempre no mesmo ponto). Por isso, rede
+//     com mais de um certificado é DIVIDIDA: esta função chama a si mesma uma vez
+//     por raiz de CNPJ ({ raiz }), com a mesma sessão de quem pediu.
 //   acao 'pdf'  { id }  → { pdf_b64 } DANFSe da nota pela NFS-e Nacional.
 //
 // Quem chama: pg_cron (service_role), admin, ou usuário cliente DA REDE com a
@@ -47,6 +51,8 @@ const ORCAMENTO_MS = 110_000;     // tempo total da execução (a Edge corta em 
 const MAX_CHAMADAS_EMPRESA = 60;   // passos de distribuição por empresa por execução
 const PAUSA_MS = 1000;             // entre chamadas ao ADN (derruba a conexão se apertar)
 const TRAVA_MIN = 10;
+const RAIZES_AO_MESMO_TEMPO = 3;   // execuções paralelas quando a rede tem vários certificados
+const SOBRA_MIN_MS = 15_000;       // não começa outra raiz com menos tempo que isso
 const PERMISSAO = 'bpo_contas_pagar';
 
 const dormir = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -179,6 +185,45 @@ async function sincronizarEmpresa(supabase: any, emp: Empresa, cred: Credencial,
   return { ok, novas, mensagem };
 }
 
+// ─── Rede com vários certificados: uma execução por raiz ────────────────────
+const raizDe = (e: Empresa) => e.cnpj.slice(0, 8);
+
+async function semCertificado(supabase: any, emp: Empresa) {
+  const mensagem = `Sem certificado digital A1 da raiz ${raizDe(emp)}. Envie em Cadastros › Clientes › Editar rede › Certificados A1.`;
+  const agora = new Date().toISOString();
+  await supabase.from('nfse_sync_empresa').upsert({ cliente_id: emp.id, ultimo_ok: false, mensagem, ultimo_sync_em: agora, atualizado_em: agora }, { onConflict: 'cliente_id' });
+  return { cliente_id: emp.id, nome: emp.nome, ok: false, novas: 0, mensagem };
+}
+
+async function sincronizarRaiz(supabase: any, req: Request, url: string, rede: Record<string, unknown>, raiz: string, empresas: Empresa[], prazo: number) {
+  const falha = (mensagem: string) => empresas.map((e) => ({ cliente_id: e.id, nome: e.nome, ok: false, novas: 0, mensagem }));
+  let motivo = '';
+  try {
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: req.headers.get('Authorization') || '', apikey: req.headers.get('apikey') || '' },
+      body: JSON.stringify({ ...rede, raiz, orcamento_ms: prazo - Date.now() }),
+    });
+    const corpo = await r.json().catch(() => null);
+    if (r.ok && Array.isArray(corpo?.empresas)) return corpo.empresas;
+    motivo = `HTTP ${r.status} ${corpo?.error || corpo?.code || ''}`.trim();
+    console.error(`[nfse-sync] raiz ${raiz}:`, motivo);
+    // 546 = a execução filha foi encerrada pela plataforma: já não roda, então solta
+    // a trava dela. O NSU é gravado a cada lote; a próxima continua de onde parou.
+    if (r.status === 546) {
+      const mensagem = 'A busca foi interrompida no meio e continua na próxima sincronização.';
+      const agora = new Date().toISOString();
+      await supabase.from('nfse_sync_empresa').update({ em_andamento_desde: null, ultimo_ok: false, mensagem, ultimo_sync_em: agora, atualizado_em: agora })
+        .in('cliente_id', empresas.map((e) => e.id)).not('em_andamento_desde', 'is', null);
+      return falha(mensagem);
+    }
+  } catch (e) {
+    motivo = (e as Error).message;
+    console.error(`[nfse-sync] raiz ${raiz}:`, motivo);
+  }
+  return falha(`Falha na busca (${motivo}). Tente de novo.`);
+}
+
 // ─── Handler ────────────────────────────────────────────────────────────────
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
@@ -248,11 +293,42 @@ serve(async (req) => {
     const { data: lista, error } = await supabase.from('clientes').select('id, nome, cnpj')
       .eq(chaveApiId ? 'chave_api_id' : 'as_rede_id', chaveApiId || asRedeId).eq('status', 'ativo');
     if (error) throw new Error(error.message);
+    const soRaiz = body?.raiz ? soDigitos(body.raiz) : '';
     const empresas: Empresa[] = (lista || []).map((e: any) => ({ id: e.id, nome: e.nome, cnpj: soDigitos(e.cnpj) }))
-      .filter((e: Empresa) => e.cnpj.length === 14);
+      .filter((e: Empresa) => e.cnpj.length === 14 && (!soRaiz || raizDe(e) === soRaiz));
     if (!empresas.length) throw new ErroHttp(412, 'Nenhuma empresa ativa com CNPJ nesta rede.');
 
-    const prazo = Date.now() + ORCAMENTO_MS;
+    const pedido = Number(body?.orcamento_ms);
+    const prazo = Date.now() + (pedido > 0 ? Math.min(pedido, ORCAMENTO_MS) : ORCAMENTO_MS);
+
+    if (!soRaiz) {
+      const { data: certs, error: eCert } = await supabase.from('nf_certificado').select('raiz').in('raiz', [...new Set(empresas.map(raizDe))]);
+      if (eCert) throw new Error(eCert.message);
+      const comCert = new Set<string>((certs || []).map((c: any) => String(c.raiz)));
+      if (comCert.size > 1) {
+        const { data: syncs } = await supabase.from('nfse_sync_empresa').select('cliente_id, ultimo_ok, ultimo_sync_em').in('cliente_id', empresas.map((e) => e.id));
+        const boa = new Map<string, string>((syncs || []).map((x: any) => [x.cliente_id, x.ultimo_ok ? String(x.ultimo_sync_em || '') : '']));
+        // Quem está há mais tempo sem busca boa vai primeiro: se o tempo acabar, ninguém fica sempre no fim da fila
+        const grupos = [...comCert].map((raiz) => {
+          const doGrupo = empresas.filter((e) => raizDe(e) === raiz);
+          return { raiz, lista: doGrupo, desde: doGrupo.map((e) => boa.get(e.id) || '').sort()[0] };
+        }).sort((a, b) => a.desde.localeCompare(b.desde));
+        const saida: any[] = [];
+        for (const e of empresas) if (!comCert.has(raizDe(e))) saida.push(await semCertificado(supabase, e));
+        const trabalhar = async () => {
+          for (let g = grupos.shift(); g; g = grupos.shift()) {
+            if (prazo - Date.now() < SOBRA_MIN_MS) {
+              saida.push(...g.lista.map((e) => ({ cliente_id: e.id, nome: e.nome, ok: true, novas: 0, mensagem: 'Fica para a próxima sincronização (tempo esgotado).' })));
+              continue;
+            }
+            saida.push(...await sincronizarRaiz(supabase, req, `${supaUrl}/functions/v1/nfse-sync`, { chave_api_id: chaveApiId, as_rede_id: asRedeId }, g.raiz, g.lista, prazo));
+          }
+        };
+        await Promise.all(Array.from({ length: RAIZES_AO_MESMO_TEMPO }, trabalhar));
+        return json({ novas: saida.reduce((x, r) => x + (r.novas || 0), 0), empresas: saida });
+      }
+    }
+
     const quem = await quemDaSessao(supabase, req);
     const credPorRaiz = new Map<string, Credencial | null>();
     const resultado: any[] = [];
@@ -265,9 +341,7 @@ serve(async (req) => {
         credPorRaiz.set(raiz, cred);
       }
       if (!cred) {
-        const mensagem = `Sem certificado digital A1 da raiz ${raiz}. Envie em Manifestação › Certificados.`;
-        await supabase.from('nfse_sync_empresa').upsert({ cliente_id: emp.id, ultimo_ok: false, mensagem, ultimo_sync_em: new Date().toISOString(), atualizado_em: new Date().toISOString() }, { onConflict: 'cliente_id' });
-        resultado.push({ cliente_id: emp.id, nome: emp.nome, ok: false, novas: 0, mensagem });
+        resultado.push(await semCertificado(supabase, emp));
         continue;
       }
       if (Date.now() >= prazo) { resultado.push({ cliente_id: emp.id, nome: emp.nome, ok: true, novas: 0, mensagem: 'Fica para a próxima sincronização (tempo esgotado).' }); continue; }

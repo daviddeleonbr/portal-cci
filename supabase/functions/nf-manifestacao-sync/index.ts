@@ -13,7 +13,7 @@
 //                     para nao_atribuidas (mostrado na fila da CCI).
 //   2) nf_sync_upsert: cria as novas (pendente) e atualiza as existentes.
 //   3) Confere no ERP quais já têm entrada (período + em aberto de até 1 ano):
-//        Webposto   → COMPRA (chaveDocumento) ou compra_codigo da manifestação;
+//        Webposto   → COMPRA (chaveDocumento) ou compra_codigo da manifestação (0 = sem compra);
 //        Autosystem → nfe.nota_fiscal preenchida ou Confirmação (210200).
 //      nf_marcar_erp grava e LANÇA sozinha as que achou (lancada_origem='erp').
 //   4) Grava a situação em nf_manifestacao_sync_rede.
@@ -157,7 +157,7 @@ async function origemWebposto(supabase: any, chaveApiId: string, dataDe: string,
         valor: num(r.valor),
         situacao_manifestacao: num(r.situacaoManifestacao),
         manifestacao_codigo: num(r.manifestacaoCodigo),
-        compra_codigo: num(r.compraCodigo),
+        compra_codigo: num(r.compraCodigo) || null,   // 0 = ainda sem compra no Webposto
         codigo_quality: num(r.codigo),
         protocolo_manifestacao: r.protocoloManifestacao || null,
         motivo_manifestacao: r.motivoManifestacao || null,
@@ -186,7 +186,7 @@ async function origemWebposto(supabase: any, chaveApiId: string, dataDe: string,
           usuario: usuarioDaCompra(c),
           data_entrada: dataISO(c.dataEntrada) || dataISO(c.dataMovimento),
         });
-      } else if (n.compra_codigo != null) {
+      } else if (Number(n.compra_codigo) > 0) {   // 0 não é compra (D45)
         sim.push({ id: n.id, ref: String(n.compra_codigo) });   // a própria manifestação já liga à compra
       } else {
         nao.push(n.id);

@@ -1153,6 +1153,7 @@ O caminho manual (escanear produto) continua disponível. Nota devolvida segue m
 **Fila admin (`AdminNfManifestacao.jsx`, `TABS`):**
 - **Todas as redes por padrão** (262); a rede escolhida só filtra. Agrupada por empresa, com a rede no rótulo; "Expandir/Recolher todas".
 - "Para cobrar" = `pendente` + `em_preenchimento` **e** `situacao_manifestacao === 0` (sem manifestação ainda);
+- No Webposto, `compraCodigo = 0` significa **sem compra**: a nota só vira "lançada pelo ERP" se a chave estiver em `COMPRA` ou o código for maior que zero (D45, migration 279);
 - "Aguardando lançamento" = `enviada` sem ninguém lançando; "Em lançamento" = `enviada` com `lancamento_iniciado_por` (mostra o nome); "Lançadas"; "Devolvidas"; **"Sem entrada no ERP"** = lançada à mão pela CCI (`lancada_origem = manual`) que a sincronização não achou no ERP (`lancada_erp = false`) — conferência de erro (`abaDaNota`, `lancadaSemEntradaNoErp`).
 - Notas **em aberto** (pendente, em preenchimento, enviada) vêm de qualquer data; o período (emissão) vale para lançadas e devolvidas — vale para Webposto e Autosystem. Leitura paginada (sem o limite de 1000 linhas).
 - Exporta a aba em **CSV** (`;`, vírgula decimal, BOM para o Excel) e **PDF** (jsPDF).
