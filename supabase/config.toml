@@ -7,6 +7,9 @@ project_id = "tyfqqezwekzycfmhehfk"
 [functions.agendamentos-nf-emitir]
 verify_jwt = true
 
+[functions.asaas-proxy]
+verify_jwt = true
+
 [functions.auth-login]
 verify_jwt = false
 

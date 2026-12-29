@@ -205,7 +205,7 @@ export default function NotasFiscais() {
     if (!config) return;
     try {
       setSyncing(true);
-      const resp = await asaasApi.listarInvoices(config.ambiente, config.api_key, { limit: 100 });
+      const resp = await asaasApi.listarInvoices(config, { limit: 100 });
       const invoices = resp?.data || [];
 
       // Cache de customers já vistos (evita N requests redundantes ao Asaas)
@@ -217,7 +217,7 @@ export default function NotasFiscais() {
         if ((!customerName || !customerCpfCnpj) && typeof inv.customer === 'string') {
           if (!customersCache.has(inv.customer)) {
             try {
-              const c = await asaasApi.buscarCustomer?.(config.ambiente, config.api_key, inv.customer)
+              const c = await asaasApi.buscarCustomer?.(config, inv.customer)
                      ?? null;
               customersCache.set(inv.customer, c);
             } catch { customersCache.set(inv.customer, null); }
@@ -244,7 +244,7 @@ export default function NotasFiscais() {
   const criarNotaNoAsaas = async (form, { autorizar = false } = {}) => {
     // 1. Encontrar/criar customer no Asaas (com endereço — Asaas usa
     // pra emitir NFS-e em algumas prefeituras).
-    const customer = await asaasApi.encontrarOuCriarCustomer(config.ambiente, config.api_key, {
+    const customer = await asaasApi.encontrarOuCriarCustomer(config, {
       name: form.cliente_nome,
       cpfCnpj: form.cliente_cnpj,
       email: form.cliente_email || undefined,
@@ -291,7 +291,7 @@ export default function NotasFiscais() {
         retainedIss: false,
       },
     };
-    let invoice = await asaasApi.criarInvoice(config.ambiente, config.api_key, payloadInvoice);
+    let invoice = await asaasApi.criarInvoice(config, payloadInvoice);
     const merge = (inv) => ({
       ...inv,
       customerName:    inv.customerName    || customer.name,
@@ -304,7 +304,7 @@ export default function NotasFiscais() {
     // em vez de esperar a effectiveDate). Se falhar, propaga o erro — a nota
     // agendada já ficou salva.
     if (autorizar && invoice?.id) {
-      const autorizada = await asaasApi.autorizarInvoice(config.ambiente, config.api_key, invoice.id);
+      const autorizada = await asaasApi.autorizarInvoice(config, invoice.id);
       invoice = autorizada || invoice;
       await asaasConfig.salvarNota(config.id, merge(invoice));
     }
@@ -400,7 +400,7 @@ export default function NotasFiscais() {
 
   const cancelarNota = async (nota) => {
     try {
-      await asaasApi.cancelarInvoice(config.ambiente, config.api_key, nota.asaas_invoice_id);
+      await asaasApi.cancelarInvoice(config, nota.asaas_invoice_id);
       showToast('success', 'Cancelamento solicitado');
       await sincronizarComAsaas();
     } catch (err) {
@@ -1170,7 +1170,7 @@ function ModalConfig({ open, config, onClose, onSaved, showToast }) {
 
   useEffect(() => {
     if (open) {
-      setForm(config || {
+      setForm(config ? { ...config, api_key: '' } : {
         nome: 'Padrão', ambiente: 'sandbox', api_key: '',
         municipio_servico_id: '', municipio_servico_codigo: '', municipio_servico_descricao: '',
         national_service_code: '', serie: '1',
@@ -1180,14 +1180,19 @@ function ModalConfig({ open, config, onClose, onSaved, showToast }) {
     }
   }, [open, config]);
 
+  // A chave salva não volta ao navegador: em branco, usa e mantém a que está no
+  // servidor. Trocar o ambiente pede a chave do outro ambiente.
+  const mantemChave = !!config?.tem_chave && form.ambiente === config.ambiente;
+  const podeChamar = !!form.api_key?.trim() || mantemChave;
+
   // Consulta os serviços municipais cadastrados na conta Asaas do município.
   // É a fonte autoritativa do código que o Portal Nacional aceita como NBS.
   const consultarServicos = async () => {
-    if (!form.api_key) { showToast('error', 'Informe a chave de API primeiro'); return; }
+    if (!podeChamar) { showToast('error', 'Informe a chave de API primeiro'); return; }
     try {
       setConsultando(true);
       setErroConsulta('');
-      const res = await asaasApi.listarMunicipalServices(form.ambiente, form.api_key, {
+      const res = await asaasApi.listarMunicipalServices(form, {
         description: buscaServico.trim() || undefined, limit: 50,
       });
       const lista = res?.data || res?.municipalServices || (Array.isArray(res) ? res : []);
@@ -1225,10 +1230,10 @@ function ModalConfig({ open, config, onClose, onSaved, showToast }) {
   };
 
   const testarConexao = async () => {
-    if (!form.api_key) return;
+    if (!podeChamar) return;
     try {
       setTesting(true);
-      const res = await asaasApi.testarConexao(form.ambiente, form.api_key);
+      const res = await asaasApi.testarConexao(form);
       showToast('success', `Conexão OK - saldo: ${formatCurrency(res?.balance || 0)}`);
     } catch (err) {
       showToast('error', 'Conexão falhou: ' + err.message);
@@ -1294,11 +1299,11 @@ function ModalConfig({ open, config, onClose, onSaved, showToast }) {
         <div>
           <label className="block text-xs font-medium text-gray-700 mb-1">Chave de API (access_token)</label>
           <div className="flex gap-2">
-            <input type="text" required value={form.api_key}
+            <input type="password" autoComplete="new-password" required={!mantemChave} value={form.api_key}
               onChange={(e) => setForm(f => ({ ...f, api_key: e.target.value }))}
-              placeholder="$aact_..."
+              placeholder={mantemChave ? 'Chave salva. Preencha só para trocar' : '$aact_...'}
               className="flex-1 h-10 rounded-lg border border-gray-200 px-3 text-sm font-mono focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100" />
-            <button type="button" onClick={testarConexao} disabled={testing || !form.api_key}
+            <button type="button" onClick={testarConexao} disabled={testing || !podeChamar}
               className="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-50">
               {testing ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
               Testar
@@ -1374,7 +1379,7 @@ function ModalConfig({ open, config, onClose, onSaved, showToast }) {
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); consultarServicos(); } }}
                 placeholder="Descrição do serviço (ex: contabilidade)"
                 className="flex-1 h-9 rounded-lg border border-gray-200 px-3 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100" />
-              <button type="button" onClick={consultarServicos} disabled={consultando || !form.api_key}
+              <button type="button" onClick={consultarServicos} disabled={consultando || !podeChamar}
                 className="flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-50">
                 {consultando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
                 Consultar

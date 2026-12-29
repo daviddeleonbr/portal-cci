@@ -2,6 +2,19 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.75.2",
+      "data": "2026-12-29",
+      "resumo": "Notas fiscais da CCI: a conexão com o Asaas voltou a funcionar, agora mais segura.",
+      "itens": [
+        {
+          "tipo": "correcao",
+          "publico": "admin",
+          "titulo": "Conexão com o Asaas",
+          "descricao": "Sincronizar, emitir e cancelar notas agora passam pelo servidor do portal, como o Asaas exige. Nas configurações, a chave salva não aparece mais na tela: deixe o campo em branco para manter a atual ou preencha para trocar."
+        }
+      ]
+    },
+    {
       "versao": "1.75.1",
       "data": "2026-12-29",
       "resumo": "Notas fiscais: a lista de notas pendentes voltou a aparecer para todos.",

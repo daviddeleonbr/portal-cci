@@ -25,7 +25,7 @@ flowchart LR
   end
   subgraph Vercel
     STATIC[Arquivos estáticos]
-    RW[Rewrites /api/quality, /api/asaas*]
+    RW[Rewrites /api/quality]
   end
   subgraph Supabase
     PGRST[PostgREST + RLS]
@@ -48,7 +48,6 @@ flowchart LR
   SPA -- JWT próprio --> PGRST --> PG
   SPA -- JWT próprio --> EF
   SPA --> RW --> QUALITY
-  RW --> ASAAS
   SPA <-- postgres_changes --> RT
   SPA --> ST
   EF -- TCP ou HTTPS/Cloudflare Tunnel --> ASDB
@@ -129,7 +128,7 @@ flowchart TD
   C --> S
   P --> U[utils/* — cálculo puro]
   S --> SB[lib/supabase.js — cliente único]
-  S --> EXT[fetch /api/quality, /api/asaas, functions.invoke]
+  S --> EXT[fetch /api/quality, functions.invoke]
   SB --> TK[lib/authToken.js — escolhe JWT admin/cliente]
 ```
 
@@ -216,7 +215,7 @@ Os jobs HTTP usam o segredo `service_role_key` do Vault (criado manualmente ❓)
 | **Quality API (Webposto)** | Navegador → `/api/quality/*` (proxy Vite em dev, rewrite Vercel em prod) com `x-api-key`; e workers `webposto-sync-*` → cache `cci_webposto_venda*` | `chaves_api.chave` — lida pelo navegador do cliente da **própria rede** (decisão "Opção A") | `qualityApiService.js`, `hooks/useChaveApi.js`, `webpostoSyncService.js` |
 | **Autosystem (Postgres do cliente)** | Navegador → `functions.invoke('autosystem-*')` → TCP ou HTTPS/Cloudflare Tunnel | `as_rede.*_enc` cifrado com `as_rede_encryption_key` do Vault | `_shared/autosystem-query.ts`, `autosystemService.js` |
 | **Anthropic (Claude)** | `iaSharedHelpers.js` → `ia-proxy` (SSE) | `configuracoes_ia.api_key` (admin-only) | `iaSharedHelpers.js`, `*InsightsService.js`, `*ChatIa*.js`, `functions/ia-proxy` |
-| **Asaas** (boletos/NFS-e) | Navegador admin → `/api/asaas[-sandbox]`; cron `agendamentos-nf-emitir` | `configuracoes_asaas.api_key` (admin-only, lida no navegador do admin) | `asaasApiService.js`, `asaasConfigService.js`, `agendamentosNfService.js` |
+| **Asaas** (boletos/NFS-e) | Navegador admin → Edge `asaas-proxy`; cron `agendamentos-nf-emitir` | `configuracoes_asaas.api_key` (lida só pelas Edges, service_role) | `asaasApiService.js`, `asaasConfigService.js`, `agendamentosNfService.js` |
 | **Banco Inter** (conta da CCI) | Navegador admin → `inter-api` | Vault (`inter_client_secret`, `inter_cert`, `inter_key`) | `bancoInterService.js` |
 | **Web Push** | insert em `notificacoes` → trigger → `pg_net` → `push-enviar` | secrets `VAPID_*` da função | `pushService.js`, `public/push-sw.js` |
 | **Resend** | `auth-reset` envia link de redefinição | secret `RESEND_API_KEY` | `functions/auth-reset` |

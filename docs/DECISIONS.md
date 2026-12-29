@@ -25,7 +25,7 @@
 | D13 | Autosystem: consulta ao vivo no Postgres do cliente via Edge Function, TCP ou HTTPS/Cloudflare Tunnel | Integração | mai/jun 2026 |
 | D14 | Credenciais do Autosystem cifradas com chave no Vault | Segurança | migr. 030–031 |
 | D15 | IA (Claude) via Edge Function `ia-proxy` com streaming SSE | Integração/segurança | 04/07/2026 |
-| D16 | Proxies `/api/quality` e `/api/asaas` (Vite em dev, rewrites Vercel em prod) | Infra | abr/2026 |
+| D16 | Proxies `/api/quality` e `/api/asaas` (Vite em dev, rewrites Vercel em prod). Asaas substituído pela D47 | Infra | abr/2026 |
 | D17 | Service layer obrigatório entre páginas e Supabase | Padrão | desde o início |
 | D18 | Motores de cálculo puros e testados, compartilhados entre tela e IA | Padrão | out–nov/2026 |
 | D19 | Travas e carimbos no servidor (triggers) | Padrão | 2026 |
@@ -40,6 +40,7 @@
 | D28 | Sync Webposto: o dia é a unidade de controle e a fila é do servidor (pg_cron), com no máx. 3 workers | Integração/infra | 09/12/2026 |
 | D29 | Painel de cartões: liquidados importados por dia no banco, em aberto ao vivo; taxa ÷ bruto; tipo aplicado na leitura | Produto/dados | 09/12/2026 |
 | D43 | Combustível na nota: litros por tanque informados pelo recebedor, com os tanques lidos do ERP; guardados em JSON no item e somados pelo banco | Produto/dados/integração | 28/12/2026 |
+| D47 | Asaas só pelo servidor: Edge `asaas-proxy` com rotas em lista fechada; a chave não volta ao navegador | Segurança/integração | 29/12/2026 |
 | D44 | Certificados A1 em Cadastros, dentro de cada rede; a rede sai do CNPJ das empresas, sem coluna nova | Produto/segurança | 28/12/2026 |
 | D46 | **Revertida no mesmo dia (281).** Nota pendente só aparece na lista com permissão dada pela CCI; sem ela, a leitura da chave do DANFE libera a nota para quem leu | Produto/segurança | 29/12/2026 |
 | D45 | Webposto: `compraCodigo` 0 não é compra; a nota só é "lançada pelo ERP" com compra de verdade | Integração/dados | 29/12/2026 |
@@ -60,6 +61,12 @@
 ---
 
 ## 2. Decisões
+
+### D47 — Asaas só pelo servidor (29/12/2026)
+
+- **Contexto:** a tela de Notas Fiscais chamava o Asaas do navegador, por um rewrite da Vercel (D16), com a chave lida da configuração. Em 29/12/2026 o Asaas recusou a chave; ao testar uma nova, respondeu que chave usada a partir de navegador é **invalidada**. O cron, que roda no servidor, emitiu 23 notas no mesmo dia sem erro.
+- **Decisão:** Edge `asaas-proxy` lê a chave com service_role e repassa só as rotas que a tela usa. A chave também dá acesso ao dinheiro da conta, por isso lista fechada em vez de repasse livre. `api_key` sai do SELECT de `authenticated` (282), no padrão da `configuracoes_ia`.
+- **Consequências:** substitui a parte do Asaas na D16. Rota nova do Asaas precisa entrar em `_shared/asaasRotas.js`. Portal aberto em versão anterior mostra erro ao abrir Notas Fiscais até atualizar, o que também evita que ele queime a chave nova.
 
 ### D46 — Notas pendentes: ver sem escanear é permissão da CCI (29/12/2026) — REVERTIDA
 

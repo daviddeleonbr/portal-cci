@@ -1,54 +1,41 @@
 // ─── Asaas API client ───────────────────────────────────────
-// Via Vite proxy: /api/asaas-sandbox -> api-sandbox.asaas.com/v3
-//                 /api/asaas         -> api.asaas.com/v3
+// Tudo passa pela Edge asaas-proxy, que lê a chave no servidor. NUNCA chamar o
+// Asaas direto do navegador (nem por proxy do Vite/Vercel): ele detecta e
+// INVALIDA a chave. Rota nova precisa entrar em supabase/functions/_shared/asaasRotas.js.
+//
+// `conexao` (1º parâmetro de todas): a config salva ({ id }) ou, na tela de
+// configuração, a chave ainda não salva ({ ambiente, api_key }).
 //
 // Docs: https://docs.asaas.com/reference
+import { supabase } from '../lib/supabase';
 
-function getBaseUrl(ambiente) {
-  return ambiente === 'producao' ? '/api/asaas' : '/api/asaas-sandbox';
-}
-
-async function request(ambiente, apiKey, method, endpoint, body = null, queryParams = null) {
-  const url = new URL(`${getBaseUrl(ambiente)}${endpoint}`, window.location.origin);
-  if (queryParams) {
-    Object.entries(queryParams).forEach(([k, v]) => {
-      if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
-    });
+async function request(conexao, metodo, caminho, corpo = null, query = null) {
+  const origem = conexao?.api_key?.trim()
+    ? { ambiente: conexao.ambiente, api_key: conexao.api_key }
+    : { config_id: conexao?.id };
+  const { data, error } = await supabase.functions.invoke('asaas-proxy', {
+    body: { ...origem, metodo, caminho, corpo, query },
+  });
+  if (error) {
+    let msg = '';
+    try { msg = (await error.context.json())?.error; } catch { /* sem corpo JSON */ }
+    throw new Error(msg || 'Falha ao falar com o Asaas. Tente de novo.');
   }
-
-  const options = {
-    method,
-    headers: {
-      'Content-Type': 'application/json',
-      'access_token': apiKey,
-    },
-  };
-  if (body) options.body = JSON.stringify(body);
-
-  const res = await fetch(url.pathname + url.search, options);
-  const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
-
-  if (!res.ok) {
-    const msg = data?.errors?.[0]?.description || data?.message || `HTTP ${res.status}`;
-    throw new Error(msg);
-  }
-
-  return data;
+  return data?.dados ?? null;
 }
 
 // ─── Connection test ────────────────────────────────────────
-export async function testarConexao(ambiente, apiKey) {
-  return request(ambiente, apiKey, 'GET', '/finance/balance');
+export async function testarConexao(conexao) {
+  return request(conexao, 'GET', '/finance/balance');
 }
 
 // ─── Customers ──────────────────────────────────────────────
-export async function listarCustomers(ambiente, apiKey, { limit = 50, offset = 0, name, cpfCnpj } = {}) {
-  return request(ambiente, apiKey, 'GET', '/customers', null, { limit, offset, name, cpfCnpj });
+export async function listarCustomers(conexao, { limit = 50, offset = 0, name, cpfCnpj } = {}) {
+  return request(conexao, 'GET', '/customers', null, { limit, offset, name, cpfCnpj });
 }
 
-export async function criarCustomer(ambiente, apiKey, { name, cpfCnpj, email, phone, mobilePhone, address, addressNumber, complement, province, postalCode, city, state, externalReference, notificationDisabled }) {
-  return request(ambiente, apiKey, 'POST', '/customers', {
+export async function criarCustomer(conexao, { name, cpfCnpj, email, phone, mobilePhone, address, addressNumber, complement, province, postalCode, city, state, externalReference, notificationDisabled }) {
+  return request(conexao, 'POST', '/customers', {
     name, cpfCnpj, email, phone, mobilePhone,
     address, addressNumber, complement, province, postalCode,
     city, state, externalReference, notificationDisabled,
@@ -56,17 +43,17 @@ export async function criarCustomer(ambiente, apiKey, { name, cpfCnpj, email, ph
 }
 
 // PUT /customers/:id — atualiza apenas os campos passados.
-export async function atualizarCustomer(ambiente, apiKey, customerId, campos) {
-  return request(ambiente, apiKey, 'PUT', `/customers/${customerId}`, campos);
+export async function atualizarCustomer(conexao, customerId, campos) {
+  return request(conexao, 'PUT', `/customers/${customerId}`, campos);
 }
 
-export async function buscarCustomer(ambiente, apiKey, customerId) {
+export async function buscarCustomer(conexao, customerId) {
   if (!customerId) return null;
-  return request(ambiente, apiKey, 'GET', `/customers/${customerId}`);
+  return request(conexao, 'GET', `/customers/${customerId}`);
 }
 
-export async function buscarCustomerPorCnpj(ambiente, apiKey, cpfCnpj) {
-  const res = await listarCustomers(ambiente, apiKey, { cpfCnpj, limit: 1 });
+export async function buscarCustomerPorCnpj(conexao, cpfCnpj) {
+  const res = await listarCustomers(conexao, { cpfCnpj, limit: 1 });
   return res?.data?.[0] || null;
 }
 
@@ -99,16 +86,16 @@ export function diffCustomer(nosso, deles) {
   return update;
 }
 
-export async function encontrarOuCriarCustomer(ambiente, apiKey, clienteData) {
+export async function encontrarOuCriarCustomer(conexao, clienteData) {
   const limpo = (clienteData.cpfCnpj || '').replace(/\D/g, '');
   if (limpo) {
-    const existente = await buscarCustomerPorCnpj(ambiente, apiKey, limpo);
+    const existente = await buscarCustomerPorCnpj(conexao, limpo);
     if (existente) {
       // Sincroniza endereço/contato se houver divergência
       const update = diffCustomer(clienteData, existente);
       if (Object.keys(update).length > 0) {
         try {
-          return await atualizarCustomer(ambiente, apiKey, existente.id, update);
+          return await atualizarCustomer(conexao, existente.id, update);
         } catch {
           // Se a atualização falhar, mantém o customer existente
           // (não bloqueia a emissão por causa de sync de endereço)
@@ -118,21 +105,21 @@ export async function encontrarOuCriarCustomer(ambiente, apiKey, clienteData) {
       return existente;
     }
   }
-  return criarCustomer(ambiente, apiKey, { ...clienteData, cpfCnpj: limpo });
+  return criarCustomer(conexao, { ...clienteData, cpfCnpj: limpo });
 }
 
 // ─── Municipal Services (servicos municipais do prefeitura) ─
-export async function listarMunicipalServices(ambiente, apiKey, { description, limit = 50, offset = 0 } = {}) {
-  return request(ambiente, apiKey, 'GET', '/invoices/municipalServices', null, { description, limit, offset });
+export async function listarMunicipalServices(conexao, { description, limit = 50, offset = 0 } = {}) {
+  return request(conexao, 'GET', '/invoices/municipalServices', null, { description, limit, offset });
 }
 
 // ─── Invoices (NFS-e) ───────────────────────────────────────
-export async function listarInvoices(ambiente, apiKey, { status, customer, effectiveDate, limit = 20, offset = 0 } = {}) {
-  return request(ambiente, apiKey, 'GET', '/invoices', null, { status, customer, effectiveDate, limit, offset });
+export async function listarInvoices(conexao, { status, customer, effectiveDate, limit = 20, offset = 0 } = {}) {
+  return request(conexao, 'GET', '/invoices', null, { status, customer, effectiveDate, limit, offset });
 }
 
-export async function buscarInvoice(ambiente, apiKey, id) {
-  return request(ambiente, apiKey, 'GET', `/invoices/${id}`);
+export async function buscarInvoice(conexao, id) {
+  return request(conexao, 'GET', `/invoices/${id}`);
 }
 
 // Criar NFS-e (nao emite ainda, fica como SCHEDULED ate effectiveDate).
@@ -147,7 +134,7 @@ export async function buscarInvoice(ambiente, apiKey, id) {
 //    campo SEPARADO e opcional (exigido por algumas prefeituras / Portal Nacional).
 // NÃO confundir os dois: mandar o NBS como municipalServiceCode faz o portal
 // responder "Não foi possível localizar CodigoServicoMunicipal ...".
-export async function criarInvoice(ambiente, apiKey, {
+export async function criarInvoice(conexao, {
   customer,
   serviceDescription,
   observations,
@@ -180,17 +167,17 @@ export async function criarInvoice(ambiente, apiKey, {
   if (municipalServiceCode)        payload.municipalServiceCode        = municipalServiceCode;
   if (municipalServiceName)        payload.municipalServiceName        = municipalServiceName;
   if (municipalServiceDescription) payload.municipalServiceDescription = municipalServiceDescription;
-  return request(ambiente, apiKey, 'POST', '/invoices', payload);
+  return request(conexao, 'POST', '/invoices', payload);
 }
 
 // Cancelar uma NFS-e
-export async function cancelarInvoice(ambiente, apiKey, id, reason = 'Cancelamento solicitado') {
-  return request(ambiente, apiKey, 'POST', `/invoices/${id}/cancel`, {
+export async function cancelarInvoice(conexao, id, reason = 'Cancelamento solicitado') {
+  return request(conexao, 'POST', `/invoices/${id}/cancel`, {
     description: reason,
   });
 }
 
 // Autorizar/emitir uma NFS-e agendada imediatamente
-export async function autorizarInvoice(ambiente, apiKey, id) {
-  return request(ambiente, apiKey, 'POST', `/invoices/${id}/authorize`);
+export async function autorizarInvoice(conexao, id) {
+  return request(conexao, 'POST', `/invoices/${id}/authorize`);
 }

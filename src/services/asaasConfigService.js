@@ -2,10 +2,14 @@ import { supabase } from '../lib/supabase';
 
 // ===================== CONFIG =====================
 
+// Sem api_key: a chave não volta ao navegador (migration 282); `tem_chave` diz se
+// há uma salva. select('*') aqui falha por falta de grant na coluna.
+const COLS = 'id, nome, ambiente, wallet_id, municipio_servico_id, municipio_servico_codigo, municipio_servico_descricao, aliquota_iss, observacoes_padrao, national_service_code, serie, ativo, tem_chave, created_at, updated_at';
+
 export async function buscarConfigAtiva() {
   const { data, error } = await supabase
     .from('configuracoes_asaas')
-    .select('*')
+    .select(COLS)
     .eq('ativo', true)
     .order('created_at', { ascending: false })
     .limit(1)
@@ -17,20 +21,24 @@ export async function buscarConfigAtiva() {
 export async function listarConfigs() {
   const { data, error } = await supabase
     .from('configuracoes_asaas')
-    .select('*')
+    .select(COLS)
     .order('created_at', { ascending: false });
   if (error) throw error;
   return data;
 }
 
-export async function salvarConfig(campos) {
+// api_key em branco = mantém a chave salva.
+export async function salvarConfig({ api_key, ...campos }) {
+  for (const c of ['tem_chave', 'created_at', 'updated_at']) delete campos[c]; // só leitura
+  const chave = (api_key || '').trim();
+  if (chave) campos.api_key = chave;
   if (campos.id) {
-    const { id, created_at, updated_at, ...payload } = campos;
+    const { id, ...payload } = campos;
     const { data, error } = await supabase
       .from('configuracoes_asaas')
       .update(payload)
       .eq('id', id)
-      .select()
+      .select(COLS)
       .single();
     if (error) throw error;
     return data;
@@ -38,7 +46,7 @@ export async function salvarConfig(campos) {
     const { data, error } = await supabase
       .from('configuracoes_asaas')
       .insert(campos)
-      .select()
+      .select(COLS)
       .single();
     if (error) throw error;
     return data;

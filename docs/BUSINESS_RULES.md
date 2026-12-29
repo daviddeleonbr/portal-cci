@@ -1789,8 +1789,8 @@ Domínio (CHECK `105_contratos.sql`; `STATUS_CONTRATO` em `contratosService.js`)
 **Objetivo.** Emitir NFS-e da CCI pelo Asaas (Portal Nacional) e medir o faturamento. Hoje o Asaas **não emite boletos** no app: `asaasApiService.js` só tem clientes (customers), serviços municipais e invoices (NFS-e). Consumidores: `src/pages/NotasFiscais.jsx` e `src/pages/Dashboard.jsx` (via `faturamentoService`).
 
 **Arquitetura [impl].**
-- Chamada **direta do navegador** ao Asaas via proxy `/api/asaas` (produção, `api.asaas.com/v3`) ou `/api/asaas-sandbox` (`api-sandbox.asaas.com/v3`), escolhido por `config.ambiente === 'producao'` (`getBaseUrl`). Proxy no dev em `vite.config.js` e em produção em `vercel.json` (rewrites).
-- O token (`configuracoes_asaas.api_key`) é lido pelo admin no navegador e enviado no header `access_token`. A migration 125 assume isso deliberadamente ("Logo não precisa de proxy: o admin lê o token (autorizado) e o anônimo fica bloqueado"). ⚠ Isso diverge da regra 3 do `CLAUDE.md` ("Secrets never reach the browser… Asaas… through an Edge Function").
+- Toda chamada passa pela Edge **`asaas-proxy`** (1.75.2, DECISIONS D47): só admin N3 ou com a permissão `fiscal`, e só as rotas listadas em `supabase/functions/_shared/asaasRotas.js` (transferência, Pix e exclusão ficam de fora). O ambiente (`api.asaas.com` ou `api-sandbox.asaas.com`) vem da configuração salva. **Nunca chamar o Asaas do navegador, nem por rewrite: ele invalida a chave.**
+- A chave (`configuracoes_asaas.api_key`) não volta ao navegador (282): a tela sabe só se existe uma (`tem_chave`). Campo em branco mantém a chave salva; trocar o ambiente exige a chave do outro. "Testar" e "Consultar serviços" aceitam a chave digitada antes de salvar.
 - Config ativa = registro mais recente com `ativo = true` (`buscarConfigAtiva`, `asaasConfigService.js`).
 
 **Fluxo de emissão (`criarNotaNoAsaas`, `NotasFiscais.jsx`) [impl]:**
@@ -1853,7 +1853,7 @@ CRUD simples (`criarFornecedor`, `atualizarFornecedor`, `excluirFornecedor`): `n
 - **Permissão `contratos`** não está no RLS (qualquer admin passa em `cci_is_admin()`).
 - **`cci_propostas.empresas`** (propostas de rede) é lido, mas não achei quem grava no frontend atual.
 - **Boletos:** rota exige `contas_pagar`; Edge/RLS exigem `contas_receber`/`banco_inter`. Sem multa/juros/desconto no boleto Inter. O servidor não bloqueia vencimento no passado (só a UI).
-- **Asaas:** token lido no navegador (migration 125) diverge da regra 3 do `CLAUDE.md`; Asaas não emite boletos no app atual (só NFS-e).
+- **Asaas:** não emite boletos no app atual (só NFS-e).
 - **Contas a pagar CCI:** juros/desconto não entram no lançamento contábil; cancelar/excluir não estorna lançamentos; erro de motivo sem contas ocorre depois de a conta já ter sido criada.
 - **Reajuste:** só texto contratual (índices IPCA/IGP-M/INPC + periodicidade); não há cálculo de reajuste. `data_base`/`negociavel` estão só documentados na migration 160.
 - `CLAUDE.md` diz "there are no tests", mas existe `src/lib/contratos/motor.test.mjs` (mini-assert próprio) e um `vitest.config.js` na raiz — não executei.
@@ -2336,7 +2336,7 @@ Segundo `docs/seguranca/PLANO_OPCAO2.md`, `ROTACAO_CHAVES.md`, `FASE3_RLS.md` e 
 7. **Prazos "dia útil" diferentes:** Contas a pagar usa feriados nacionais (`diasUteis.js`); a tarefa de depósito das sangrias usa só seg–sex (sem feriados).
 8. **Agendamento NFS-e:** caminho manual não incrementa `notas_emitidas`; `periodicidade` só mensal (outras planejadas); `nfseAgendamentosService` órfão.
 9. **Segurança (observações, sem testes):**
-   - `NotasFiscais.jsx` lê `configuracoes_asaas` com `select('*')` e chama o Asaas do navegador com a chave da config (via proxy `/api/asaas`) — destoa da regra 3 do CLAUDE.md ("segredos nunca chegam ao navegador"); a leitura é admin-only pela RLS.
+   - ✅ Resolvido na 1.75.2: `NotasFiscais.jsx` lia a chave do Asaas no navegador; agora passa pela Edge `asaas-proxy` (D47).
    - A Edge `agendamentos-nf-emitir` não decodifica o JWT nem confere `cci_tipo` (regra 4 do CLAUDE.md); depende só do `verify_jwt` da plataforma (não confirmei a configuração de deploy).
    - `outra_conta_pagar`: RLS por tenant sem restringir transições de status (inferência). (`nf_manifestacao` corrigida na 261: transições só por RPC.)
    - Rotas `/admin/financeiro/banco-inter` e `/admin/boletos` guardadas por `contas_pagar`, enquanto a Edge `inter-api` exige `banco_inter`/`contas_receber`.
