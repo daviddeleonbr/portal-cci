@@ -6,6 +6,8 @@ import Sidebar from './Sidebar';
 import Header from './Header';
 import { PageHeaderProvider } from './PageHeaderContext';
 import MolduraConteudo from './MolduraConteudo';
+import TituloNaPagina from './TituloNaPagina';
+import { useBadgesAdmin } from '../../hooks/useBadgesAdmin';
 import { useModoMenu, classesModoMenu } from '../../lib/modoMenu';
 
 export default function AppLayout() {
@@ -18,7 +20,9 @@ export default function AppLayout() {
   const mobileOpen = abertoEm === location.pathname;
   const setMobileOpen = (abrir) => setAbertoEm(abrir ? location.pathname : null);
   // Recuo do conteúdo conforme o modo do menu (Expandido empurra 260px)
-  const margemMenu = classesModoMenu(useModoMenu('admin')).margem;
+  const modoMenu = useModoMenu('admin');
+  const margemMenu = classesModoMenu(modoMenu).margem;
+  const badges = useBadgesAdmin();
 
   return (
     <PageHeaderProvider><div className="min-h-screen relative app-bg">
@@ -40,12 +44,12 @@ export default function AppLayout() {
           onClick={() => setMobileOpen(false)} aria-hidden="true" />
       )}
 
-      <Sidebar mobileOpen={mobileOpen} onMobileClose={() => setMobileOpen(false)} />
+      <Sidebar mobileOpen={mobileOpen} onMobileClose={() => setMobileOpen(false)} badges={badges} />
       {/* Depois da barra (peer): no "Expandir ao passar o mouse" acompanha a largura dela */}
       <MolduraConteudo portal="admin" />
       {/* Margem = largura da barra no modo atual; no "Expandir ao passar o mouse" ela acompanha a barra (peer-hover) e empurra o conteúdo */}
       <div className={`relative ${margemMenu} lg:mr-3 lg:transition-[margin] lg:duration-300`}>
-        <Header onMenuClick={() => setMobileOpen(true)} />
+        <Header onMenuClick={() => setMobileOpen(true)} badges={badges} />
         {/* lg: 24px entre o conteúdo e a moldura nos 4 lados — esquerda: 8 de respiro da
             barra + pl-8 (pl-6 + 8); direita/baixo somam o recuo da moldura (mr-3/bottom-3) */}
         <main className="p-4 sm:p-6 lg:pb-9 lg:pl-8 lg:pr-6 lg:pt-6">
@@ -57,6 +61,8 @@ export default function AppLayout() {
             animate={{ opacity: 1 }}
             transition={{ duration: 0.3 }}
           >
+            {/* Menu no topo: o título sai do cabeçalho (que vira o menu) e vem para a página */}
+            {modoMenu === 'topo' && <TituloNaPagina />}
             {/* Página carrega sob demanda: o menu/cabeçalho ficam na tela */}
             <Suspense fallback={<CarregandoPagina />}>
               <Outlet />

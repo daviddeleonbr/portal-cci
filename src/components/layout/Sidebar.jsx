@@ -6,9 +6,9 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronDown, ChevronLeft, LogOut } from 'lucide-react';
 import { useAdminSession } from '../../hooks/useAuth';
 import { filtrarNavegacao } from './adminNavegacao';
+import { hrefAtivoDoMenu } from './menuGrupos';
 import LogoCCI from '../ui/LogoCCI';
 import { logoutAdmin } from '../../lib/auth';
-import * as pendenciasService from '../../services/pendenciasService';
 
 function isSubtreeActive(item, pathname) {
   if (item.href && pathname.startsWith(item.href)) return true;
@@ -16,10 +16,10 @@ function isSubtreeActive(item, pathname) {
   return false;
 }
 
-// Desktop: 4 modos escolhidos no "Controle do menu" (src/lib/modoMenu.js).
+// Desktop: modos escolhidos no "Controle do menu" (src/lib/modoMenu.js).
 // Textos usam `FADE` (classes do modo). No mobile (gaveta) ficam sempre visíveis.
 
-export default function Sidebar({ mobileOpen = false, onMobileClose }) {
+export default function Sidebar({ mobileOpen = false, onMobileClose, badges = {} }) {
   const location = useLocation();
   const navigate = useNavigate();
   const session = useAdminSession();
@@ -28,42 +28,14 @@ export default function Sidebar({ mobileOpen = false, onMobileClose }) {
   const navigation = useMemo(() => filtrarNavegacao(usuario), [usuario]);
 
   // Modo do menu no desktop (Expandido / Recolhido / Expandir ao passar o mouse /
-  // Opções ao passar o mouse) — ver src/lib/modoMenu.js
+  // Opções ao passar o mouse / Menu no topo, que esconde esta barra) — ver src/lib/modoMenu.js
   const modo = useModoMenu('admin');
   const cm = classesModoMenu(modo);
   const FADE = cm.fade;
   const caixa = useCaixaOpcoes(modo);
 
-  // Contador pro badge de "Pendências".
-  // Re-carrega ao navegar (admin pode ter resolvido algo na página anterior).
-  const [badges, setBadges] = useState({});
-  useEffect(() => {
-    let cancelado = false;
-    (async () => {
-      try {
-        const pend = await pendenciasService.contarAbertasAdmin().catch(() => 0);
-        if (!cancelado) setBadges({ pendencias: pend });
-      } catch { /* silencioso — badge zerado se falhar */ }
-    })();
-    return () => { cancelado = true; };
-  }, [location.pathname]);
-
-  // Determina o href "mais específico" que case com a URL atual — apenas esse
-  // item fica destacado. Evita rotas pai (ex: /admin/bpo) ativarem junto com
-  // rotas filhas (ex: /admin/bpo/outras-contas).
-  const hrefAtivo = useMemo(() => {
-    const todos = [];
-    navigation.forEach(s => s.items.forEach(it => {
-      if (it.href) todos.push(it.href);
-      if (it.children) it.children.forEach(c => { if (c.href) todos.push(c.href); });
-    }));
-    let melhor = '';
-    todos.forEach(href => {
-      const bate = location.pathname === href || location.pathname.startsWith(href + '/');
-      if (bate && href.length > melhor.length) melhor = href;
-    });
-    return melhor;
-  }, [navigation, location.pathname]);
+  // Só o item mais específico que casa com a URL fica destacado
+  const hrefAtivo = useMemo(() => hrefAtivoDoMenu(navigation, location.pathname), [navigation, location.pathname]);
 
   const TOP_LEVEL_EXPANDABLE = useMemo(() => navigation
     .flatMap(s => s.items)

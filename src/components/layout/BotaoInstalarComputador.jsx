@@ -4,7 +4,7 @@
 import { MonitorDown } from 'lucide-react';
 import { useInstalacaoPwa, instalarNativo } from '../../lib/instalacaoPwa';
 
-export default function BotaoInstalarComputador() {
+export default function BotaoInstalarComputador({ compacto = false }) {
   const { modo } = useInstalacaoPwa();
   if (modo !== 'nativo') return null;
   return (
@@ -12,7 +12,7 @@ export default function BotaoInstalarComputador() {
       title="Instalar o portal da CCI neste computador. Ele abre em janela própria, como um programa"
       className="hidden md:inline-flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-medium text-blue-700 transition-colors hover:bg-blue-100">
       <MonitorDown className="h-4 w-4" aria-hidden="true" />
-      Instalar no computador
+      <span className={compacto ? 'lg:hidden' : undefined}>Instalar no computador</span>
     </button>
   );
 }

@@ -8,3 +8,15 @@ export function resolverGrupo(grupo, filhosVisiveis) {
   if (filhosVisiveis.length === 1) return { icon: grupo.icon, ...filhosVisiveis[0] };
   return { ...grupo, children: filhosVisiveis };
 }
+
+// Itens clicáveis do menu, com os submenus (children) achatados.
+export const itensDoMenu = (navigation) => navigation
+  .flatMap(s => s.items.flatMap(it => (it.children ? it.children.map(c => ({ ...c, icon: c.icon || it.icon })) : [it])))
+  .filter(it => it.href);
+
+// Href "mais específico" que casa com a URL: evita que /bpo e
+// /bpo/contas-pagar fiquem ativos ao mesmo tempo.
+export function hrefAtivoDoMenu(navigation, pathname) {
+  return itensDoMenu(navigation).reduce((melhor, { href }) => (
+    (pathname === href || pathname.startsWith(href + '/')) && href.length > melhor.length ? href : melhor), '');
+}

@@ -2,6 +2,19 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.72.0",
+      "data": "2026-12-28",
+      "resumo": "Menu no topo: uma nova opção para ganhar espaço na tela.",
+      "itens": [
+        {
+          "tipo": "novidade",
+          "publico": "todos",
+          "titulo": "Menu no topo",
+          "descricao": "No computador, o menu pode ficar na barra de cima, em ícones, e a página usa a largura toda. Para ligar, clique em \"Controle do menu\", no rodapé do menu lateral, e escolha \"Menu no topo\". Para voltar, use o mesmo controle, ao lado do seu avatar."
+        }
+      ]
+    },
+    {
       "versao": "1.71.1",
       "data": "2026-12-28",
       "resumo": "Certificados digitais em formato antigo voltam a funcionar.",

@@ -67,7 +67,7 @@ export default function ClienteLayout() {
       <MolduraConteudo portal="cliente" />
       {/* Margem = largura da barra; no "Expandir ao passar o mouse" acompanha a barra (peer-hover) e empurra o conteúdo */}
       <div className={`relative ${margemMenu} lg:mr-3 lg:transition-[margin] lg:duration-300`}>
-        <ClienteHeader />
+        <ClienteHeader badges={badges} />
         {/* pb extra no mobile: espaço da barra inferior fixa (+ safe-area do iPhone).
             lg: 24px entre o conteúdo e a moldura nos 4 lados (ver AppLayout) */}
         <main className="p-4 sm:p-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-9 lg:pl-8 lg:pr-6 lg:pt-6">

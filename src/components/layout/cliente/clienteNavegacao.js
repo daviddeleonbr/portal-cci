@@ -5,7 +5,9 @@ import {
   ArrowUpRight, ArrowDownLeft, Settings, FileSpreadsheet, Receipt,
   Boxes, AlertTriangle, KeyRound, Fuel, Calculator, Wallet,
 } from 'lucide-react';
-import { resolverGrupo } from '../menuGrupos';
+import { resolverGrupo, itensDoMenu } from '../menuGrupos';
+
+export { itensDoMenu, hrefAtivoDoMenu } from '../menuGrupos';
 
 // Menu do portal do cliente — compartilhado pela sidebar (ClienteSidebar)
 // e pela barra inferior do celular (ClienteBottomNav).
@@ -124,6 +126,11 @@ export function filtrarNavegacao(navigationAll, permissoes, flagSource) {
     .filter(section => section.items.length > 0);
 }
 
+// Endereço do Visor360 — fixo por tipo de cliente (mesmos do seletor /visor360).
+export const urlVisor360 = (tipoCliente) => (tipoCliente === 'autosystem'
+  ? 'https://visor360-as.cci.app.br'
+  : 'https://visor360.cci.app.br');
+
 // Menu do usuário logado (permissões + flags). Quem usa o Visor360 vê o
 // comercial/financeiro por lá, então essas seções saem do menu.
 export function navegacaoDaSessao(session) {
@@ -133,18 +140,6 @@ export function navegacaoDaSessao(session) {
   return flagSource?.usa_visor360
     ? nav.filter(s => s.section !== 'Comercial' && s.section !== 'Financeiro')
     : nav;
-}
-
-// Itens clicáveis do menu, com os submenus (children) achatados.
-export const itensDoMenu = (navigation) => navigation
-  .flatMap(s => s.items.flatMap(it => (it.children ? it.children.map(c => ({ ...c, icon: c.icon || it.icon })) : [it])))
-  .filter(it => it.href);
-
-// Href "mais específico" que casa com a URL: evita que /bpo e
-// /bpo/contas-pagar fiquem ativos ao mesmo tempo.
-export function hrefAtivoDoMenu(navigation, pathname) {
-  return itensDoMenu(navigation).reduce((melhor, { href }) => (
-    (pathname === href || pathname.startsWith(href + '/')) && href.length > melhor.length ? href : melhor), '');
 }
 
 // Barra inferior do celular: no máximo 5 ícones = até 4 atalhos + "Mais" (sempre

@@ -1,6 +1,6 @@
-// Peças do "Controle do menu" lateral (desktop), usadas pelo Sidebar (admin)
-// e pelo ClienteSidebar. Modos e classes: src/lib/modoMenu.js.
-//  - ControleMenu: botão no rodapé da barra + caixa com os 4 modos.
+// Peças do "Controle do menu" (desktop), usadas pelo Sidebar (admin), pelo
+// ClienteSidebar e, com `topo`, pelo cabeçalho (MenuTopo.jsx). Modos e classes: src/lib/modoMenu.js.
+//  - ControleMenu: botão no rodapé da barra + caixa com os modos.
 //  - CaixaOpcoesMenu: caixa ao lado do ícone (modos Recolhido / Opções ao
 //    passar o mouse) com o nome do item e o submenu. Fica num portal, fora da
 //    barra (que tem overflow-hidden e cortaria a caixa).
@@ -8,10 +8,16 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { NavLink } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, LogOut, PanelLeft, UserRound } from 'lucide-react';
+import { Check, LogOut, PanelLeft, PanelTop, UserRound } from 'lucide-react';
 import { MODOS_MENU } from '../../lib/modoMenu';
 
-export function ControleMenu({ modo, onMudar, fade }) {
+// Onde a caixa abre: ao lado do botão, no rodapé da barra; com o menu no topo,
+// embaixo do botão, alinhada à direita dele.
+const posicaoCaixa = (r, topo) => (topo
+  ? { right: document.documentElement.clientWidth - r.right, top: r.bottom + 8 }
+  : { left: r.right + 8, bottom: window.innerHeight - r.bottom });
+
+export function ControleMenu({ modo, onMudar, fade, topo = false }) {
   const [aberto, setAberto] = useState(false);
   const [pos, setPos] = useState(null);
   const botaoRef = useRef(null);
@@ -31,7 +37,7 @@ export function ControleMenu({ modo, onMudar, fade }) {
 
   const alternar = () => {
     const r = botaoRef.current?.getBoundingClientRect();
-    if (r) setPos({ left: r.right + 8, bottom: window.innerHeight - r.bottom });
+    if (r) setPos(posicaoCaixa(r, topo));
     setAberto(v => !v);
   };
 
@@ -39,14 +45,19 @@ export function ControleMenu({ modo, onMudar, fade }) {
     <>
       <button ref={botaoRef} type="button" onClick={alternar} aria-haspopup="menu" aria-expanded={aberto}
         title="Controle do menu"
-        className="hidden lg:flex w-full items-center gap-3 rounded-md px-3 py-2 text-[13px] font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-800">
-        <PanelLeft className="h-[17px] w-[17px] flex-shrink-0" aria-hidden="true" />
-        <span className={fade}>Controle do menu</span>
+        aria-label="Controle do menu"
+        className={topo
+          ? 'flex rounded p-2 text-gray-500 transition-colors hover:bg-gray-100'
+          : 'hidden lg:flex w-full items-center gap-3 rounded-md px-3 py-2 text-[13px] font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-800'}>
+        {topo
+          ? <PanelTop className="h-5 w-5" aria-hidden="true" />
+          : <PanelLeft className="h-[17px] w-[17px] flex-shrink-0" aria-hidden="true" />}
+        {!topo && <span className={fade}>Controle do menu</span>}
       </button>
       {aberto && pos && createPortal(
         <div ref={caixaRef} role="menu" aria-label="Controle do menu"
           className="fixed z-[70] w-64 rounded-xl border border-gray-200 bg-white p-1.5 shadow-2xl"
-          style={{ left: pos.left, bottom: pos.bottom }}>
+          style={pos}>
           <p className="px-2.5 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wider text-gray-500">Controle do menu</p>
           {MODOS_MENU.map(m => {
             const on = m.k === modo;
@@ -147,7 +158,7 @@ export function CaixaOpcoesMenu({ alvo, hrefAtivo, onEntrar, onSair, onFechar })
 // detalhe (e-mail/CNPJ), "Meu perfil" (se houver) e "Sair". Funciona em todos os
 // modos — com a barra recolhida o nome e o botão de sair ficam escondidos, então o
 // avatar é a porta de entrada. Esc ou clique fora fecham.
-export function MenuUsuario({ nome, detalhe, onPerfil, onSair, children, className = '' }) {
+export function MenuUsuario({ nome, detalhe, onPerfil, onSair, children, className = '', topo = false }) {
   const [aberto, setAberto] = useState(false);
   const [pos, setPos] = useState(null);
   const botaoRef = useRef(null);
@@ -167,7 +178,7 @@ export function MenuUsuario({ nome, detalhe, onPerfil, onSair, children, classNa
 
   const alternar = () => {
     const r = botaoRef.current?.getBoundingClientRect();
-    if (r) setPos({ left: r.right + 8, bottom: window.innerHeight - r.bottom });
+    if (r) setPos(posicaoCaixa(r, topo));
     setAberto(v => !v);
   };
   const item = 'flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px]';
@@ -181,7 +192,7 @@ export function MenuUsuario({ nome, detalhe, onPerfil, onSair, children, classNa
       {aberto && pos && createPortal(
         <div ref={caixaRef} role="menu" aria-label="Minha conta"
           className="fixed z-[70] w-64 rounded-xl border border-gray-200 bg-white p-1.5 shadow-2xl"
-          style={{ left: pos.left, bottom: pos.bottom }}>
+          style={pos}>
           <div className="px-2.5 pb-2 pt-1.5">
             <p className="truncate text-[13px] font-semibold text-gray-900">{nome}</p>
             {detalhe && <p className="truncate text-[11px] text-gray-500">{detalhe}</p>}

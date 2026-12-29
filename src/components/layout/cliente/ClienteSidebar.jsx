@@ -4,7 +4,7 @@ import { useMemo, useState, useEffect } from 'react';
 import { useLocation, NavLink, Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronDown, X, LogOut, PieChart, ArrowUpRight, UserRound } from 'lucide-react';
-import { navegacaoDaSessao, hrefAtivoDoMenu, itensBarraMobile, itensDoMenu } from './clienteNavegacao';
+import { navegacaoDaSessao, urlVisor360, hrefAtivoDoMenu, itensBarraMobile, itensDoMenu } from './clienteNavegacao';
 import { useClienteSession } from '../../../hooks/useAuth';
 import LogoCCI from '../../ui/LogoCCI';
 import { logoutCliente } from '../../../lib/auth';
@@ -16,7 +16,7 @@ function isSubtreeActive(item, pathname) {
   return false;
 }
 
-// Desktop: 4 modos do "Controle do menu" (src/lib/modoMenu.js); textos usam `FADE` (classes do modo).
+// Desktop: modos do "Controle do menu" (src/lib/modoMenu.js; no "Menu no topo" esta barra some); textos usam `FADE` (classes do modo).
 
 export default function ClienteSidebar({ mobileOpen, onMobileClose, badges = {} }) {
   const location = useLocation();
@@ -33,9 +33,7 @@ export default function ClienteSidebar({ mobileOpen, onMobileClose, badges = {} 
   // então escondemos as seções Comercial e Financeiro e mostramos um botão de
   // acesso. A URL do Visor360 é fixa por tipo (mesmas do seletor /visor360).
   const usaVisor360 = !!flagSource?.usa_visor360;
-  const visor360Url = tipoCliente === 'autosystem'
-    ? 'https://visor360-as.cci.app.br'
-    : 'https://visor360.cci.app.br';
+  const visor360Url = urlVisor360(tipoCliente);
 
   // Modo do menu no desktop — ver src/lib/modoMenu.js
   const modo = useModoMenu('cliente');

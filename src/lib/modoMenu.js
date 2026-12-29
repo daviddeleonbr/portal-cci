@@ -4,6 +4,8 @@
 //   hover        → só ícones; ao passar o mouse expande e EMPURRA o conteúdo (padrão)
 //   opcoes       → só ícones; ao passar o mouse num item, caixa ao lado com o
 //                  nome e o submenu
+//   topo         → sem menu lateral: os itens viram ícones no cabeçalho
+//                  (MenuTopo.jsx) e a página usa a largura toda. Como no Visor360
 // Salvo no navegador por portal (admin / cliente). Celular: não se aplica
 // (lá o menu é gaveta).
 //
@@ -17,6 +19,7 @@ export const MODOS_MENU = [
   { k: 'recolhido', rot: 'Recolhido' },
   { k: 'hover', rot: 'Expandir ao passar o mouse' },
   { k: 'opcoes', rot: 'Opções ao passar o mouse' },
+  { k: 'topo', rot: 'Menu no topo' },
 ];
 const PADRAO = 'hover';
 const EVENTO = 'cci:modo-menu';
@@ -75,6 +78,17 @@ export function classesModoMenu(modo) {
         chevron: 'lg:opacity-0',
         margem: 'lg:ml-16',
         moldura: 'lg:left-[4.5rem]',
+      };
+    case 'topo':
+      return {
+        aside: 'lg:hidden', // no celular a gaveta continua igual
+        fade: 'whitespace-nowrap',
+        marca: '',
+        submenu: '',
+        chevron: '',
+        // ml-1 + pl-8 do <main> = left-3 da moldura + 24px (mesmo respiro da direita)
+        margem: 'lg:ml-1',
+        moldura: 'lg:left-3',
       };
     default: // hover
       return {
