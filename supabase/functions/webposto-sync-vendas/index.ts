@@ -35,6 +35,7 @@
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { ehServidorOuAdmin } from '../_shared/autorizar-servidor.ts';
+import { fetchQuality, COLUNAS_QUALITY, type RedeQuality } from '../_shared/quality.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -74,7 +75,7 @@ function diasEntre(de: string, ate: string): number {
 
 // Paginação da Quality (cursor `ultimoCodigo`), sequencial — um dia por vez já
 // cabe em poucas páginas.
-async function buscarDia(urlBase: string, endpoint: string, apiKey: string, dia: string, empresaCodigo: number): Promise<any[]> {
+async function buscarDia(rede: RedeQuality, endpoint: string, dia: string, empresaCodigo: number): Promise<any[]> {
   let ultimoCodigo = 0;
   const all: any[] = [];
   while (true) {
@@ -82,7 +83,7 @@ async function buscarDia(urlBase: string, endpoint: string, apiKey: string, dia:
       limite: String(LIMITE_PADRAO), dataInicial: dia, dataFinal: dia, empresaCodigo: String(empresaCodigo),
     });
     if (ultimoCodigo > 0) qp.set('ultimoCodigo', String(ultimoCodigo));
-    const res = await fetch(`${urlBase}/${endpoint}?${qp}`, { headers: { 'x-api-key': apiKey } });
+    const res = await fetchQuality(rede, `${endpoint}?${qp}`);
     if (!res.ok) {
       const t = await res.text();
       throw new Error(`Quality ${endpoint} ${dia} ${res.status}: ${t.slice(0, 200)}`);
@@ -173,7 +174,7 @@ serve(async (req) => {
   // ── 1) Config da chave_api (URL + chave)
   const { data: chave, error: errChave } = await supabase
     .from('chaves_api')
-    .select('chave, url_base, ativo')
+    .select(`${COLUNAS_QUALITY}, ativo`)
     .eq('id', chaveApiId)
     .single();
   if (errChave || !chave) return json({ error: 'chave_api não encontrada', detail: errChave?.message }, 404);
@@ -247,8 +248,8 @@ serve(async (req) => {
 
       // ── b) Quality: só este dia
       const [vendasRaw, itensRaw] = await Promise.all([
-        buscarDia(chave.url_base, 'VENDA',      chave.chave, dia, empresaCodigo),
-        buscarDia(chave.url_base, 'VENDA_ITEM', chave.chave, dia, empresaCodigo),
+        buscarDia(chave, 'VENDA',      dia, empresaCodigo),
+        buscarDia(chave, 'VENDA_ITEM', dia, empresaCodigo),
       ]);
 
       // ── c) Vendas

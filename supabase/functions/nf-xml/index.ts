@@ -25,6 +25,7 @@ import { claimsVerificados } from '../_shared/auth-jwt.ts';
 import { obterRede, executarQuery } from '../_shared/autosystem-query.ts';
 import { hojeBR } from '../_shared/dataBR.ts';
 import { baixarXml, quemDaSessao } from '../_shared/sefaz.ts';
+import { fetchQuality, COLUNAS_QUALITY, type RedeQuality } from '../_shared/quality.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -133,14 +134,14 @@ async function vinculosAutosystem(rede: any, cnpj: string, codigos: string[], em
 }
 
 // ─── Webposto (Quality) ─────────────────────────────────────────────────────
-async function quality(urlBase: string, apiKey: string, endpoint: string, params: Record<string, unknown>) {
+async function quality(rede: RedeQuality, endpoint: string, params: Record<string, unknown>) {
   const todos: any[] = [];
   let ultimo = 0;
   for (let pagina = 0; pagina < 200; pagina++) {
     const qp = new URLSearchParams();
     for (const [k, v] of Object.entries({ ...params, limite: LIMITE_QUALITY })) if (v != null && v !== '') qp.set(k, String(v));
     if (ultimo > 0) qp.set('ultimoCodigo', String(ultimo));
-    const res = await fetch(`${urlBase}/${endpoint}?${qp}`, { headers: { 'x-api-key': apiKey }, signal: AbortSignal.timeout(60_000) });
+    const res = await fetchQuality(rede, `${endpoint}?${qp}`, { signal: AbortSignal.timeout(60_000) });
     if (!res.ok) throw new Error(`Quality ${endpoint} respondeu HTTP ${res.status}`);
     const data = await res.json();
     const lote = (data?.resultados || []) as any[];
@@ -167,17 +168,16 @@ function agrupadoDe(i: any): number {
 }
 
 async function ultimasComprasWebposto(supabase: any, nota: any, cliente: any) {
-  const { data: chave } = await supabase.from('chaves_api').select('chave, url_base').eq('id', cliente.chave_api_id).maybeSingle();
+  const { data: chave } = await supabase.from('chaves_api').select(COLUNAS_QUALITY).eq('id', cliente.chave_api_id).maybeSingle();
   if (!chave?.chave) throw new ErroHttp(412, 'Rede Webposto sem chave da API Quality.');
   if (cliente.empresa_codigo == null) throw new ErroHttp(412, 'Empresa sem código Webposto.');
-  const urlBase = String(chave.url_base || 'https://web.qualityautomacao.com.br/INTEGRACAO').replace(/\/+$/, '');
 
   const { data: produtos } = await supabase.from('nf_manifestacao_produto').select('codigo_interno').eq('nf_manifestacao_id', nota.id);
   const refs = new Set((produtos || []).map((p: any) => semZeros(p.codigo_interno)).filter(Boolean));
   if (!refs.size) return {};
 
   // A compra usa o código interno da API; o portal guarda a "Ref." (referenciaCodigo).
-  const catalogo = await quality(urlBase, chave.chave, 'PRODUTO', {});
+  const catalogo = await quality(chave, 'PRODUTO', {});
   const refPorCodigo = new Map<string, string>();
   for (const p of catalogo) {
     const ref = semZeros(p.referenciaCodigo ?? p.produtoCodigoExterno);
@@ -185,7 +185,7 @@ async function ultimasComprasWebposto(supabase: any, nota: any, cliente: any) {
   }
   if (!refPorCodigo.size) return {};
 
-  const itens = await quality(urlBase, chave.chave, 'COMPRA_ITEM', {
+  const itens = await quality(chave, 'COMPRA_ITEM', {
     empresaCodigo: cliente.empresa_codigo, dataInicial: hojeBR(-180), dataFinal: hojeBR(),
   });
   const excluir = new Set([nota.compra_codigo, nota.lancada_erp_ref].filter((v) => v != null).map(String));

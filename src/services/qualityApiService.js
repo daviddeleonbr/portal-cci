@@ -1,4 +1,5 @@
 import { isoDataBR } from '../utils/dataBR';
+import { avisarFalha, destinoDaChave } from './qualityModoService';
 // Usa proxy do Vite em dev (/api/quality -> qualityautomacao.com.br/INTEGRACAO)
 const DEFAULT_URL_BASE = '/api/quality';
 const LIMITE_PADRAO = 1500;
@@ -123,13 +124,14 @@ async function fetchJson(urlBase, endpoint, apiKey, params) {
   Object.entries(params).forEach(([k, v]) => {
     if (v !== undefined && v !== null && v !== '') qp.set(k, String(v));
   });
-  const url = `${urlBase}/${endpoint}?${qp}`;
-
   let ultimoErro;
   for (let tentativa = 1; tentativa <= RETRY_MAX; tentativa++) {
+    // Direto ou por um repassador, conforme o modo da rede (qualityModoService).
+    // Escolhe a cada tentativa: no automático, a repetição já sai pelo outro.
+    const destino = urlBase === DEFAULT_URL_BASE ? await destinoDaChave(apiKey) : { rota: urlBase };
     try {
       return await semaforo.run(async () => {
-        const res = await fetch(url, { headers: { 'x-api-key': apiKey } });
+        const res = await fetch(`${destino.rota}/${endpoint}?${qp}`, { headers: { 'x-api-key': apiKey } });
         if (!res.ok) {
           const text = await res.text().catch(() => '');
           const err = new Error(`API ${res.status}: ${text}`);
@@ -142,6 +144,7 @@ async function fetchJson(urlBase, endpoint, apiKey, params) {
       ultimoErro = e;
       const status = e?.status || 0; // 0 = falha de rede
       const retryable = status === 0 || (status >= 500 && status <= 504);
+      if (retryable && destino.id) avisarFalha(destino.id);
       if (!retryable || tentativa === RETRY_MAX) break;
       await new Promise(r => setTimeout(r, 600 * tentativa)); // backoff: 600ms, 1200ms
     }

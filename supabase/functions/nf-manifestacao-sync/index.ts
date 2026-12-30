@@ -31,6 +31,7 @@ import { claimsVerificados } from '../_shared/auth-jwt.ts';
 import { obterRede, executarQuery, decodeRowText } from '../_shared/autosystem-query.ts';
 import { hojeBR } from '../_shared/dataBR.ts';
 import { cienciaAutomatica } from '../_shared/sefaz.ts';
+import { fetchQuality, COLUNAS_QUALITY, type RedeQuality } from '../_shared/quality.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -88,7 +89,7 @@ async function autorizar(req: Request, chaveApiId: string | null, asRedeId: stri
 }
 
 // ─── Webposto (Quality) ─────────────────────────────────────────────────────
-async function quality(urlBase: string, apiKey: string, endpoint: string, params: Record<string, unknown>) {
+async function quality(rede: RedeQuality, endpoint: string, params: Record<string, unknown>) {
   const todos: any[] = [];
   let ultimo = 0;
   for (let pagina = 0; pagina < 200; pagina++) {
@@ -99,7 +100,7 @@ async function quality(urlBase: string, apiKey: string, endpoint: string, params
     if (ultimo > 0) qp.set('ultimoCodigo', String(ultimo));
     let data: any = null;
     for (let tentativa = 1; tentativa <= 3; tentativa++) {
-      const res = await fetch(`${urlBase}/${endpoint}?${qp}`, { headers: { 'x-api-key': apiKey }, signal: AbortSignal.timeout(60_000) });
+      const res = await fetchQuality(rede, `${endpoint}?${qp}`, { signal: AbortSignal.timeout(60_000) });
       if (res.status === 401 || res.status === 403) throw new Error('Chave da API Quality inválida ou sem permissão.');
       if (res.ok) { data = await res.json(); break; }
       if (res.status < 500 || tentativa === 3) throw new Error(`Quality ${endpoint} respondeu HTTP ${res.status}`);
@@ -128,10 +129,9 @@ function usuarioDaCompra(c: any): string | null {
 }
 
 async function origemWebposto(supabase: any, chaveApiId: string, dataDe: string, dataAte: string) {
-  const { data: chave, error } = await supabase.from('chaves_api').select('chave, url_base, ativo').eq('id', chaveApiId).maybeSingle();
+  const { data: chave, error } = await supabase.from('chaves_api').select(`${COLUNAS_QUALITY}, ativo`).eq('id', chaveApiId).maybeSingle();
   if (error || !chave) throw new ErroHttp(404, 'Rede Webposto não encontrada.');
   if (!chave.chave) throw new ErroHttp(412, 'Rede Webposto sem chave da API Quality.');
-  const urlBase = String(chave.url_base || 'https://web.qualityautomacao.com.br/INTEGRACAO').replace(/\/+$/, '');
 
   const { data: empresas, error: e2 } = await supabase.from('clientes')
     .select('id, nome, empresa_codigo').eq('chave_api_id', chaveApiId).eq('status', 'ativo').not('empresa_codigo', 'is', null);
@@ -139,7 +139,7 @@ async function origemWebposto(supabase: any, chaveApiId: string, dataDe: string,
   if (!empresas?.length) throw new ErroHttp(412, 'Nenhuma empresa ativa com código Webposto nesta rede.');
 
   const porEmpresa = await emParalelo(empresas as any[], 4, (e) =>
-    quality(urlBase, chave.chave, 'NOTA_MANIFESTACAO', { empresaCodigo: e.empresa_codigo, dataInicial: dataDe, dataFinal: dataAte }));
+    quality(chave, 'NOTA_MANIFESTACAO', { empresaCodigo: e.empresa_codigo, dataInicial: dataDe, dataFinal: dataAte }));
 
   const linhas: any[] = [];
   let ignoradas = 0;
@@ -171,7 +171,7 @@ async function origemWebposto(supabase: any, chaveApiId: string, dataDe: string,
     const desde = pendentes.reduce((m: string, n: any) => (n.data_emissao && n.data_emissao < m ? n.data_emissao : m), dataDe);
     const comPendencia = (empresas as any[]).filter((e) => pendentes.some((n) => n.cliente_id === e.id));
     const listas = await emParalelo(comPendencia, 4, (e) =>
-      quality(urlBase, chave.chave, 'COMPRA', { empresaCodigo: e.empresa_codigo, dataInicial: desde, dataFinal: hojeBR() }));
+      quality(chave, 'COMPRA', { empresaCodigo: e.empresa_codigo, dataInicial: desde, dataFinal: hojeBR() }));
     const compras = new Map<string, any>();
     for (const lista of listas) for (const c of lista) { const k = soDigitos(c.chaveDocumento); if (k) compras.set(k, c); }
 

@@ -2,6 +2,19 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.76.0",
+      "data": "2026-12-30",
+      "resumo": "Configurações: escolha por onde cada rede Webposto busca os dados na Quality.",
+      "itens": [
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Caminho da API Quality por rede",
+          "descricao": "Em Configurações, a aba API Quality mostra as redes Webposto e permite trocar a busca direta por um repassador de IP fixo, para evitar o bloqueio da Quality por excesso de IPs. O botão Testar compara os caminhos sem mudar nada para os clientes. Todas as redes continuam no modo direto até alguém trocar."
+        }
+      ]
+    },
+    {
       "versao": "1.75.2",
       "data": "2026-12-29",
       "resumo": "Notas fiscais da CCI: a conexão com o Asaas voltou a funcionar, agora mais segura.",

@@ -29,6 +29,7 @@ import { claimsVerificados } from '../_shared/auth-jwt.ts';
 import { obterRede, executarQuery, decodeRowText } from '../_shared/autosystem-query.ts';
 import { hojeBR, isoDataBR } from '../_shared/dataBR.ts';
 import { usuariosDasNotasEntrada } from '../_shared/auditoriaNotaEntrada.js';
+import { fetchQuality, COLUNAS_QUALITY, type RedeQuality } from '../_shared/quality.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -101,13 +102,13 @@ async function notasSemUsuario(supabase: any, clienteId: string, de: string, ate
 }
 
 // ─── Webposto: auditoria da Quality ─────────────────────────────────────────
-async function auditoria(urlBase: string, apiKey: string, empresaCodigo: number, deMs: number, ateMs: number, nivel = 0): Promise<any[]> {
+async function auditoria(rede: RedeQuality, empresaCodigo: number, deMs: number, ateMs: number, nivel = 0): Promise<any[]> {
   const qp = new URLSearchParams({
     dataInicial: fmtBR(deMs), dataFinal: fmtBR(ateMs), filiais: String(empresaCodigo), origens: 'RETAGUARDA', limite: String(LIMITE_AUDITORIA),
   });
   let data: any = null;
   for (let tentativa = 1; tentativa <= 3; tentativa++) {
-    const res = await fetch(`${urlBase}/V1/AUDITORIA?${qp}`, { headers: { 'x-api-key': apiKey }, signal: AbortSignal.timeout(60_000) });
+    const res = await fetchQuality(rede, `V1/AUDITORIA?${qp}`, { signal: AbortSignal.timeout(60_000) });
     if (res.status === 401 || res.status === 403) {
       throw new ErroHttp(412, 'A auditoria do Webposto não está liberada para a chave desta rede. Peça à Quality para vincular um usuário à chave da API.');
     }
@@ -120,8 +121,8 @@ async function auditoria(urlBase: string, apiKey: string, empresaCodigo: number,
   if (eventos.length >= LIMITE_AUDITORIA && nivel < 6 && ateMs - deMs > 1000) {
     const meio = deMs + Math.floor((ateMs - deMs) / 2000) * 1000;
     const [a, b] = await Promise.all([
-      auditoria(urlBase, apiKey, empresaCodigo, deMs, meio, nivel + 1),
-      auditoria(urlBase, apiKey, empresaCodigo, meio + 1000, ateMs, nivel + 1),
+      auditoria(rede, empresaCodigo, deMs, meio, nivel + 1),
+      auditoria(rede, empresaCodigo, meio + 1000, ateMs, nivel + 1),
     ]);
     return [...a, ...b];
   }
@@ -129,10 +130,9 @@ async function auditoria(urlBase: string, apiKey: string, empresaCodigo: number,
 }
 
 async function buscarWebposto(supabase: any, cliente: any, notas: any[], inicio: number, diaMax: string | null) {
-  const { data: chave, error } = await supabase.from('chaves_api').select('chave, url_base').eq('id', cliente.chave_api_id).maybeSingle();
+  const { data: chave, error } = await supabase.from('chaves_api').select(COLUNAS_QUALITY).eq('id', cliente.chave_api_id).maybeSingle();
   if (error || !chave?.chave) throw new ErroHttp(412, 'Rede Webposto sem chave da API Quality.');
   if (cliente.empresa_codigo == null) throw new ErroHttp(412, 'Empresa sem código Webposto.');
-  const urlBase = String(chave.url_base || 'https://web.qualityautomacao.com.br/INTEGRACAO').replace(/\/+$/, '');
 
   // Dias a consultar: a inclusão acontece entre a emissão da nota (ou 2 dias antes
   // da data de entrada informada) e o dia em que o portal viu o lançamento.
@@ -158,7 +158,7 @@ async function buscarWebposto(supabase: any, cliente: any, notas: any[], inicio:
     const bloco = consultar.slice(i, i + 10);
     const listas = await emParalelo(bloco, 5, (d) => {
       const de = Date.parse(`${d}T00:00:00-03:00`);
-      return auditoria(urlBase, chave.chave, cliente.empresa_codigo, de, de + DIA - 1000);
+      return auditoria(chave, cliente.empresa_codigo, de, de + DIA - 1000);
     });
     consultados += bloco.length;
     // blocos vão do mais recente para o mais antigo: a primeira inclusão achada é a última feita

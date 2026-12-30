@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import {
   Phone, Sparkles, Loader2, Save, Eye, EyeOff, AlertCircle, CheckCircle2, Key,
-  Coins, CreditCard, Plus, Trash2,
+  Coins, CreditCard, Plus, Trash2, Waypoints,
 } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
 import AbasPagina from '../components/ui/AbasPagina';
 import Toast from '../components/ui/Toast';
 import { CciContatoView } from './CciContato';
+import AbaApiQuality from '../components/configuracoes/AbaApiQuality';
 import * as configuracoesIaService from '../services/configuracoesIaService';
 import * as catalogoCartaoService from '../services/bpoCartaoCatalogoService';
 import { useAdminSession } from '../hooks/useAuth';
@@ -15,6 +16,7 @@ const ABAS = [
   { key: 'contatos', label: 'Contatos',        icon: Phone,    descricao: 'Canais públicos da landing page' },
   { key: 'ia',       label: 'Análises de IA',  icon: Sparkles, descricao: 'Chave Claude e parâmetros da Análise IA' },
   { key: 'bpo',      label: 'BPO',             icon: Coins,    descricao: 'Conciliação de caixas: adquirentes e bandeiras' },
+  { key: 'quality',  label: 'API Quality',     icon: Waypoints, descricao: 'Por onde cada rede Webposto busca os dados' },
 ];
 
 export default function AdminConfiguracoes() {
@@ -31,6 +33,7 @@ export default function AdminConfiguracoes() {
         {aba === 'contatos' && <CciContatoView />}
         {aba === 'ia'       && <AbaAnalisesIa />}
         {aba === 'bpo'      && <AbaBpo />}
+        {aba === 'quality'  && <AbaApiQuality />}
       </AbasPagina>
     </div>
   );

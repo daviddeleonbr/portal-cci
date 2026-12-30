@@ -29,6 +29,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { ehServidorOuAdmin } from '../_shared/autorizar-servidor.ts';
 import { obterRede, executarQuery, decodeRowText } from '../_shared/autosystem-query.ts';
 import { hojeBR } from '../_shared/dataBR.ts';
+import { fetchQuality, COLUNAS_QUALITY, type RedeQuality } from '../_shared/quality.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -71,7 +72,7 @@ function mesesCobertos(de: string, ate: string, ontem: string): string[] {
 }
 
 // ─── Webposto ───────────────────────────────────────────────────────────────
-async function buscarRemessas(urlBase: string, apiKey: string, empresa: number, de: string, ate: string): Promise<any[]> {
+async function buscarRemessas(rede: RedeQuality, empresa: number, de: string, ate: string): Promise<any[]> {
   // Blocos de 31 dias, cada um paginado por `ultimoCodigo`.
   const blocos: { de: string; ate: string }[] = [];
   for (let d = de; d <= ate; d = addDias(d, 31)) {
@@ -84,7 +85,7 @@ async function buscarRemessas(urlBase: string, apiKey: string, empresa: number, 
     while (true) {
       const qp = new URLSearchParams({ limite: String(LIMITE_QUALITY), dataInicial: b.de, dataFinal: b.ate, empresaCodigo: String(empresa) });
       if (ultimo > 0) qp.set('ultimoCodigo', String(ultimo));
-      const res = await fetch(`${urlBase}/CARTAO_REMESSA?${qp}`, { headers: { 'x-api-key': apiKey } });
+      const res = await fetchQuality(rede, `CARTAO_REMESSA?${qp}`);
       if (!res.ok) throw new Error(`Quality CARTAO_REMESSA ${res.status}: ${(await res.text()).slice(0, 200)}`);
       const data = await res.json();
       const lista = (data?.resultados || []) as any[];
@@ -98,14 +99,14 @@ async function buscarRemessas(urlBase: string, apiKey: string, empresa: number, 
 }
 
 async function linhasWebposto(supabase: any, chaveApiId: string, empresas: number[], de: string, ate: string) {
-  const { data: chave, error } = await supabase.from('chaves_api').select('chave, url_base').eq('id', chaveApiId).single();
+  const { data: chave, error } = await supabase.from('chaves_api').select(COLUNAS_QUALITY).eq('id', chaveApiId).single();
   if (error || !chave) throw new Error('Chave da API não encontrada');
   const linhas: any[] = [];
   // 2 empresas por vez (cada uma abre ~6 blocos em paralelo; a Quality não gosta de rajada).
   for (let i = 0; i < empresas.length; i += 2) {
     const lote = empresas.slice(i, i + 2);
     const res = await Promise.all(lote.map(async (emp) => {
-      const brutas = await buscarRemessas(chave.url_base, chave.chave, emp, addDias(de, -FOLGA_REMESSA_DIAS), addDias(ate, 5));
+      const brutas = await buscarRemessas(chave, emp, addDias(de, -FOLGA_REMESSA_DIAS), addDias(ate, 5));
       const vistas = new Set<string>();
       const agg = new Map<string, any>();
       for (const r of brutas) {

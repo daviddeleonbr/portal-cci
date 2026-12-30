@@ -125,6 +125,13 @@ export default defineConfig({
         rewrite: (path) => path.replace(/^\/api\/quality/, '/INTEGRACAO'),
         secure: true,
       },
+      // Repassadores com IP fixo (infra/repassador) — mesmas rotas do vercel.json
+      ...Object.fromEntries(['repassador1', 'repassador2'].map((nome) => [`/api/${nome}`, {
+        target: `https://${nome}.cci.app.br`,
+        changeOrigin: true,
+        rewrite: (path) => path.replace(`/api/${nome}`, '/INTEGRACAO'),
+        secure: true,
+      }])),
     },
   },
 })

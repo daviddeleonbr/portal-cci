@@ -12,6 +12,14 @@
       "destination": "https://web.qualityautomacao.com.br/INTEGRACAO/:path*"
     },
     {
+      "source": "/api/repassador1/:path*",
+      "destination": "https://repassador1.cci.app.br/INTEGRACAO/:path*"
+    },
+    {
+      "source": "/api/repassador2/:path*",
+      "destination": "https://repassador2.cci.app.br/INTEGRACAO/:path*"
+    },
+    {
       "source": "/((?!api/|assets/).*)",
       "destination": "/index.html"
     }
