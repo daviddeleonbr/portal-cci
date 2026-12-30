@@ -212,7 +212,7 @@ Os jobs HTTP usam o segredo `service_role_key` do Vault (criado manualmente ❓)
 
 | Integração | Caminho | Credencial (nome/local, nunca o valor) | Arquivos |
 |---|---|---|---|
-| **Quality API (Webposto)** | Navegador → `/api/quality/*` (proxy Vite em dev, rewrite Vercel em prod) com `x-api-key`; e workers `webposto-sync-*` → cache `cci_webposto_venda*` | `chaves_api.chave` — lida pelo navegador do cliente da **própria rede** (decisão "Opção A") | `qualityApiService.js`, `hooks/useChaveApi.js`, `webpostoSyncService.js` |
+| **Quality API (Webposto)** | Navegador → `/api/quality/*` (proxy Vite em dev, rewrite Vercel em prod) com `x-api-key`, ou `/api/repassador1|2/*` conforme `chaves_api.modo_quality` (D48); Edge Functions por `fetchQuality` (`_shared/quality.ts`); e workers `webposto-sync-*` → cache `cci_webposto_venda*` | `chaves_api.chave` — lida pelo navegador do cliente da **própria rede** (decisão "Opção A") | `qualityApiService.js`, `qualityModoService.js`, `hooks/useChaveApi.js`, `webpostoSyncService.js`, `infra/repassador` |
 | **Autosystem (Postgres do cliente)** | Navegador → `functions.invoke('autosystem-*')` → TCP ou HTTPS/Cloudflare Tunnel | `as_rede.*_enc` cifrado com `as_rede_encryption_key` do Vault | `_shared/autosystem-query.ts`, `autosystemService.js` |
 | **Anthropic (Claude)** | `iaSharedHelpers.js` → `ia-proxy` (SSE) | `configuracoes_ia.api_key` (admin-only) | `iaSharedHelpers.js`, `*InsightsService.js`, `*ChatIa*.js`, `functions/ia-proxy` |
 | **Asaas** (boletos/NFS-e) | Navegador admin → Edge `asaas-proxy`; cron `agendamentos-nf-emitir` | `configuracoes_asaas.api_key` (lida só pelas Edges, service_role) | `asaasApiService.js`, `asaasConfigService.js`, `agendamentosNfService.js` |

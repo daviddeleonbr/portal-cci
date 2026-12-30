@@ -40,6 +40,7 @@
 | D28 | Sync Webposto: o dia é a unidade de controle e a fila é do servidor (pg_cron), com no máx. 3 workers | Integração/infra | 09/12/2026 |
 | D29 | Painel de cartões: liquidados importados por dia no banco, em aberto ao vivo; taxa ÷ bruto; tipo aplicado na leitura | Produto/dados | 09/12/2026 |
 | D43 | Combustível na nota: litros por tanque informados pelo recebedor, com os tanques lidos do ERP; guardados em JSON no item e somados pelo banco | Produto/dados/integração | 28/12/2026 |
+| D48 | API Quality por repassadores de IP fixo, com o caminho escolhido rede a rede no admin; o automático não volta ao direto | Infra/integração | 30/12/2026 |
 | D47 | Asaas só pelo servidor: Edge `asaas-proxy` com rotas em lista fechada; a chave não volta ao navegador | Segurança/integração | 29/12/2026 |
 | D44 | Certificados A1 em Cadastros, dentro de cada rede; a rede sai do CNPJ das empresas, sem coluna nova | Produto/segurança | 28/12/2026 |
 | D46 | **Revertida no mesmo dia (281).** Nota pendente só aparece na lista com permissão dada pela CCI; sem ela, a leitura da chave do DANFE libera a nota para quem leu | Produto/segurança | 29/12/2026 |
@@ -61,6 +62,13 @@
 ---
 
 ## 2. Decisões
+
+### D48 — API Quality por repassadores de IP fixo, com modo por rede (30/12/2026)
+
+- **Contexto:** a Quality informou que a mesma chave só é aceita em até 5 IPs diferentes a cada 5 minutos. O site (Vercel) e as Edge Functions saem por IPs variáveis, e a Rede Trivela ficou com 403 em 30/12/2026 (ligação provável com a regra, não confirmada pela Quality).
+- **Decisão:** dois repassadores nginx com IP fixo, em provedores diferentes (`repassador1` na AWS Lightsail, `repassador2` na Hostinger), instalados por `infra/repassador/instalar.sh`. O caminho fica em `chaves_api.modo_quality` (283): `direto` (padrão), `repassador1`, `repassador2` ou `automatico`. A troca é feita em Admin → Configurações → API Quality e só salva um repassador que acabou de responder. A regra de escolha é uma só (`_shared/qualityDestinos.js`) para portal e Edge Functions.
+- **Alternativas descartadas:** trocar o rewrite de todas as redes de uma vez (sem teste nem volta rápida) e trocar `chaves_api.url_base` (não alcança as telas, que usam o rewrite).
+- **Consequências:** o automático vai do 1 para o 2 e **não volta ao direto**, porque os IPs variáveis estourariam o limite; só fica disponível com dois repassadores ativos. O repassador só aceita GET com `x-api-key`, só fala com a Quality e não grava chave, parâmetros nem dados de clientes, mas **não restringe quem chama**: quem tiver uma chave válida consegue usá-lo. Edge nova que consulte a Quality deve usar `fetchQuality` (`_shared/quality.ts`). Outro sistema que use a mesma chave (Visor360) continua contando no limite.
 
 ### D47 — Asaas só pelo servidor (29/12/2026)
 
