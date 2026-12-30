@@ -2,6 +2,19 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.77.0",
+      "data": "2026-12-30",
+      "resumo": "Novo relatório: uso da API Quality, com gráficos e os IPs utilizados.",
+      "itens": [
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Uso da API Quality",
+          "descricao": "Em Configurações → Sistema, veja quantas requisições cada rede faz à Quality por minuto, hora, dia, semana ou mês, quantas foram recusadas e por quais IPs elas saíram. A contagem começa a partir desta versão."
+        }
+      ]
+    },
+    {
       "versao": "1.76.0",
       "data": "2026-12-30",
       "resumo": "Configurações: escolha por onde cada rede Webposto busca os dados na Quality.",

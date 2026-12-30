@@ -1,5 +1,6 @@
 import { isoDataBR } from '../utils/dataBR';
 import { avisarFalha, destinoDaChave } from './qualityModoService';
+import { fetchComRegistro } from './qualityUsoService';
 // Usa proxy do Vite em dev (/api/quality -> qualityautomacao.com.br/INTEGRACAO)
 const DEFAULT_URL_BASE = '/api/quality';
 const LIMITE_PADRAO = 1500;
@@ -131,7 +132,7 @@ async function fetchJson(urlBase, endpoint, apiKey, params) {
     const destino = urlBase === DEFAULT_URL_BASE ? await destinoDaChave(apiKey) : { rota: urlBase };
     try {
       return await semaforo.run(async () => {
-        const res = await fetch(`${destino.rota}/${endpoint}?${qp}`, { headers: { 'x-api-key': apiKey } });
+        const res = await fetchComRegistro(destino, `${destino.rota}/${endpoint}?${qp}`, { headers: { 'x-api-key': apiKey } });
         if (!res.ok) {
           const text = await res.text().catch(() => '');
           const err = new Error(`API ${res.status}: ${text}`);

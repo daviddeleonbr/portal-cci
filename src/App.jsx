@@ -49,6 +49,7 @@ const BpoCaixaAdministrativo = lazyComRetry(() => import('./pages/BpoCaixaAdmini
 const BpoAlteracoesCaixas = lazyComRetry(() => import('./pages/BpoAlteracoesCaixas'));
 const CciRelatoriosBi = lazyComRetry(() => import('./pages/CciRelatoriosBi'));
 const CciUsoPortal = lazyComRetry(() => import('./pages/CciUsoPortal'));
+const CciUsoQuality = lazyComRetry(() => import('./pages/CciUsoQuality'));
 const AdminConfiguracoes = lazyComRetry(() => import('./pages/AdminConfiguracoes'));
 
 // Cliente
@@ -233,6 +234,7 @@ export default function App() {
           <Route path="/admin/contato" element={<Navigate to="/admin/configuracoes" replace />} />
           <Route path="/admin/configuracoes" element={<RequirePermissaoAdmin permissao="parametros"><AdminConfiguracoes /></RequirePermissaoAdmin>} />
           <Route path="/admin/uso-portal" element={<RequirePermissaoAdmin permissao="uso_portal"><CciUsoPortal /></RequirePermissaoAdmin>} />
+          <Route path="/admin/uso-quality" element={<RequirePermissaoAdmin permissao="parametros"><CciUsoQuality /></RequirePermissaoAdmin>} />
 
           {/* Relatorios (kept for compatibility) */}
           <Route path="/admin/relatorios" element={<RequirePermissaoAdmin permissao="relatorios_cliente"><Relatorios /></RequirePermissaoAdmin>} />

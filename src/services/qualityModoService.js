@@ -2,6 +2,7 @@
 // migration 283, DECISIONS D48). A regra de escolha é pura e fica em
 // supabase/functions/_shared/qualityDestinos.js, a mesma das Edge Functions.
 import { supabase } from '../lib/supabase';
+import { fetchComRegistro } from './qualityUsoService';
 import { CAMINHO_SAUDE, REPASSADORES, criarSeletor } from '../../supabase/functions/_shared/qualityDestinos.js';
 
 export const ROTA_DIRETA = '/api/quality';
@@ -17,21 +18,21 @@ const seletor = criarSeletor({
 });
 
 // ─── Modo de cada chave ──────────────────────────────────────
-let modos = null;      // Map chave → modo (só as redes que a sessão enxerga, pela RLS)
+let modos = null;      // Map chave → { modo, redeId } (só as redes que a sessão enxerga, pela RLS)
 let lidoEm = 0;
 let leitura = null;
 
 function lerModos() {
   if (!leitura) {
-    leitura = Promise.resolve(supabase.from('chaves_api').select('chave, modo_quality').is('excluida_em', null))
-      .then(({ data, error }) => { if (!error) modos = new Map((data || []).map((r) => [r.chave, r.modo_quality])); })
+    leitura = Promise.resolve(supabase.from('chaves_api').select('id, chave, modo_quality').is('excluida_em', null))
+      .then(({ data, error }) => { if (!error) modos = new Map((data || []).map((r) => [r.chave, { modo: r.modo_quality, redeId: r.id }])); })
       .catch(() => { /* fica com o último modo lido; sem nenhum, direto */ })
       .finally(() => { lidoEm = Date.now(); leitura = null; });
   }
   return leitura;
 }
 
-async function modoDaChave(apiKey) {
+async function redeDaChave(apiKey) {
   const vencido = Date.now() - lidoEm > VALIDADE_MODOS_MS;
   if (vencido) {
     const l = lerModos();
@@ -39,13 +40,14 @@ async function modoDaChave(apiKey) {
   } else if (leitura && !modos?.has(apiKey)) {
     await Promise.race([leitura, new Promise((r) => setTimeout(r, ESPERA_MAX_MS))]);
   }
-  return modos?.get(apiKey) || 'direto';
+  return modos?.get(apiKey) || { modo: 'direto', redeId: null };
 }
 
-// → { id, rota } para a próxima consulta desta chave
+// → { id, rota, redeId } para a próxima consulta desta chave
 export async function destinoDaChave(apiKey) {
-  const id = await seletor.escolher(await modoDaChave(apiKey));
-  return { id, rota: rotaDe(id) };
+  const { modo, redeId } = await redeDaChave(apiKey);
+  const id = await seletor.escolher(modo);
+  return { id, rota: rotaDe(id), redeId };
 }
 
 export function avisarFalha(id) { seletor.invalidar(id); }
@@ -73,10 +75,11 @@ export async function salvarModoQuality(id, modo) {
 
 // Uma consulta simples por um caminho específico, sem mexer no modo da rede.
 export async function testarCaminhoQuality(apiKey, id) {
+  const { redeId } = await redeDaChave(apiKey);
   const inicio = performance.now();
   const ms = () => Math.round(performance.now() - inicio);
   try {
-    const res = await fetch(`${rotaDe(id)}/EMPRESAS?limite=1`, {
+    const res = await fetchComRegistro({ id, redeId }, `${rotaDe(id)}/EMPRESAS?limite=1`, {
       headers: { 'x-api-key': apiKey }, cache: 'no-store', signal: AbortSignal.timeout(20_000),
     });
     const corpo = await res.text();

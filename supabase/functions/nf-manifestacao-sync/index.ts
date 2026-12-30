@@ -31,7 +31,9 @@ import { claimsVerificados } from '../_shared/auth-jwt.ts';
 import { obterRede, executarQuery, decodeRowText } from '../_shared/autosystem-query.ts';
 import { hojeBR } from '../_shared/dataBR.ts';
 import { cienciaAutomatica } from '../_shared/sefaz.ts';
-import { fetchQuality, COLUNAS_QUALITY, type RedeQuality } from '../_shared/quality.ts';
+import { fetchQuality, origemQuality, COLUNAS_QUALITY, type RedeQuality } from '../_shared/quality.ts';
+
+origemQuality('nf-manifestacao-sync');
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',

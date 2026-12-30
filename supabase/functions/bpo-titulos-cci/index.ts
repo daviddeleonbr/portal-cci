@@ -21,7 +21,9 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { claimsVerificados } from '../_shared/auth-jwt.ts';
 import { hojeBR } from '../_shared/dataBR.ts';
 import { titulosDaAuditoria } from '../_shared/auditoriaNotaEntrada.js';
-import { fetchQuality, COLUNAS_QUALITY, type RedeQuality } from '../_shared/quality.ts';
+import { fetchQuality, origemQuality, COLUNAS_QUALITY, type RedeQuality } from '../_shared/quality.ts';
+
+origemQuality('bpo-titulos-cci');
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',

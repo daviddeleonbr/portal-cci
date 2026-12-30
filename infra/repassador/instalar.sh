@@ -72,6 +72,13 @@ server {
     return 200 '{"repassador":"$NOME"}';
   }
 
+  # Devolve o IP de quem chamou: o relatório de uso descobre assim por onde as
+  # consultas diretas estão saindo (D49). Não chega à Quality.
+  location = /INTEGRACAO/_ip {
+    default_type application/json;
+    return 200 '{"ip":"\$remote_addr"}';
+  }
+
   location /INTEGRACAO/ {
     limit_except GET { deny all; }
     if (\$http_x_api_key = "") { return 401; }

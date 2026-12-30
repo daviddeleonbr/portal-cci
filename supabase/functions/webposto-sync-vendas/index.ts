@@ -35,7 +35,9 @@
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { ehServidorOuAdmin } from '../_shared/autorizar-servidor.ts';
-import { fetchQuality, COLUNAS_QUALITY, type RedeQuality } from '../_shared/quality.ts';
+import { fetchQuality, origemQuality, COLUNAS_QUALITY, type RedeQuality } from '../_shared/quality.ts';
+
+origemQuality('webposto-sync-vendas');
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',

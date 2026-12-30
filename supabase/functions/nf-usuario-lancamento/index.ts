@@ -29,7 +29,9 @@ import { claimsVerificados } from '../_shared/auth-jwt.ts';
 import { obterRede, executarQuery, decodeRowText } from '../_shared/autosystem-query.ts';
 import { hojeBR, isoDataBR } from '../_shared/dataBR.ts';
 import { usuariosDasNotasEntrada } from '../_shared/auditoriaNotaEntrada.js';
-import { fetchQuality, COLUNAS_QUALITY, type RedeQuality } from '../_shared/quality.ts';
+import { fetchQuality, origemQuality, COLUNAS_QUALITY, type RedeQuality } from '../_shared/quality.ts';
+
+origemQuality('nf-usuario-lancamento');
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',

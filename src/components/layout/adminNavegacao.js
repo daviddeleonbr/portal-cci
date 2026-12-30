@@ -3,7 +3,7 @@ import {
   Coins, WalletCards, PieChart, Settings,
   RefreshCw, Eye, AlertTriangle,
   Activity, FileSpreadsheet, Receipt, FileSignature, FileDown, ListChecks, KeyRound,
-  Fuel, ArrowUpRight, ArrowDownLeft, FileBarChart, Sparkles, FlaskConical, CreditCard,
+  Fuel, ArrowUpRight, ArrowDownLeft, FileBarChart, Sparkles, FlaskConical, CreditCard, Waypoints,
 } from 'lucide-react';
 import { nivelAdmin } from '../../services/usuariosSistemaService';
 import { resolverGrupo } from './menuGrupos';
@@ -121,6 +121,7 @@ const navigationAll = [
         icon: Settings2,
         children: [
           { name: 'Uso do Portal', href: '/admin/uso-portal', icon: Activity, permissao: 'uso_portal' },
+          { name: 'Uso da API Quality', href: '/admin/uso-quality', icon: Waypoints, permissao: 'parametros' },
           { name: 'Webposto · Sincronia', href: '/admin/webposto-sync', icon: RefreshCw, permissao: 'webposto_sync' },
           { name: 'Portal cliente · Demo', href: '/admin/portal-demo', icon: Eye, permissao: 'portal_demo' },
           { name: 'Exportação Contábil', href: '/admin/ferramentas/exportacao-contabil', icon: FileDown, nivelMinimo: 3 },

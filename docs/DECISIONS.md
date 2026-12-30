@@ -40,6 +40,7 @@
 | D28 | Sync Webposto: o dia é a unidade de controle e a fila é do servidor (pg_cron), com no máx. 3 workers | Integração/infra | 09/12/2026 |
 | D29 | Painel de cartões: liquidados importados por dia no banco, em aberto ao vivo; taxa ÷ bruto; tipo aplicado na leitura | Produto/dados | 09/12/2026 |
 | D43 | Combustível na nota: litros por tanque informados pelo recebedor, com os tanques lidos do ERP; guardados em JSON no item e somados pelo banco | Produto/dados/integração | 28/12/2026 |
+| D49 | Uso da API Quality registrado em contadores por minuto, sem chave nem parâmetros; nas telas em modo direto o IP vem de amostras | Infra/observabilidade | 30/12/2026 |
 | D48 | API Quality por repassadores de IP fixo, com o caminho escolhido rede a rede no admin; o automático não volta ao direto | Infra/integração | 30/12/2026 |
 | D47 | Asaas só pelo servidor: Edge `asaas-proxy` com rotas em lista fechada; a chave não volta ao navegador | Segurança/integração | 29/12/2026 |
 | D44 | Certificados A1 em Cadastros, dentro de cada rede; a rede sai do CNPJ das empresas, sem coluna nova | Produto/segurança | 28/12/2026 |
@@ -62,6 +63,12 @@
 ---
 
 ## 2. Decisões
+
+### D49 — Relatório de uso da API Quality (30/12/2026)
+
+- **Contexto:** o David pediu uma página com o uso da API e os IPs utilizados, para investigar o bloqueio da Trivela.
+- **Decisão:** cada consulta soma num contador (`quality_uso`, 284) por minuto × rede × origem × caminho × IP, enviado em lote pela RPC `quality_uso_registrar`; relatório em `/admin/uso-quality` (permissão `parametros`). IP conhecido no repassador, medido nas Edge Functions (`/INTEGRACAO/_ip` do repassador) e lido do 403 da Quality. No modo direto das telas, a Vercel não informa o IP: colhem-se amostras pelo mesmo tipo de rewrite. **Medido em 30/12/2026:** 210 sondagens, 73 nós de saída e só **3 IPs**, então nó da Vercel não serve para contar IPs.
+- **Consequências:** o número de IPs das telas em modo direto é o **mínimo visto** nas amostras. Só cobre o Portal CCI; NotaOK e Visor360 não aparecem, embora contem no limite. O detalhe com IP fica 30 dias; o total diário (`quality_uso_dia`, sem IP) fica sem prazo, para os gráficos de semana e mês. O registro é fire-and-forget: falha nele não afeta a consulta, e parte da contagem pode se perder.
 
 ### D48 — API Quality por repassadores de IP fixo, com modo por rede (30/12/2026)
 

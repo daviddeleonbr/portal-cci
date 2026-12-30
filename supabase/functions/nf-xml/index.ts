@@ -25,7 +25,9 @@ import { claimsVerificados } from '../_shared/auth-jwt.ts';
 import { obterRede, executarQuery } from '../_shared/autosystem-query.ts';
 import { hojeBR } from '../_shared/dataBR.ts';
 import { baixarXml, quemDaSessao } from '../_shared/sefaz.ts';
-import { fetchQuality, COLUNAS_QUALITY, type RedeQuality } from '../_shared/quality.ts';
+import { fetchQuality, origemQuality, COLUNAS_QUALITY, type RedeQuality } from '../_shared/quality.ts';
+
+origemQuality('nf-xml');
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
