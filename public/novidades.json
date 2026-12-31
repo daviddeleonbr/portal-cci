@@ -2,6 +2,25 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.78.1",
+      "data": "2026-12-31",
+      "resumo": "Leitor de código de barras com foco melhor e produtos da nota mais organizados no celular.",
+      "itens": [
+        {
+          "tipo": "correcao",
+          "publico": "cliente",
+          "titulo": "Foco da câmera ao ler o código de barras",
+          "descricao": "Em celulares com várias câmeras, o leitor procura a que tem foco automático. Se a imagem embaçar, toque nela para focar, use o botão 2x ou troque a câmera."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "cliente",
+          "titulo": "Produtos da nota mais fáceis de ler no celular",
+          "descricao": "Cada produto mostra o nome e a quantidade em destaque. Toque no produto para editar, marcar bonificação, mudar para uso e consumo ou remover."
+        }
+      ]
+    },
+    {
       "versao": "1.78.0",
       "data": "2026-12-31",
       "resumo": "Acessos: exportação em PDF e Excel, organizada por empresa.",

@@ -6,11 +6,12 @@
 // Confirmação "segure firme": o mesmo código precisa ser lido algumas vezes em
 // ~0,7 s antes de valer (evita leitura errada de passagem). A câmera fica aberta
 // e pausada por 3 min depois que o leitor fecha, para o iPhone não pedir a
-// permissão de novo a cada item.
+// permissão de novo a cada item. Lente, foco, lanterna e zoom: cameraFoco.js.
 
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Flashlight } from 'lucide-react';
+import { CheckCircle2, Flashlight, SwitchCamera } from 'lucide-react';
 import { eanValido } from './leitorCodigos';
+import { abrirCameraComFoco, ajustarCamera, listarTraseiras, refocar, temZoom2x } from './cameraFoco';
 
 const FORMATOS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf'];
 
@@ -47,19 +48,18 @@ if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => { if (document.hidden) desligarGuardada(); });
 }
 
-async function abrirCamera() {
+async function abrirCamera(lente) {
   const g = camGuardada;
-  if (g) {
+  if (g && lente && g.stream.getVideoTracks()[0]?.getSettings?.().deviceId !== lente) {
+    desligarGuardada();   // trocou de câmera: a guardada não serve
+  } else if (g) {
     clearTimeout(g.timer);
     camGuardada = null;
     const vivas = g.stream.getVideoTracks().filter((t) => t.readyState === 'live');
     if (vivas.length) { vivas.forEach((t) => { t.enabled = true; }); return g.stream; }
     g.stream.getTracks().forEach((t) => t.stop());
   }
-  return navigator.mediaDevices.getUserMedia({
-    audio: false,
-    video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-  });
+  return abrirCameraComFoco(lente);
 }
 
 function guardarCamera(stream) {
@@ -67,7 +67,7 @@ function guardarCamera(stream) {
   if (document.hidden) { stream.getTracks().forEach((t) => t.stop()); return; }
   desligarGuardada();
   stream.getVideoTracks().forEach((t) => {
-    try { t.applyConstraints({ advanced: [{ torch: false }] }).catch(() => {}); } catch { /* sem lanterna */ }
+    ajustarCamera(t).catch(() => {});   // apaga a lanterna, sem perder o foco
     t.enabled = false;
   });
   camGuardada = { stream, timer: setTimeout(desligarGuardada, SEGURAR_MS) };
@@ -103,22 +103,33 @@ export default function LeitorCamera({ onLido, onErro, aceitar = eanValido, inst
   const [alvo, setAlvo] = useState(null);
   const [lido, setLido] = useState('');
   const [trilha, setTrilha] = useState(null);
+  const [recursos, setRecursos] = useState({});   // { torch, zoom2x } da lente aberta
   const [lanterna, setLanterna] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [lentes, setLentes] = useState([]);
+  const [lente, setLente] = useState(null);        // escolhida no botão de trocar câmera
 
   useEffect(() => {
     let parar = false, stream, timer, fim, cand = null;
     const el = video.current;
     (async () => {
       try {
-        const [det, s] = await Promise.all([obterDetector(), abrirCamera()]);
+        const [det, s] = await Promise.all([obterDetector(), abrirCamera(lente)]);
         if (parar) return guardarCamera(s);
         stream = s;
         const t = stream.getVideoTracks()[0];
-        try { await t.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch { /* sem suporte */ }
-        if (t.getCapabilities?.().torch) setTrilha(t);
         const v = video.current;
         v.srcObject = stream;
         try { await v.play(); } catch { /* autoplay: o atributo cuida */ }
+        if (parar) return;
+        // Depois do play: antes disso o Chrome ainda não informa foco e lanterna.
+        try { await ajustarCamera(t); } catch { /* sem suporte */ }
+        const traseiras = await listarTraseiras();
+        if (parar) return;
+        const caps = t.getCapabilities?.();
+        setTrilha(t);
+        setRecursos({ torch: !!caps?.torch, zoom2x: temZoom2x(caps) });
+        setLentes(traseiras.map((d) => d.deviceId));
         setFase('lendo');
         const ler = async () => {
           if (parar) return;
@@ -161,11 +172,23 @@ export default function LeitorCamera({ onLido, onErro, aceitar = eanValido, inst
       if (el) el.srcObject = null;
       guardarCamera(stream);
     };
-  }, []);
+  }, [lente]);
 
   const alternarLanterna = async () => {
-    try { await trilha.applyConstraints({ advanced: [{ torch: !lanterna }] }); setLanterna(!lanterna); } catch { /* ignora */ }
+    try { await ajustarCamera(trilha, { lanterna: !lanterna, zoom }); setLanterna(!lanterna); } catch { /* ignora */ }
   };
+  const alternarZoom = async () => {
+    const novo = zoom === 1 ? 2 : 1;
+    try { await ajustarCamera(trilha, { lanterna, zoom: novo }); setZoom(novo); } catch { /* ignora */ }
+  };
+  const trocarCamera = () => {
+    const atual = trilha?.getSettings?.().deviceId;
+    const proxima = lentes[(lentes.indexOf(atual) + 1) % lentes.length];
+    if (!proxima || proxima === lente) return;
+    setFase('abrindo'); setTrilha(null); setRecursos({}); setLanterna(false); setZoom(1); setAlvo(null);
+    setLente(proxima);
+  };
+  const focar = () => { if (trilha && fase === 'lendo' && !lido) refocar(trilha); };
 
   const verde = !!alvo || !!lido;
   const altura = `${Math.round((lido ? 1 : alvo?.progresso || 0) * 100)}%`;
@@ -176,7 +199,7 @@ export default function LeitorCamera({ onLido, onErro, aceitar = eanValido, inst
 
   return (
     <div>
-      <div className="relative aspect-[4/3] sm:aspect-video rounded-xl overflow-hidden bg-black">
+      <div onClick={focar} className="relative aspect-[4/3] sm:aspect-video rounded-xl overflow-hidden bg-black">
         <video ref={video} autoPlay playsInline muted className="absolute inset-0 h-full w-full object-cover" />
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
           <div className={`relative ${largo ? 'w-[92%] h-1/4' : 'w-4/5 h-1/3'} rounded-lg border-2 shadow-[0_0_0_9999px_rgba(0,0,0,.35)] flex items-center transition-colors duration-150
@@ -192,13 +215,33 @@ export default function LeitorCamera({ onLido, onErro, aceitar = eanValido, inst
         <p className={`absolute bottom-2 inset-x-0 text-center text-[12.5px] pointer-events-none ${verde ? 'text-emerald-300 font-semibold' : 'text-white/90'}`}>
           {texto}
         </p>
-        {trilha && (
-          <button type="button" onClick={alternarLanterna} aria-label="Lanterna"
-            className={`absolute top-2 right-2 h-9 w-9 rounded-full flex items-center justify-center ${lanterna ? 'bg-amber-300 text-black' : 'bg-black/50 text-white'}`}>
-            <Flashlight className="h-4 w-4" />
-          </button>
-        )}
+        <div className="absolute top-2 right-2 flex gap-2" onClick={(e) => e.stopPropagation()}>
+          {recursos.zoom2x && (
+            <button type="button" onClick={alternarZoom} aria-label={zoom === 1 ? 'Aproximar 2x' : 'Voltar para 1x'}
+              className={`h-9 w-9 rounded-full text-xs font-semibold ${zoom === 2 ? 'bg-amber-300 text-black' : 'bg-black/50 text-white'}`}>
+              {zoom}x
+            </button>
+          )}
+          {trilha && lentes.length > 1 && (
+            <button type="button" onClick={trocarCamera} aria-label="Trocar câmera"
+              className="h-9 w-9 rounded-full flex items-center justify-center bg-black/50 text-white">
+              <SwitchCamera className="h-4 w-4" />
+            </button>
+          )}
+          {recursos.torch && (
+            <button type="button" onClick={alternarLanterna} aria-label="Lanterna"
+              className={`h-9 w-9 rounded-full flex items-center justify-center ${lanterna ? 'bg-amber-300 text-black' : 'bg-black/50 text-white'}`}>
+              <Flashlight className="h-4 w-4" />
+            </button>
+          )}
+        </div>
       </div>
+      {fase === 'lendo' && !verde && (
+        <p className="mt-2 text-[12px] leading-snug text-gray-500 dark:text-gray-400">
+          Embaçado? Afaste um pouco o celular{recursos.zoom2x ? ', use o 2x' : ''} ou toque na imagem para focar.
+          {lentes.length > 1 && ' Se continuar, troque a câmera.'}
+        </p>
+      )}
       {IPHONE && fase === 'abrindo' && (
         <p className="mt-2 text-[12px] leading-snug text-gray-500 dark:text-gray-400">
           Para o iPhone não perguntar toda vez: <strong className="font-medium">Ajustes › Apps › Safari › Câmera › Permitir</strong>.

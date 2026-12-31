@@ -20,6 +20,7 @@ import * as autosystemService from '../../../services/autosystemService';
 import { formatCurrency } from '../../../utils/format';
 import CampoQuantidadeNf from '../../../components/nf/CampoQuantidadeNf';
 import CampoTanquesNf, { EscolhaCombustivel } from '../../../components/nf/CampoTanquesNf';
+import ProdutoCardNf from '../../../components/nf/ProdutoCardNf';
 import LeitorCamera from '../../../components/nf/LeitorCamera';
 import { CAMERA_OK } from '../../../components/nf/leitorCodigos';
 import { listarTanques, idDoProduto } from '../../../services/tanquesService';
@@ -506,9 +507,9 @@ export default function ClienteNotaFiscalDetalhe() {
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-gray-200/60 dark:border-white/10 shadow-sm overflow-hidden">
         <div className="px-4 sm:px-5 py-3 border-b border-gray-100 dark:border-white/10 flex items-center gap-2 flex-wrap">
           <p className="text-sm font-semibold text-gray-900 dark:text-gray-100">{soCorrecao ? 'Itens a corrigir' : 'Produtos da nota'}</p>
-          <span className="text-[11px] text-gray-400 dark:text-gray-500">· {produtosVisiveis.length} {produtosVisiveis.length === 1 ? 'item' : 'itens'}</span>
+          <span className="ml-auto md:ml-0 text-xs md:text-[11px] text-gray-500 md:text-gray-400 dark:text-gray-400 md:dark:text-gray-500"><span className="hidden md:inline">· </span>{produtosVisiveis.length} {produtosVisiveis.length === 1 ? 'item' : 'itens'}</span>
           {!soCorrecao && (
-            <label className="inline-flex items-center gap-1.5 text-[11.5px] text-gray-500 dark:text-gray-400">
+            <label className="inline-flex items-center gap-1.5 text-xs md:text-[11.5px] text-gray-500 dark:text-gray-400">
               de
               <input type="text" inputMode="numeric" value={itensInformados} disabled={readonly}
                 onChange={e => setItensInformados(e.target.value.replace(/\D+/g, '').slice(0, 3))}
@@ -516,26 +517,26 @@ export default function ClienteNotaFiscalDetalhe() {
                 onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
                 placeholder="?" aria-label="Quantos itens tem a nota"
                 title="Quantos itens (linhas de produto) a nota tem"
-                className={`w-12 h-7 px-1.5 rounded-md border text-center font-mono text-[12px] bg-white dark:bg-slate-800 text-gray-900 dark:text-gray-100 ${
+                className={`w-12 h-9 md:h-7 px-1.5 rounded-md border text-center font-mono text-base md:text-[12px] bg-white dark:bg-slate-800 text-gray-900 dark:text-gray-100 ${
                   regras.travar_itens_incompletos && !itensInformados ? 'border-amber-400' : 'border-gray-200 dark:border-white/10'}`} />
               na nota
             </label>
           )}
           {!readonly && !soCorrecao && (
-            <div className="ml-auto flex items-center gap-1.5 flex-wrap">
+            <div className="w-full md:w-auto md:ml-auto grid grid-cols-2 gap-2 md:flex md:items-center md:gap-1.5 md:flex-wrap">
               <button onClick={() => setModalScan(true)}
                 title={`Estoque (revenda) — buscar no catálogo do ${sistemaLabel}`}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 text-white px-3 py-1.5 text-xs font-semibold hover:bg-blue-700">
+                className="col-span-2 h-11 md:h-auto justify-center text-sm md:text-xs inline-flex items-center gap-1.5 rounded-lg bg-blue-600 text-white px-3 md:py-1.5 font-semibold hover:bg-blue-700">
                 <ScanLine className="h-3.5 w-3.5" /> Escanear / buscar
               </button>
               <button onClick={() => setModalUsoConsumo(true)}
                 title="Item de uso e consumo da empresa (não vai pro estoque)"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-violet-300 dark:border-violet-500/40 bg-violet-50 dark:bg-violet-500/10 text-violet-800 dark:text-violet-300 px-2.5 py-1.5 text-xs font-semibold hover:bg-violet-100 dark:hover:bg-violet-500/20">
+                className="h-11 md:h-auto justify-center whitespace-nowrap text-[13px] md:text-xs inline-flex items-center gap-1.5 rounded-lg border border-violet-300 dark:border-violet-500/40 bg-violet-50 dark:bg-violet-500/10 text-violet-800 dark:text-violet-300 px-2.5 md:py-1.5 font-semibold hover:bg-violet-100 dark:hover:bg-violet-500/20">
                 <Briefcase className="h-3.5 w-3.5" /> Uso e consumo
               </button>
               <button onClick={() => setModalNovoProduto(true)}
                 title={`Produto que ainda não está cadastrado no ${sistemaLabel}`}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300 px-2.5 py-1.5 text-xs font-semibold hover:bg-amber-100 dark:hover:bg-amber-500/20">
+                className="h-11 md:h-auto justify-center whitespace-nowrap text-[13px] md:text-xs inline-flex items-center gap-1.5 rounded-lg border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300 px-2.5 md:py-1.5 font-semibold hover:bg-amber-100 dark:hover:bg-amber-500/20">
                 <PackagePlus className="h-3.5 w-3.5" /> Novo produto
               </button>
             </div>
@@ -555,10 +556,8 @@ export default function ClienteNotaFiscalDetalhe() {
             {/* Mobile: cards */}
             <div className="md:hidden divide-y divide-gray-100 dark:divide-white/10">
               {produtosLocal.map((p, idx) => itemVisivel(p) && (
-                <ProdutoCard key={p.id} produto={p} idx={idx} readonly={readonly} sistemaLabel={sistemaLabel}
-                  onAbrir={() => setEditandoIdx(idx)}
-                  onCommit={(campos) => commitProduto(idx, campos)}
-                  onRemove={() => removerProduto(idx)} />
+                <ProdutoCardNf key={p.id} produto={p} numero={idx + 1} readonly={readonly} sistemaLabel={sistemaLabel}
+                  onAbrir={() => setEditandoIdx(idx)} />
               ))}
             </div>
 
@@ -865,53 +864,6 @@ function ProdutoRow({ produto, idx, readonly, onEdit, onCommit, onAbrir, onRemov
   );
 }
 
-
-// ─── Produto: card (mobile) — resumo; toque abre "Editar item" ──
-function ProdutoCard({ produto, idx, readonly, sistemaLabel = 'Webposto', onAbrir, onCommit, onRemove }) {
-  const codigos = [produto.codigo_barras, produto.produto_novo ? 'cód a cadastrar' : (produto.codigo_interno ? `cód ${produto.codigo_interno}` : null)].filter(Boolean).join(' · ');
-  return (
-    <div className={`p-3 ${produto.produto_novo ? 'bg-amber-50/40 dark:bg-amber-500/[0.06]' : ''}`}>
-      <div className="flex items-center gap-1.5 flex-wrap mb-1.5">
-        <span className="text-[10px] font-mono text-gray-400">#{idx + 1}</span>
-        <BadgesProduto produto={produto} readonly={readonly}
-          onMudarDestinacao={(novo) => onCommit({ tipo_destinacao: novo })}
-          onToggleBonificacao={() => onCommit({ bonificacao: !produto.bonificacao })} />
-        {produto.produto_novo && (
-          <span className="text-[10px] text-amber-700 dark:text-amber-300/80">CCI cadastrará no {sistemaLabel}</span>
-        )}
-      </div>
-      <div className="flex items-start gap-2">
-        <button type="button" onClick={onAbrir} className="min-w-0 flex-1 text-left">
-          <p className={`text-sm font-semibold line-clamp-2 ${produto.descricao ? 'text-gray-900 dark:text-gray-100' : 'italic text-gray-400'}`}>
-            {produto.descricao || 'Sem descrição'}
-          </p>
-          {codigos && <p className="mt-0.5 truncate text-[11px] font-mono text-gray-500 dark:text-gray-400">{codigos}</p>}
-          <p className="mt-1 text-xs font-medium text-gray-800 dark:text-gray-200 tabular-nums">{textoQuantidade(produto)}</p>
-          {tanquesComLitros(produto).map(t => <p key={t.codigo} className="text-[12px] text-gray-600 dark:text-gray-400 tabular-nums">{t.nome}: {fmtLitros(t.litros)}</p>)}
-        </button>
-        {!readonly && (
-          <div className="flex flex-shrink-0 items-center gap-1">
-            <button onClick={onAbrir}
-              className="h-10 w-10 flex items-center justify-center rounded-lg border border-gray-200 dark:border-white/10 text-gray-600 dark:text-gray-300 hover:bg-blue-50 hover:text-blue-700"
-              aria-label="Editar item">
-              <Pencil className="h-4 w-4" />
-            </button>
-            <button onClick={onRemove}
-              className="h-10 w-10 flex items-center justify-center rounded-lg hover:bg-rose-50 text-gray-400 hover:text-rose-600"
-              aria-label="Remover produto">
-              <Trash2 className="h-4 w-4" />
-            </button>
-          </div>
-        )}
-      </div>
-      {produto.motivo_devolucao && (
-        <div className="mt-2 rounded-lg bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/20 px-3 py-2 text-[12px] text-rose-800 dark:text-rose-300">
-          <span className="font-semibold">⚠ Corrigir: </span>{produto.motivo_devolucao}
-        </div>
-      )}
-    </div>
-  );
-}
 
 // ─── Editar item (gaveta no celular, janela no computador) ────
 function ModalEditarProduto({ produto, numero, readonly, sistemaLabel = 'Webposto', itemNota = null, cego = false, onTrocar = null, onClose, onSalvar, onRemover }) {
