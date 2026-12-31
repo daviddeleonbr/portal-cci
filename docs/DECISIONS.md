@@ -40,6 +40,7 @@
 | D28 | Sync Webposto: o dia é a unidade de controle e a fila é do servidor (pg_cron), com no máx. 3 workers | Integração/infra | 09/12/2026 |
 | D29 | Painel de cartões: liquidados importados por dia no banco, em aberto ao vivo; taxa ÷ bruto; tipo aplicado na leitura | Produto/dados | 09/12/2026 |
 | D43 | Combustível na nota: litros por tanque informados pelo recebedor, com os tanques lidos do ERP; guardados em JSON no item e somados pelo banco | Produto/dados/integração | 28/12/2026 |
+| D51 | Fila da CCI: "Minhas redes" fica no navegador e o prazo de manifestação é calculado na tela, sem migration | Produto | 31/12/2026 |
 | D50 | Excel com a marca da CCI por um gravador próprio (`utils/planilhaXlsx.js` + `fflate`), sem biblioteca nova pesada | Padrão | 31/12/2026 |
 | D49 | Uso da API Quality registrado em contadores por minuto, sem chave nem parâmetros; nas telas em modo direto o IP vem de amostras | Infra/observabilidade | 30/12/2026 |
 | D48 | API Quality por repassadores de IP fixo, com o caminho escolhido rede a rede no admin; o automático não volta ao direto | Infra/integração | 30/12/2026 |
@@ -64,6 +65,12 @@
 ---
 
 ## 2. Decisões
+
+### D51 — Fila da CCI por empresa, com prazo calculado na tela (31/12/2026)
+- **Contexto:** o responsável da CCI cuida de empresas de redes diferentes e precisava ver o que falta lançar, onde, e até quando manifestar. A RPC `nf_prazos_manifestacao` (269) só cobre notas com o cliente, não as enviadas.
+- **Decisão:** `AdminNfManifestacao.jsx` carrega todas as redes visíveis e filtra na tela; "Minhas redes" é preferência em `localStorage`, por usuário. O prazo sai de `utils/nfFilaCci.js`, com `nf_fornecedor_combustivel` e `clientes.estado`.
+- **Motivo:** sem migration, e trocar de rede ou empresa é instantâneo. O acesso continua sendo só da RLS (238).
+- **Consequências:** a regra 90/20/35 existe no banco e na tela: mudou uma, mude a outra. "Minhas redes" não acompanha a pessoa em outro computador.
 
 ### D50 — Excel com estilo por gravador próprio (31/12/2026)
 

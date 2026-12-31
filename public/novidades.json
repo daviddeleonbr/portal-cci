@@ -2,6 +2,37 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.80.0",
+      "data": "2026-12-31",
+      "resumo": "Manifestação de Notas: o que falta lançar por empresa e o tempo limite de cada nota.",
+      "itens": [
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Fila por empresa e rede",
+          "descricao": "A tela mostra quantas notas faltam lançar em cada empresa e há quanto tempo a mais antiga espera. Clique na empresa para ver só as notas dela."
+        },
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Tempo limite para manifestar",
+          "descricao": "Cada nota em aberto mostra até quando pode ser manifestada e quantos dias faltam. O cartão \"Prazo acabando\" reúne as que vencem em até 5 dias."
+        },
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Minhas redes",
+          "descricao": "No menu de redes, marque com a estrela as que estão sob sua responsabilidade. A fila passa a abrir só com elas neste navegador."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "admin",
+          "titulo": "Devolvidas de qualquer data",
+          "descricao": "Notas devolvidas ao cliente aparecem sempre, mesmo as de meses anteriores. O período agora vale só para as lançadas."
+        }
+      ]
+    },
+    {
       "versao": "1.79.2",
       "data": "2026-12-31",
       "resumo": "Nota fiscal: observação em uma janela e botões em uma linha só.",

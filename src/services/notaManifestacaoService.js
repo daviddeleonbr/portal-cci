@@ -51,17 +51,18 @@ export async function listarPorCliente(clienteId, { status } = {}) {
 }
 
 // Fila da CCI (todas as redes ou uma). As notas EM ABERTO (pendente, em
-// preenchimento, enviada) vêm sempre, de qualquer data — a fila não pode esconder
-// nota antiga; o período (data de emissão) vale para lançadas e devolvidas.
+// preenchimento, enviada, devolvida) vêm sempre, de qualquer data — a fila não pode
+// esconder nota antiga; o período (data de emissão) vale só para as lançadas.
 // Rede: chaveApiId (Webposto) OU asRedeId (Autosystem); sem nenhum = todas.
 // Paginado (o PostgREST devolve no máx. 1000 linhas por consulta).
-const STATUS_ABERTOS = ['pendente', 'em_preenchimento', 'enviada'];
+const STATUS_ABERTOS = ['pendente', 'em_preenchimento', 'enviada', 'devolvida'];
 export async function listarParaAdmin({ chaveApiId = null, asRedeId = null, dataDe = null, dataAte = null } = {}) {
   const montar = () => {
     let q = supabase
       .from('nf_manifestacao')
       .select(`*,
-        cliente:clientes!inner(id, nome, cnpj, chave_api_id, as_rede_id),
+        cliente:clientes!inner(id, nome, cnpj, estado, chave_api_id, as_rede_id),
+        sefaz:nf_sefaz_nota(confirmacao_em),
         produtos:nf_manifestacao_produto(count),
         arquivos:nf_manifestacao_arquivo(id, tipo)`);
     if (chaveApiId) q = q.eq('cliente.chave_api_id', chaveApiId);
@@ -414,6 +415,22 @@ export async function prazosManifestacao(clienteIds) {
   if (error) throw error;
   for (const r of data || []) mapa.set(r.nf_id, { prazo: r.prazo, prazo_dias: r.prazo_dias, combustivel: !!r.combustivel });
   return mapa;
+}
+
+// Prazo legal, em dias, de uma nota (90, ou 20/35 para combustível), pela regra do banco.
+export async function prazoDiasDaNota(nota) {
+  const { data, error } = await supabase.rpc('nf_prazo_manifestacao_dias', {
+    p_cliente_id: nota.cliente_id, p_cnpj_fornecedor: nota.cnpj_fornecedor, p_chave: nota.chave_documento,
+  });
+  if (error) throw error;
+  return data ?? null;
+}
+
+// Distribuidoras marcadas em todas as redes que o admin vê (prazo das notas na fila da CCI).
+export async function listarCombustivelTodasRedes() {
+  const { data, error } = await supabase.from('nf_fornecedor_combustivel').select('chave_api_id, as_rede_id, cnpj_raiz').order('id');
+  if (error) throw error;
+  return data || [];
 }
 
 // Distribuidoras de combustível marcadas na rede (raiz de CNPJ).

@@ -10,7 +10,9 @@ import {
   Calendar, Hash, Clock, PackagePlus, Image as ImageIcon, RotateCcw, History, UserCheck, MessageSquareText,
 } from 'lucide-react';
 import { useAdminSession } from '../hooks/useAuth';
-import { dataParaValidade } from '../utils/nfManifestacao';
+import { dataParaValidade, prazoManifestacao } from '../utils/nfManifestacao';
+import { descreverPrazo, hojeBR, jaManifestada } from '../utils/nfFilaCci';
+import SeloPrazoCci from '../components/nf/SeloPrazoCci';
 import PainelXmlNota from '../components/nf/PainelXmlNota';
 import CaixaSefazNota from '../components/nf/CaixaSefazNota';
 import Toast from '../components/ui/Toast';
@@ -90,6 +92,7 @@ export default function AdminNfManifestacaoDetalhe() {
   const [eventos, setEventos] = useState([]);
   const [xmlItens, setXmlItens] = useState([]);
   const [sefaz, setSefaz] = useState(null);                 // nf_sefaz_nota
+  const [prazoDias, setPrazoDias] = useState(null);         // prazo legal da nota (90, ou 20/35 combustível)
   const [temCertificado, setTemCertificado] = useState(false);
   const [modalLancar, setModalLancar] = useState(false);
   const [refLancamento, setRefLancamento] = useState('');
@@ -109,6 +112,7 @@ export default function AdminNfManifestacaoDetalhe() {
       setEventos(evs);
       setXmlItens(xs);
       setSefaz(sz);
+      nfService.prazoDiasDaNota(n).then(setPrazoDias).catch(() => setPrazoDias(null));
       const raiz = String(n.cliente?.cnpj || '').replace(/\D/g, '').slice(0, 8);
       setTemCertificado(certs.some(c => c.raiz === raiz && new Date(c.validade).getTime() > Date.now()));
     } catch (err) {
@@ -264,6 +268,9 @@ export default function AdminNfManifestacaoDetalhe() {
           const numeroFmt = numNF != null
             ? `${formatNumeroNota(numNF)}${serie != null ? ` / ${serie}` : ''}`
             : '—';
+          const comSefaz = { ...nota, sefaz };
+          const prazo = prazoDias && nota.status_portal !== 'lancada' && !jaManifestada(comSefaz)
+            ? descreverPrazo(prazoManifestacao(nota.data_emissao, hojeBR(), prazoDias), prazoDias) : null;
           return (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
               <Field label="Fornecedor" value={nota.razao_social_fornecedor} sub={nota.cnpj_fornecedor} fullSpan />
@@ -271,6 +278,12 @@ export default function AdminNfManifestacaoDetalhe() {
               <Field icon={Calendar} label="Emissão" value={fmtData(nota.data_emissao)} />
               <Field icon={Building2} label="Empresa" value={nota.empresa_codigo || '—'} />
               <Field label="Valor da NF" value={formatCurrency(nota.valor)} highlight />
+              {(prazo || jaManifestada(comSefaz)) && (
+                <div>
+                  <p className="text-[10px] uppercase tracking-wider text-gray-400 dark:text-gray-500 font-semibold">Prazo de manifestação</p>
+                  <SeloPrazoCci prazo={prazo} manifestada={jaManifestada(comSefaz)} className="mt-0.5" />
+                </div>
+              )}
             </div>
           );
         })()}
