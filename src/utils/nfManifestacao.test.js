@@ -1,30 +1,30 @@
 import { describe, it, expect } from 'vitest';
 import {
-  validadeParaData, dataParaValidade, mascaraValidade, validadeInformada, colunaValidade, abaDaNota, lancadaSemEntradaNoErp, paraCsv, linhaExportacao,
+  validadeParaData, dataParaValidade, mascaraValidade, validadeOk, abaDaNota, lancadaSemEntradaNoErp, paraCsv, linhaExportacao,
   prazoManifestacao, alertaPrazoManifestacao, pareceDistribuidora,
 } from './nfManifestacao';
 
-describe('digitação da validade', () => {
+describe('digitação da validade (DD/MM/AA)', () => {
   it('põe as barras sozinha', () => {
-    expect(['0', '03', '032', '0327', '15032', '150327', '15032027'].map(mascaraValidade))
-      .toEqual(['0', '03', '03/2', '03/27', '15/03/2', '15/03/27', '15/03/2027']);
+    expect(['1', '15', '150', '1503', '15032', '150327', '1503279'].map(mascaraValidade))
+      .toEqual(['1', '15', '15/0', '15/03', '15/03/2', '15/03/27', '15/03/27']);
   });
-  it('MM/AAAA também vale', () => {
-    expect(validadeParaData(mascaraValidade('032027'))).toBe('2027-03-31');
-    expect(validadeParaData(mascaraValidade('122027'))).toBe('2027-12-31');
+  it('aceita barra digitada, apagar e colar com ano de 4 dígitos', () => {
+    expect(mascaraValidade('5/3/27')).toBe('05/03/27');
+    expect(mascaraValidade('15/')).toBe('15');
+    expect(mascaraValidade('15/03/2')).toBe('15/03/2');
+    expect(mascaraValidade('15/03/2027')).toBe('15/03/27');
   });
-  it('aceita barra digitada e apagar', () => {
-    expect(mascaraValidade('3/27')).toBe('03/27');
-    expect(mascaraValidade('03/2')).toBe('03/2');
-    expect(mascaraValidade('03/')).toBe('03');
+  it('é opcional, mas não aceita pela metade', () => {
+    expect(validadeOk('')).toBe(true);
+    expect(validadeOk('15/03/27')).toBe(true);
+    expect(validadeOk('15/03')).toBe(false);
+    expect(validadeOk('05/03')).toBe(false);
+    expect(validadeOk('15/03/2')).toBe(false);
+    expect(validadeOk('31/02/27')).toBe(false);
   });
-  it('ao adicionar: data válida ou "sem validade"', () => {
-    expect(validadeInformada({ texto: '', sem: false })).toBe(false);
-    expect(validadeInformada({ texto: '13/27', sem: false })).toBe(false);
-    expect(validadeInformada({ texto: '03/27', sem: false })).toBe(true);
-    expect(validadeInformada({ texto: '', sem: true })).toBe(true);
-    expect(colunaValidade({ texto: '', sem: true })).toBeNull();
-    expect(colunaValidade({ texto: '03/27', sem: false })).toBe('2027-03-31');
+  it('mostra no mesmo padrão em que digita', () => {
+    expect(dataParaValidade(validadeParaData('15/03/27'))).toBe('15/03/27');
   });
 });
 
@@ -33,13 +33,12 @@ describe('validadeParaData', () => {
     expect(validadeParaData('15/03/27')).toBe('2027-03-15');
     expect(validadeParaData('01/12/2028')).toBe('2028-12-01');
   });
-  it('só mês/ano vira o último dia do mês (inclusive fevereiro bissexto)', () => {
-    expect(validadeParaData('03/27')).toBe('2027-03-31');
-    expect(validadeParaData('02/2028')).toBe('2028-02-29');
-    expect(validadeParaData('02/27')).toBe('2027-02-28');
+  it('só mês/ano não vale (padrão é DD/MM/AA)', () => {
+    expect(validadeParaData('03/27')).toBeNull();
+    expect(validadeParaData('02/2028')).toBeNull();
   });
   it('aceita ponto e hífen como separador', () => {
-    expect(validadeParaData('10.2027')).toBe('2027-10-31');
+    expect(validadeParaData('31.10.2027')).toBe('2027-10-31');
     expect(validadeParaData('5-6-27')).toBe('2027-06-05');
   });
   it('vazio é vazio; inválido é null', () => {
@@ -53,8 +52,8 @@ describe('validadeParaData', () => {
 });
 
 describe('dataParaValidade', () => {
-  it('formata ISO para DD/MM/AAAA', () => {
-    expect(dataParaValidade('2027-03-31')).toBe('31/03/2027');
+  it('formata ISO para DD/MM/AA', () => {
+    expect(dataParaValidade('2027-03-31')).toBe('31/03/27');
     expect(dataParaValidade(null)).toBe('');
   });
 });

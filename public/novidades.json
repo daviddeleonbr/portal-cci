@@ -2,6 +2,25 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.79.1",
+      "data": "2026-12-31",
+      "resumo": "Nota fiscal: validade opcional e botões com novo visual no celular.",
+      "itens": [
+        {
+          "tipo": "melhoria",
+          "publico": "cliente",
+          "titulo": "Validade opcional, no padrão dia/mês/ano",
+          "descricao": "A validade do produto não é mais obrigatória. Para informar, digite só os números: 150327 vira 15/03/27."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "cliente",
+          "titulo": "Botões da nota mais espaçados",
+          "descricao": "No celular, os botões de adicionar produto ficaram maiores e com mais espaço."
+        }
+      ]
+    },
+    {
       "versao": "1.79.0",
       "data": "2026-12-31",
       "resumo": "Nota fiscal: validade dos produtos, observações para a CCI e botões mais visíveis no celular.",

@@ -35,7 +35,7 @@ import {
 import { estadoQuantidade, colunasQuantidade, quantidadeValida, textoQuantidade, nomeEmbalagem } from '../../../utils/nfQuantidade';
 import { numeroNotaDaChave, serieDaChave, formatNumeroNota } from '../../../utils/nfe';
 import { useAtualizacaoAutomatica } from '../../../hooks/useAtualizacaoAutomatica';
-import { validadeParaData, dataParaValidade, mascaraValidade, VALIDADE_VAZIA, validadeInformada, colunaValidade } from '../../../utils/nfManifestacao';
+import { validadeParaData, dataParaValidade, validadeOk } from '../../../utils/nfManifestacao';
 import ConferenciaXmlCliente from '../../../components/nf/ConferenciaXmlCliente';
 import EnvioComCertificado from '../../../components/nf/EnvioComCertificado';
 import { itensPendentes, quantidadeInicial, fatorDoItem, aceitaDecimal, valorDoItem } from '../../../utils/nfEnvioCertificado';
@@ -999,13 +999,7 @@ function ModalEditarProduto({ produto, numero, readonly, sistemaLabel = 'Webpost
           </label>
 
           <div className="grid grid-cols-1 sm:grid-cols-[150px_1fr] gap-2">
-            <div>
-              <label htmlFor="ed-val" className={rot}>Validade <span className="normal-case font-normal tracking-normal text-gray-400">(opcional)</span></label>
-              <input id="ed-val" type="text" inputMode="numeric" value={f.validade} onChange={e => setF(x => ({ ...x, validade: mascaraValidade(e.target.value) }))} disabled={readonly}
-                placeholder="MM/AA" aria-invalid={validadeIso === null}
-                className={`${inp} font-mono ${validadeIso === null ? 'border-rose-300 dark:border-rose-500/50' : ''}`} />
-              {validadeIso === null && <p className="text-[11px] text-rose-600 dark:text-rose-400 mt-0.5">Use DD/MM/AA ou MM/AA</p>}
-            </div>
+            <CampoValidadeNf valor={f.validade} onChange={v => setF(x => ({ ...x, validade: v }))} idBase="ed" disabled={readonly} />
             <div>
               <label htmlFor="ed-obs" className={rot}>Observação <span className="normal-case font-normal tracking-normal text-gray-400">(opcional)</span></label>
               <input id="ed-obs" type="text" value={f.observacao} onChange={set('observacao')} disabled={readonly} maxLength={300}
@@ -1207,7 +1201,7 @@ function MotivoSemBoleto({ valor, temBoletos, readonly, onSalvar }) {
 function ModalUsoConsumo({ itemNota = null, vinculo = null, onClose, onAdicionar }) {
   const [descricao, setDescricao] = useState(itemNota?.descricao || '');
   const [qtd, setQtd] = useState(() => (itemNota ? quantidadeInicial(itemNota, vinculo) : estadoQuantidade()));
-  const [validade, setValidade] = useState(VALIDADE_VAZIA);
+  const [validade, setValidade] = useState('');
   const [salvando, setSalvando] = useState(false);
 
   useEffect(() => {
@@ -1216,7 +1210,7 @@ function ModalUsoConsumo({ itemNota = null, vinculo = null, onClose, onAdicionar
     return () => window.removeEventListener('keydown', handler);
   }, [onClose, salvando]);
 
-  const podeSalvar = descricao.trim() && quantidadeValida(qtd) && (!validade.texto || validadeInformada(validade));
+  const podeSalvar = descricao.trim() && quantidadeValida(qtd) && validadeOk(validade);
 
   const submit = async (e) => {
     e?.preventDefault();
@@ -1226,7 +1220,7 @@ function ModalUsoConsumo({ itemNota = null, vinculo = null, onClose, onAdicionar
       await onAdicionar({
         descricao: descricao.trim(),
         ...colunasQuantidade(qtd),
-        validade: colunaValidade(validade),
+        validade: validadeParaData(validade) || null,
       });
     } finally { setSalvando(false); }
   };
@@ -1292,7 +1286,7 @@ function ModalNovoProduto({ itemNota = null, vinculo = null, sistemaLabel = 'Web
   const [descricao, setDescricao] = useState(itemNota?.descricao || '');
   const [codigoBarras, setCodigoBarras] = useState(itemNota?.ean_trib || itemNota?.ean || '');
   const [qtd, setQtd] = useState(() => (itemNota ? quantidadeInicial(itemNota, vinculo) : estadoQuantidade()));
-  const [validade, setValidade] = useState(VALIDADE_VAZIA);
+  const [validade, setValidade] = useState('');
   const [fotoProduto, setFotoProduto] = useState(null);
   const [fotoCodigoBarras, setFotoCodigoBarras] = useState(null);
   const [lendoCodigo, setLendoCodigo] = useState(false); // leitura do código pela câmera
@@ -1305,7 +1299,7 @@ function ModalNovoProduto({ itemNota = null, vinculo = null, sistemaLabel = 'Web
   }, [onClose, salvando]);
 
   const podeSalvar = descricao.trim() && fotoProduto && fotoCodigoBarras
-    && quantidadeValida(qtd) && validadeInformada(validade);
+    && quantidadeValida(qtd) && validadeOk(validade);
 
   const submit = async (e) => {
     e?.preventDefault();
@@ -1318,7 +1312,7 @@ function ModalNovoProduto({ itemNota = null, vinculo = null, sistemaLabel = 'Web
         quantidade: colunasQuantidade(qtd).quantidade || 1,
         valorUnitario: 0,
         qtdColunas: colunasQuantidade(qtd),
-        validade: colunaValidade(validade),
+        validade: validadeParaData(validade) || null,
         fotoProduto, fotoCodigoBarras,
       });
     } finally { setSalvando(false); }
@@ -1330,7 +1324,7 @@ function ModalNovoProduto({ itemNota = null, vinculo = null, sistemaLabel = 'Web
     !fotoProduto && 'foto do produto',
     !fotoCodigoBarras && 'foto do código',
     !quantidadeValida(qtd) && 'quantidade',
-    !validadeInformada(validade) && 'validade',
+    !validadeOk(validade) && 'completar a validade',
   ].filter(Boolean);
 
   return (
@@ -1415,7 +1409,7 @@ function ModalNovoProduto({ itemNota = null, vinculo = null, sistemaLabel = 'Web
 
           <CampoQuantidadeNf valor={qtd} onChange={setQtd} idBase="novo"
             valorNota={itemNota ? valorDoItem(itemNota) : null} decimal={!!itemNota && aceitaDecimal(itemNota)} />
-          <CampoValidadeNf valor={validade} onChange={setValidade} idBase="novo" obrigatorio />
+          <CampoValidadeNf valor={validade} onChange={setValidade} idBase="novo" />
         </form>
 
         {/* Footer: Cancelar à esquerda, Adicionar à direita (mesma linha) */}
@@ -1503,7 +1497,7 @@ function ModalScanProduto({ cliente, empresaCodigo = null, empresaCadastro = nul
   const [qtd, setQtd] = useState(qtdPadrao); // unidades ou caixas × unidades
   const [embLembrada, setEmbLembrada] = useState(null);       // { embalagem_tipo, unidades } da rede
   const [bonificacao, setBonificacao] = useState(false);
-  const [validade, setValidade] = useState(VALIDADE_VAZIA);
+  const [validade, setValidade] = useState('');
   const [modoCamera, setModoCamera] = useState(false);
   const inputRef = useRef(null);
   const cameraButtonRef = useRef(null);
@@ -1558,7 +1552,7 @@ function ModalScanProduto({ cliente, empresaCodigo = null, empresaCadastro = nul
     setProduto(p);
     setResultados([]);
     setNaoEncontrado(false);
-    setValidade(VALIDADE_VAZIA);   // a data é do produto anterior
+    setValidade('');   // a data é do produto anterior
     aplicarEmbalagemLembrada(p?.codigo_barra);
   };
 
@@ -1644,8 +1638,8 @@ function ModalScanProduto({ cliente, empresaCodigo = null, empresaCadastro = nul
     return v != null ? String(v) : '';
   };
 
-  // Combustível não tem validade; nos demais, a data ou "Sem validade".
-  const podeConfirmar = (ehCombustivel || validadeInformada(validade)) && (emTanque ? tanquesValidos(litros)
+  // Validade opcional; combustível não tem.
+  const podeConfirmar = (ehCombustivel || validadeOk(validade)) && (emTanque ? tanquesValidos(litros)
     : !(produto && ehCombustivel && tanques.carregando) && quantidadeValida(qtd));
 
   const confirmar = async () => {
@@ -1659,13 +1653,13 @@ function ModalScanProduto({ cliente, empresaCodigo = null, empresaCadastro = nul
         descricao: produto?.nome || (!produto && !termoEhCodBarra ? codigo.trim() : '') || itemNota?.descricao || '',
         ...(emTanque ? colunasTanques(litros) : colunasQuantidade(qtd)),
         bonificacao,
-        validade: ehCombustivel ? null : colunaValidade(validade),
+        validade: ehCombustivel ? null : validadeParaData(validade) || null,
       });
     } finally { setSalvando(false); }
   };
 
   const limparEResearch = () => {
-    setProduto(null); setResultados([]); setNaoEncontrado(false); setCodigo(''); setQtd(qtdPadrao()); setBonificacao(false); setValidade(VALIDADE_VAZIA); setEmbLembrada(null);
+    setProduto(null); setResultados([]); setNaoEncontrado(false); setCodigo(''); setQtd(qtdPadrao()); setBonificacao(false); setValidade(''); setEmbLembrada(null);
     ultimoBuscado.current = '';
     setTimeout(() => inputRef.current?.focus(), 50);
   };
@@ -1878,7 +1872,7 @@ function ModalScanProduto({ cliente, empresaCodigo = null, empresaCadastro = nul
                 <CampoQuantidadeNf valor={qtd} onChange={setQtd} idBase="scan"
                   valorNota={itemNota ? valorDoItem(itemNota) : null} decimal={!!itemNota && aceitaDecimal(itemNota)} />
               )}
-              {!ehCombustivel && <div className="mt-3"><CampoValidadeNf valor={validade} onChange={setValidade} idBase="scan" obrigatorio /></div>}
+              {!ehCombustivel && <div className="mt-3"><CampoValidadeNf valor={validade} onChange={setValidade} idBase="scan" /></div>}
             </>
           )}
 

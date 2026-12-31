@@ -9,45 +9,43 @@ export const CONFERENCIA_CURTA = {
 };
 
 // ─── Validade do item (migration 262) ─────────────────────────
-// O cliente digita como vem na embalagem: DD/MM/AA(AA) ou só MM/AA(AA).
-// Só mês/ano → último dia do mês. Devolve 'YYYY-MM-DD', '' (vazio) ou null (inválido).
+// Padrão DD/MM/AA (aceita o ano com 4 dígitos). Devolve 'YYYY-MM-DD', '' (vazio) ou null (inválido).
 export function validadeParaData(texto) {
   const t = String(texto ?? '').trim();
   if (!t) return '';
   const p = t.split(/[/.-]/).map(x => x.trim());
   if (p.some(x => !/^\d+$/.test(x))) return null;
-  let d, m, a;
-  if (p.length === 3) [d, m, a] = p.map(Number);
-  else if (p.length === 2) [m, a] = p.map(Number);
-  else return null;
+  if (p.length !== 3 || ![2, 4].includes(p[2].length)) return null;
+  const [d, m] = p.map(Number);
+  let a = Number(p[2]);
   if (a < 100) a += 2000;
   if (m < 1 || m > 12 || a < 2000 || a > 2099) return null;
   const ultimo = new Date(Date.UTC(a, m, 0)).getUTCDate();
-  if (d == null) d = ultimo;
   if (d < 1 || d > ultimo) return null;
   return `${a}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
-// 'YYYY-MM-DD' → 'DD/MM/AAAA' (para o campo de texto).
+// 'YYYY-MM-DD' → 'DD/MM/AA' (campo e exibição).
 export function dataParaValidade(iso) {
+  const m = String(iso ?? '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}/${m[2]}/${m[1].slice(2)}` : '';
+}
+
+// 'YYYY-MM-DD' → 'DD/MM/AAAA' (datas da nota na exportação).
+function dataCompleta(iso) {
   const m = String(iso ?? '').match(/^(\d{4})-(\d{2})-(\d{2})/);
   return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
 }
 
-// Digitação só com números: põe as barras. 4 dígitos = MM/AA; 6 = DD/MM/AA, ou
-// MM/AAAA quando o meio é "20" (não existe mês 20); 8 = DD/MM/AAAA.
+// Digitação só com números: põe as barras. Colou o ano com 4 dígitos, fica com 2.
 export function mascaraValidade(texto) {
-  const d = String(texto ?? '').replace(/(^|\D)(\d)(?=[/.-])/g, '$10$2').replace(/\D/g, '').slice(0, 8);
-  if (d.length <= 2) return d;
-  if (d.length <= 4) return `${d.slice(0, 2)}/${d.slice(2)}`;
-  if (d.length === 6 && d.slice(2, 4) === '20') return `${d.slice(0, 2)}/${d.slice(2)}`;
-  return `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}`;
+  let d = String(texto ?? '').replace(/(^|\D)(\d)(?=[/.-])/g, '$10$2').replace(/\D/g, '');
+  if (d.length === 8 && d.slice(4, 6) === '20') d = d.slice(0, 4) + d.slice(6);
+  return d.slice(0, 6).replace(/^(\d{2})(\d{1,2})(\d*)$/, (_, dia, mes, ano) => `${dia}/${mes}${ano ? `/${ano}` : ''}`);
 }
 
-// Ao adicionar item: tem data válida ou foi marcado "Sem validade".
-export const VALIDADE_VAZIA = { texto: '', sem: false };
-export const validadeInformada = (v) => !!v?.sem || !!validadeParaData(v?.texto);
-export const colunaValidade = (v) => (v?.sem ? null : validadeParaData(v?.texto) || null);
+// Opcional: vazia vale; digitada pela metade ou errada, não.
+export const validadeOk = (texto) => validadeParaData(texto) !== null;
 
 // ─── Fila da CCI (migration 262) ─────────────────────────────
 // Em que aba da fila a nota entra.
@@ -73,7 +71,7 @@ export function linhaExportacao(n, { numero, serie, rede } = {}) {
     cnpj_fornecedor: n?.cnpj_fornecedor || '',
     numero: numero != null ? String(numero) : '',
     serie: serie != null ? String(serie) : '',
-    emissao: dataParaValidade(n?.data_emissao),
+    emissao: dataCompleta(n?.data_emissao),
     valor: Number(n?.valor || 0),
     situacao: n?.status_portal || '',
     lancando: n?.lancamento_iniciado_por_nome || '',

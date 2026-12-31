@@ -19,8 +19,8 @@ function Adicionar({ icone, cor, children, ...props }) {
 
 function BlocoAdicionar({ icone, bloco, quadro, children, ...props }) {
   return (
-    <button type="button" {...props} className={`flex h-[68px] min-w-0 flex-col items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl border text-xs font-semibold transition-transform active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-600 ${bloco}`}>
-      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl [&>svg]:h-[18px] [&>svg]:w-[18px] ${quadro}`} aria-hidden="true">{icone}</span>
+    <button type="button" {...props} className={`flex h-[88px] min-w-0 flex-col items-center justify-center gap-2 whitespace-nowrap rounded-2xl text-xs font-semibold transition-transform active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-600 ${bloco}`}>
+      <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full shadow-md [&>svg]:h-5 [&>svg]:w-5 ${quadro}`} aria-hidden="true">{icone}</span>
       {children}
     </button>
   );
@@ -32,19 +32,16 @@ export default function BarraAcoesNota({ podeAdicionar, sistemaLabel, onEscanear
     <>
     {/* -mb-6: no fim da página encosta na barra inferior (o conteúdo tem 1,5rem de folga acima dela) */}
     <div role="toolbar" aria-label="Ações da nota"
-      className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 -mx-4 -mb-6 rounded-t-3xl border-t border-gray-200 bg-white px-4 py-3 shadow-[0_-10px_28px_-10px_rgba(15,23,42,0.28)] dark:border-white/10 dark:bg-slate-800 sm:hidden">
+      className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 -mx-4 -mb-6 rounded-t-3xl border-t border-gray-200 bg-white px-4 pb-3 pt-4 shadow-[0_-10px_28px_-10px_rgba(15,23,42,0.28)] dark:border-white/10 dark:bg-slate-800 sm:hidden">
       {podeAdicionar && (
-        <>
-          <p className="mb-2 text-xs font-semibold text-gray-600 dark:text-gray-300">Adicionar produto</p>
-          <div className="mb-2 grid grid-cols-3 gap-2">
-            <BlocoAdicionar icone={<ScanLine />} onClick={onEscanear} quadro="bg-blue-600 text-white"
-              bloco="border-blue-200 bg-blue-50 text-blue-900 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-200">Escanear</BlocoAdicionar>
-            <BlocoAdicionar icone={<Briefcase />} onClick={onUsoConsumo} quadro="bg-violet-600 text-white"
-              bloco="border-violet-200 bg-violet-50 text-violet-900 dark:border-violet-500/30 dark:bg-violet-500/10 dark:text-violet-200">Uso e consumo</BlocoAdicionar>
-            <BlocoAdicionar icone={<PackagePlus />} onClick={onNovoProduto} quadro="bg-amber-400 text-amber-950"
-              bloco="border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">Novo produto</BlocoAdicionar>
+          <div className="mb-3 grid grid-cols-3 gap-2">
+            <BlocoAdicionar icone={<ScanLine />} onClick={onEscanear} quadro="bg-blue-600 text-white shadow-blue-600/30"
+              bloco="bg-blue-50 text-blue-900 dark:bg-blue-500/10 dark:text-blue-200">Escanear</BlocoAdicionar>
+            <BlocoAdicionar icone={<Briefcase />} onClick={onUsoConsumo} quadro="bg-violet-600 text-white shadow-violet-600/30"
+              bloco="bg-violet-50 text-violet-900 dark:bg-violet-500/10 dark:text-violet-200">Uso e consumo</BlocoAdicionar>
+            <BlocoAdicionar icone={<PackagePlus />} onClick={onNovoProduto} quadro="bg-amber-400 text-amber-950 shadow-amber-500/30"
+              bloco="bg-amber-50 text-amber-950 dark:bg-amber-500/10 dark:text-amber-200">Novo produto</BlocoAdicionar>
           </div>
-        </>
       )}
       <button type="button" onClick={onEnviar} disabled={enviando || !podeEnviar}
         className={`flex h-12 w-full items-center justify-center gap-2 rounded-2xl text-sm font-bold transition-colors ${podeEnviar ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/30 active:bg-blue-700' : 'bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-300'}`}>
