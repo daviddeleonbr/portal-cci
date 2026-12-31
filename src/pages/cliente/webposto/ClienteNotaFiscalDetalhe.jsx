@@ -21,6 +21,7 @@ import { formatCurrency } from '../../../utils/format';
 import CampoQuantidadeNf from '../../../components/nf/CampoQuantidadeNf';
 import CampoTanquesNf, { EscolhaCombustivel } from '../../../components/nf/CampoTanquesNf';
 import BarraAcoesNota from '../../../components/nf/BarraAcoesNota';
+import DocumentosNotaCelular from '../../../components/nf/DocumentosNotaCelular';
 import ProdutoCardNf from '../../../components/nf/ProdutoCardNf';
 import LeitorCamera from '../../../components/nf/LeitorCamera';
 import { CAMERA_OK } from '../../../components/nf/leitorCodigos';
@@ -274,6 +275,18 @@ export default function ClienteNotaFiscalDetalhe() {
       await carregar();
     } catch (err) {
       setToast({ tipo: 'error', mensagem: 'Erro ao enviar: ' + err.message });
+    }
+  };
+
+  const salvarMotivoSemBoleto = async (texto) => {
+    try {
+      const atualizada = await nfService.atualizar(nota.id, {
+        motivo_sem_boleto: texto || null,
+        status_portal: nota.status_portal === 'pendente' ? 'em_preenchimento' : nota.status_portal,
+      });
+      setNota(prev => ({ ...prev, ...atualizada }));
+    } catch (err) {
+      setToast({ tipo: 'error', mensagem: 'Erro ao salvar: ' + err.message });
     }
   };
 
@@ -576,7 +589,14 @@ export default function ClienteNotaFiscalDetalhe() {
 
       {/* Arquivos (em correção, só os marcados aparecem) */}
       {(mostrarNF || mostrarBoletos) && (
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="md:hidden">
+          <DocumentosNotaCelular mostrarNF={mostrarNF} mostrarBoletos={mostrarBoletos} arquivosNF={arquivosNF} arquivosBol={arquivosBol}
+            devolNF={nota.motivo_devol_nf} devolBoleto={nota.motivo_devol_boleto} semBoleto={nota.motivo_sem_boleto || ''}
+            readonly={readonly} tamanho={formatTamanho} onUpload={uploadArquivo} onRemove={removerArquivo} onBaixar={baixarArquivo} onSemBoleto={salvarMotivoSemBoleto} />
+        </div>
+      )}
+      {(mostrarNF || mostrarBoletos) && (
+      <div className="hidden md:grid md:grid-cols-2 gap-4">
         {mostrarNF && (
           <div className="space-y-2">
             <ZonaArquivos titulo="Nota Fiscal" subtitulo="PDF, XML ou imagem" tipo="nota_fiscal"
@@ -610,22 +630,14 @@ export default function ClienteNotaFiscalDetalhe() {
 
       {/* Motivo da ausência de boleto — alternativa ao anexo */}
       {mostrarBoletos && (
+      <div className="hidden md:block">
       <MotivoSemBoleto
         valor={nota.motivo_sem_boleto || ''}
         temBoletos={arquivosBol.length > 0}
         readonly={readonly}
-        onSalvar={async (texto) => {
-          try {
-            const atualizada = await nfService.atualizar(nota.id, {
-              motivo_sem_boleto: texto || null,
-              status_portal: nota.status_portal === 'pendente' ? 'em_preenchimento' : nota.status_portal,
-            });
-            setNota(prev => ({ ...prev, ...atualizada }));
-          } catch (err) {
-            setToast({ tipo: 'error', mensagem: 'Erro ao salvar: ' + err.message });
-          }
-        }}
+        onSalvar={salvarMotivoSemBoleto}
       />
+      </div>
       )}
 
       {/* O que falta pra enviar — no fluxo da página (não flutua) */}

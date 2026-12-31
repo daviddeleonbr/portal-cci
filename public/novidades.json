@@ -2,6 +2,19 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.78.3",
+      "data": "2026-12-31",
+      "resumo": "Nota fiscal no celular: anexos mais organizados.",
+      "itens": [
+        {
+          "tipo": "melhoria",
+          "publico": "cliente",
+          "titulo": "Nota fiscal e boleto fáceis de diferenciar",
+          "descricao": "No celular, a nota fiscal aparece em verde e o boleto em amarelo, cada um mostrando se já foi anexado. Se a nota não tem boleto, informe o motivo no próprio cartão do boleto."
+        }
+      ]
+    },
+    {
       "versao": "1.78.2",
       "data": "2026-12-31",
       "resumo": "Nota fiscal: botões de adicionar produto sempre à vista.",
