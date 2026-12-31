@@ -2011,6 +2011,7 @@ CRUD simples (`criarFornecedor`, `atualizarFornecedor`, `excluirFornecedor`): `n
 - **Senhas em texto puro por decisão do negócio**, protegidas só pelo RLS (comentário da 197).
 - RLS (`cci_acesso_visivel`): admin tudo; cliente precisa da permissão `acessos` **no JWT**, rede igual e, se por empresa, acesso à empresa (`cci_pode_ver_cliente`, que respeita `empresas_permitidas`). Cliente vê, cria e edita; **excluir só a CCI**.
 - No formulário da CCI a **rede é escolhida primeiro** (já vem a do filtro) e a lista de empresas mostra só as dela; trocar a rede limpa a empresa (`AcessoModal`).
+- **Exportação (só CCI)** em PDF paisagem e Excel (`utils/acessosExportacao.js`): exatamente os acessos da tela (rede + empresa, categoria e busca, e os filtros saem escritos no arquivo), **com login, senha e contrassenha legíveis**. Ordem: rede toda, depois empresas em ordem alfabética, plataformas em ordem dentro de cada uma. O arquivo leva o aviso "Confidencial". O portal do cliente não tem os botões.
 - Rotas: admin `/admin/acessos` (`acessos`); cliente `/cliente/{tipo}/acessos` (`acessos`).
 - Observação da auditoria: no admin, a chave `acessos` só esconde o menu/rota — **no banco todo admin vê** (`docs/seguranca/AUDITORIA_PERMISSOES.md`, tabela Admin).
 

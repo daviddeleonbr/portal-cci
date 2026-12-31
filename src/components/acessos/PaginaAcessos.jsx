@@ -6,7 +6,7 @@
 // em gaveta de baixo pra cima (Modal). Desktop: como antes.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Copy, Eye, EyeOff, ExternalLink, KeyRound, Loader2, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { Check, Copy, Eye, EyeOff, ExternalLink, FileDown, FileSpreadsheet, KeyRound, Loader2, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import Modal from '../ui/Modal';
 import FiltrosFlutuantes from '../ui/FiltrosFlutuantes';
 import { SelectBusca } from '../tarefas/CamposTarefas';
@@ -80,6 +80,21 @@ export default function PaginaAcessos({ admin = false, clientes, showToast }) {
     catch (e) { showToast('error', e.message); }
   };
 
+  // CCI: exporta o que está na tela (rede escolhida + filtros), por empresa
+  const [exportando, setExportando] = useState(null); // 'pdf' | 'excel' | null
+  const exportar = async (formato) => {
+    setExportando(formato);
+    try {
+      const { baixarPdfAcessos, baixarExcelAcessos } = await import('../../utils/acessosExportacao');
+      const emp = clientes.find(c => c.id === empresaF);
+      await (formato === 'pdf' ? baixarPdfAcessos : baixarExcelAcessos)({
+        acessos: filtrada, clientes, rotCategoria, rede: redes.find(r => r.value === redeF)?.label || '',
+        filtros: [emp && `Empresa: ${nomeCliente(emp)}`, categoria && `Categoria: ${rotCategoria(categoria)}`, busca.trim() && `Busca: “${busca.trim()}”`].filter(Boolean),
+      });
+    } catch (e) { showToast('error', 'Erro ao exportar: ' + e.message); }
+    finally { setExportando(null); }
+  };
+
   return (
     <div>
       <FiltrosFlutuantes className="mb-4" ativos={(redeF ? 1 : 0) + (empresaF ? 1 : 0) + (categoria ? 1 : 0) + (busca.trim() ? 1 : 0)}>
@@ -151,6 +166,20 @@ export default function PaginaAcessos({ admin = false, clientes, showToast }) {
             : 'Nenhum acesso para esse filtro.'}
         </div>
       ) : (<>
+        {admin && (
+          <div className="mb-3 flex items-center justify-end gap-2">
+            {[['pdf', 'PDF'], ['excel', 'Excel']].map(([k, rot]) => {
+              const Icone = exportando === k ? Loader2 : k === 'pdf' ? FileDown : FileSpreadsheet;
+              return (
+              <button key={k} type="button" onClick={() => exportar(k)} disabled={!!exportando || carregando}
+                title={`Exportar os acessos da tela em ${rot}, por empresa (com as senhas)`}
+                className="inline-flex h-11 sm:h-9 flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:opacity-60">
+                <Icone className={`h-4 w-4 ${exportando === k ? 'animate-spin' : ''}`} aria-hidden="true" /> Exportar {rot}
+              </button>
+              );
+            })}
+          </div>
+        )}
         {/* CELULAR: um card por acesso */}
         <ul className="md:hidden space-y-3">
           {filtrada.map(a => {

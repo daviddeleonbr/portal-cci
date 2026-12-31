@@ -9,15 +9,15 @@ import { formatCurrency } from './format';
 import { rotuloTipoConta, dataBR, linhasNotas, divisaoTitulos } from './cobrancaBpo';
 
 // Cores da marca (materiais_comerciais/_fontes/gerar_apresentacao.js)
-const PET = [14, 118, 109], AMAR = [252, 182, 26], AZUL = [31, 43, 58], GRAF = [34, 38, 43];
-const CINZA = [91, 102, 114], CINZA_CL = [138, 150, 163], LINHA = [220, 227, 230], OFF = [247, 247, 247];
+export const PET = [14, 118, 109], AMAR = [252, 182, 26], AZUL = [31, 43, 58], GRAF = [34, 38, 43];
+export const CINZA = [91, 102, 114], CINZA_CL = [138, 150, 163], LINHA = [220, 227, 230], OFF = [247, 247, 247];
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const mesPorExtenso = (c) => { const m = Number(String(c).slice(5, 7)); const n = MESES[m - 1] || ''; return `${n.charAt(0).toUpperCase()}${n.slice(1)} de ${String(c).slice(0, 4)}`; };
 const rotuloComp = (c) => `${String(c).slice(5, 7)}/${String(c).slice(0, 4)}`;
 const intervalo = (p) => (p?.de && p?.ate ? `${dataBR(p.de).slice(0, 5)} a ${dataBR(p.ate)}` : '—');
 
-const CCI = {
+export const CCI = {
   cnpj: 'CNPJ 57.268.175/0001-00',
   endereco: ['Rua Humaitá, Divino Espírito Santo', 'Vila Velha · ES · 29.107-250'],
   contato: '+55 (27) 99925-0088 · contato@cci.app.br',
@@ -47,7 +47,7 @@ export function carregarRecursosPdf(base = (typeof import.meta !== 'undefined' &
         logo: { dataUrl: `data:image/png;base64,${paraBase64(logo)}`, proporcao: 985 / 339 },
         fontes: FONTES.map(([nome, arq], i) => ({ nome, arq, b64: paraBase64(fontes[i]) })),
       };
-    })().catch((e) => { console.warn('[pdf cobrança] sem fonte/logo da marca:', e.message); recursosPromessa = null; return {}; });
+    })().catch((e) => { console.warn('[pdf] sem fonte/logo da marca:', e.message); recursosPromessa = null; return {}; });
   }
   return recursosPromessa;
 }

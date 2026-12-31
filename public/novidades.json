@@ -2,6 +2,19 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.78.0",
+      "data": "2026-12-31",
+      "resumo": "Acessos: exportação em PDF e Excel, organizada por empresa.",
+      "itens": [
+        {
+          "tipo": "novidade",
+          "publico": "admin",
+          "titulo": "Exportar os acessos em PDF e Excel",
+          "descricao": "Em Acessos, escolha a rede e clique em \"Exportar PDF\" ou \"Exportar Excel\". Os acessos saem separados por empresa, com login, senha, site e observações, e o arquivo respeita os filtros da tela. Ele contém as senhas: guarde e envie com cuidado."
+        }
+      ]
+    },
+    {
       "versao": "1.77.4",
       "data": "2026-12-31",
       "resumo": "Cadastro de acessos: a lista mostra só as empresas da rede escolhida.",
