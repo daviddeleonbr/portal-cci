@@ -7,7 +7,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   ArrowLeft, Loader2, AlertCircle, Download, File, FileText,
   CheckCircle2, XCircle, Package, Briefcase, Building2,
-  Calendar, Hash, Clock, PackagePlus, Image as ImageIcon, RotateCcw, History, UserCheck,
+  Calendar, Hash, Clock, PackagePlus, Image as ImageIcon, RotateCcw, History, UserCheck, MessageSquareText,
 } from 'lucide-react';
 import { useAdminSession } from '../hooks/useAuth';
 import { dataParaValidade } from '../utils/nfManifestacao';
@@ -382,6 +382,17 @@ export default function AdminNfManifestacaoDetalhe() {
           </div>
         );
       })()}
+
+      {/* Observações do recebedor para a CCI */}
+      {nota.observacao_cliente && (
+        <div className="bg-blue-50 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/20 rounded-2xl p-4 flex items-start gap-3">
+          <MessageSquareText className="h-5 w-5 text-blue-600 dark:text-blue-400 flex-shrink-0 mt-0.5" />
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-semibold text-blue-900 dark:text-blue-200">Observações do recebedor</p>
+            <p className="text-sm text-gray-900 dark:text-gray-100 mt-1 whitespace-pre-wrap break-words">{nota.observacao_cliente}</p>
+          </div>
+        </div>
+      )}
 
       {/* Produtos */}
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-gray-200/60 dark:border-white/10 shadow-sm overflow-hidden">

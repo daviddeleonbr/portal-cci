@@ -1,8 +1,32 @@
 import { describe, it, expect } from 'vitest';
 import {
-  validadeParaData, dataParaValidade, abaDaNota, lancadaSemEntradaNoErp, paraCsv, linhaExportacao,
+  validadeParaData, dataParaValidade, mascaraValidade, validadeInformada, colunaValidade, abaDaNota, lancadaSemEntradaNoErp, paraCsv, linhaExportacao,
   prazoManifestacao, alertaPrazoManifestacao, pareceDistribuidora,
 } from './nfManifestacao';
+
+describe('digitação da validade', () => {
+  it('põe as barras sozinha', () => {
+    expect(['0', '03', '032', '0327', '15032', '150327', '15032027'].map(mascaraValidade))
+      .toEqual(['0', '03', '03/2', '03/27', '15/03/2', '15/03/27', '15/03/2027']);
+  });
+  it('MM/AAAA também vale', () => {
+    expect(validadeParaData(mascaraValidade('032027'))).toBe('2027-03-31');
+    expect(validadeParaData(mascaraValidade('122027'))).toBe('2027-12-31');
+  });
+  it('aceita barra digitada e apagar', () => {
+    expect(mascaraValidade('3/27')).toBe('03/27');
+    expect(mascaraValidade('03/2')).toBe('03/2');
+    expect(mascaraValidade('03/')).toBe('03');
+  });
+  it('ao adicionar: data válida ou "sem validade"', () => {
+    expect(validadeInformada({ texto: '', sem: false })).toBe(false);
+    expect(validadeInformada({ texto: '13/27', sem: false })).toBe(false);
+    expect(validadeInformada({ texto: '03/27', sem: false })).toBe(true);
+    expect(validadeInformada({ texto: '', sem: true })).toBe(true);
+    expect(colunaValidade({ texto: '', sem: true })).toBeNull();
+    expect(colunaValidade({ texto: '03/27', sem: false })).toBe('2027-03-31');
+  });
+});
 
 describe('validadeParaData', () => {
   it('aceita DD/MM/AA e DD/MM/AAAA', () => {

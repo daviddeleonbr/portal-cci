@@ -34,6 +34,21 @@ export function dataParaValidade(iso) {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
 }
 
+// Digitação só com números: põe as barras. 4 dígitos = MM/AA; 6 = DD/MM/AA, ou
+// MM/AAAA quando o meio é "20" (não existe mês 20); 8 = DD/MM/AAAA.
+export function mascaraValidade(texto) {
+  const d = String(texto ?? '').replace(/(^|\D)(\d)(?=[/.-])/g, '$10$2').replace(/\D/g, '').slice(0, 8);
+  if (d.length <= 2) return d;
+  if (d.length <= 4) return `${d.slice(0, 2)}/${d.slice(2)}`;
+  if (d.length === 6 && d.slice(2, 4) === '20') return `${d.slice(0, 2)}/${d.slice(2)}`;
+  return `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}`;
+}
+
+// Ao adicionar item: tem data válida ou foi marcado "Sem validade".
+export const VALIDADE_VAZIA = { texto: '', sem: false };
+export const validadeInformada = (v) => !!v?.sem || !!validadeParaData(v?.texto);
+export const colunaValidade = (v) => (v?.sem ? null : validadeParaData(v?.texto) || null);
+
 // ─── Fila da CCI (migration 262) ─────────────────────────────
 // Em que aba da fila a nota entra.
 export function abaDaNota(n) {

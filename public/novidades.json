@@ -2,6 +2,37 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.79.0",
+      "data": "2026-12-31",
+      "resumo": "Nota fiscal: validade dos produtos, observações para a CCI e botões mais visíveis no celular.",
+      "itens": [
+        {
+          "tipo": "novidade",
+          "publico": "cliente",
+          "titulo": "Validade ao adicionar cada produto",
+          "descricao": "Ao adicionar um produto na nota, informe a validade digitando só os números (0327 vira 03/27). Se o produto não tem validade, toque em \"Sem validade\"."
+        },
+        {
+          "tipo": "novidade",
+          "publico": "todos",
+          "titulo": "Observações adicionais na nota",
+          "descricao": "Abaixo dos produtos, quem recebe a mercadoria pode escrever observações para a CCI, como falta ou avaria. A CCI vê o texto ao abrir a nota."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "cliente",
+          "titulo": "Botões da nota mais visíveis no celular",
+          "descricao": "Escanear, Uso e consumo e Novo produto ganharam cores próprias, e o Enviar à CCI ocupa a largura toda e mostra quantos itens ainda faltam."
+        },
+        {
+          "tipo": "correcao",
+          "publico": "cliente",
+          "titulo": "Botões por cima do menu Mais",
+          "descricao": "Ao abrir o menu Mais dentro de uma nota, os botões não ficam mais na frente dele."
+        }
+      ]
+    },
+    {
       "versao": "1.78.3",
       "data": "2026-12-31",
       "resumo": "Nota fiscal no celular: anexos mais organizados.",

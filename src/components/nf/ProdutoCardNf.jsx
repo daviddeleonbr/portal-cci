@@ -4,6 +4,7 @@
 
 import { ChevronRight } from 'lucide-react';
 import { textoQuantidade } from '../../utils/nfQuantidade';
+import { dataParaValidade } from '../../utils/nfManifestacao';
 import { tanquesComLitros, fmtLitros } from '../../utils/nfTanques';
 
 function Selo({ cor, children }) {
@@ -29,6 +30,7 @@ export default function ProdutoCardNf({ produto, numero, readonly, sistemaLabel 
           </span>
         )}
         {embalado && <span className="mt-0.5 block text-xs text-gray-600 dark:text-gray-300">{texto}</span>}
+        {produto.validade && <span className="mt-0.5 block text-xs tabular-nums text-gray-600 dark:text-gray-300">Validade: {dataParaValidade(produto.validade)}</span>}
         {tanques.map((t) => (
           <span key={t.codigo} className="mt-0.5 block text-xs tabular-nums text-gray-600 dark:text-gray-300">{t.nome}: {fmtLitros(t.litros)}</span>
         ))}
