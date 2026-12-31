@@ -20,6 +20,7 @@ import * as autosystemService from '../../../services/autosystemService';
 import { formatCurrency } from '../../../utils/format';
 import CampoQuantidadeNf from '../../../components/nf/CampoQuantidadeNf';
 import CampoTanquesNf, { EscolhaCombustivel } from '../../../components/nf/CampoTanquesNf';
+import BarraAcoesNota from '../../../components/nf/BarraAcoesNota';
 import ProdutoCardNf from '../../../components/nf/ProdutoCardNf';
 import LeitorCamera from '../../../components/nf/LeitorCamera';
 import { CAMERA_OK } from '../../../components/nf/leitorCodigos';
@@ -395,7 +396,9 @@ export default function ClienteNotaFiscalDetalhe() {
   const podeEnviar = pendencias.length === 0;
 
   return (
-    <div className="space-y-4">
+    // Altura mínima de uma tela: a barra de ações fica no mesmo lugar mesmo com poucos itens.
+    <div className={`flex flex-col gap-4 ${readonly ? '' : 'min-h-dvh'}`}>
+      <div className="min-w-0 flex-1 space-y-4">
       {/* Voltar */}
       <Link to={basePath}
         className="inline-flex items-center gap-1.5 text-sm text-blue-600 hover:text-blue-800">
@@ -522,32 +525,13 @@ export default function ClienteNotaFiscalDetalhe() {
               na nota
             </label>
           )}
-          {!readonly && !soCorrecao && (
-            <div className="w-full md:w-auto md:ml-auto grid grid-cols-2 gap-2 md:flex md:items-center md:gap-1.5 md:flex-wrap">
-              <button onClick={() => setModalScan(true)}
-                title={`Estoque (revenda) — buscar no catálogo do ${sistemaLabel}`}
-                className="col-span-2 h-11 md:h-auto justify-center text-sm md:text-xs inline-flex items-center gap-1.5 rounded-lg bg-blue-600 text-white px-3 md:py-1.5 font-semibold hover:bg-blue-700">
-                <ScanLine className="h-3.5 w-3.5" /> Escanear / buscar
-              </button>
-              <button onClick={() => setModalUsoConsumo(true)}
-                title="Item de uso e consumo da empresa (não vai pro estoque)"
-                className="h-11 md:h-auto justify-center whitespace-nowrap text-[13px] md:text-xs inline-flex items-center gap-1.5 rounded-lg border border-violet-300 dark:border-violet-500/40 bg-violet-50 dark:bg-violet-500/10 text-violet-800 dark:text-violet-300 px-2.5 md:py-1.5 font-semibold hover:bg-violet-100 dark:hover:bg-violet-500/20">
-                <Briefcase className="h-3.5 w-3.5" /> Uso e consumo
-              </button>
-              <button onClick={() => setModalNovoProduto(true)}
-                title={`Produto que ainda não está cadastrado no ${sistemaLabel}`}
-                className="h-11 md:h-auto justify-center whitespace-nowrap text-[13px] md:text-xs inline-flex items-center gap-1.5 rounded-lg border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300 px-2.5 md:py-1.5 font-semibold hover:bg-amber-100 dark:hover:bg-amber-500/20">
-                <PackagePlus className="h-3.5 w-3.5" /> Novo produto
-              </button>
-            </div>
-          )}
         </div>
 
         {produtosLocal.length === 0 ? (
           <div className="p-8 text-center text-sm text-gray-500 dark:text-gray-400">
             Nenhum produto adicionado.
             {!readonly && <span className="block text-[11px] text-gray-400 dark:text-gray-500 mt-1">
-              <strong>Estoque</strong> (revenda): use "Escanear / buscar" ou "Novo produto" se ainda não está no {sistemaLabel}.
+              <strong>Estoque</strong> (revenda): use "Escanear" ou "Novo produto" se ainda não está no {sistemaLabel}.
               <br /><strong>Uso e consumo</strong> (interno): use o botão correspondente.
             </span>}
           </div>
@@ -654,18 +638,12 @@ export default function ClienteNotaFiscalDetalhe() {
         </div>
       )}
 
-      {/* Só o botão Enviar flutua — ACIMA da barra inferior do celular (h-16 +
-          área segura do iPhone, visível abaixo de lg); no desktop, 1rem do fundo.
-          Celular: largura toda; desktop: à direita. */}
+      </div>
+
       {!readonly && (
-        <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom)+0.75rem)] lg:bottom-4 z-[46] flex justify-end pointer-events-none">
-          <button onClick={enviarParaCci} disabled={enviando || !podeEnviar}
-            title={podeEnviar ? 'Enviar a nota para a CCI' : 'Preencha os itens obrigatórios para enviar'}
-            className="pointer-events-auto inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-blue-600 text-white px-6 h-12 text-sm font-bold ring-2 ring-white/90 dark:ring-slate-900/90 shadow-[0_10px_28px_-6px_rgba(16,118,110,0.55),0_2px_6px_rgba(0,0,0,0.12)] disabled:shadow-[0_8px_22px_-6px_rgba(0,0,0,0.35),0_2px_6px_rgba(0,0,0,0.12)] hover:bg-blue-700 transition-colors disabled:bg-gray-500 dark:disabled:bg-slate-500 disabled:text-white/90 disabled:cursor-not-allowed">
-            {enviando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-            Enviar à CCI
-          </button>
-        </div>
+        <BarraAcoesNota podeAdicionar={!soCorrecao && !recolherProdutos} sistemaLabel={sistemaLabel}
+          onEscanear={() => setModalScan(true)} onUsoConsumo={() => setModalUsoConsumo(true)} onNovoProduto={() => setModalNovoProduto(true)}
+          onEnviar={enviarParaCci} enviando={enviando} podeEnviar={podeEnviar} />
       )}
 
       {modalScan && (

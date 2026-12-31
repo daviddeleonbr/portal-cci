@@ -2,6 +2,19 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.78.2",
+      "data": "2026-12-31",
+      "resumo": "Nota fiscal: botões de adicionar produto sempre à vista.",
+      "itens": [
+        {
+          "tipo": "melhoria",
+          "publico": "cliente",
+          "titulo": "Botões da nota sempre no mesmo lugar",
+          "descricao": "Escanear, Uso e consumo, Novo produto e Enviar à CCI agora ficam juntos numa barra fixa na parte de baixo da tela. Eles não saem do lugar quando você adiciona produtos."
+        }
+      ]
+    },
+    {
       "versao": "1.78.1",
       "data": "2026-12-31",
       "resumo": "Leitor de código de barras com foco melhor e produtos da nota mais organizados no celular.",
