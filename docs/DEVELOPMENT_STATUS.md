@@ -80,6 +80,7 @@ Projeto **em produção e em evolução rápida**: 489 commits entre 20/04/2026 
 
 | Versão | Entrega | Arquivos principais |
 |---|---|---|
+| 1.79.2 | **Nota do cliente: observação numa janela** (botão "Adicionar observação") e os quatro botões do painel do celular **numa linha só**, com o número do que falta no "Enviar à CCI" | `ObservacoesNota.jsx`, `BarraAcoesNota.jsx`, `ClienteNotaFiscalDetalhe.jsx` |
 | 1.79.1 | **Nota do cliente: validade opcional, no padrão DD/MM/AA** (sai o "Sem validade" e o MM/AA), e painel de ações do celular com mais respiro | `CampoValidadeNf.jsx`, `BarraAcoesNota.jsx`, `nfManifestacao.js` (+ teste) |
 | 1.79.0 | **Nota do cliente: validade ao adicionar item e observações para a CCI.** Validade pedida em cada item (ou "Sem validade"), com as barras automáticas; "Observações adicionais" abaixo dos produtos, visível no detalhe da CCI. Barra de ações do celular virou painel com botões coloridos e "Enviar à CCI" embaixo (mostra quantos itens faltam) e deixou de cobrir o menu "Mais". Sem migration (colunas da 061 e 262) | `BarraAcoesNota.jsx`, `CampoValidadeNf.jsx`, `ObservacoesNota.jsx`, `nfManifestacao.js` (+ teste), `ClienteNotaFiscalDetalhe.jsx`, `AdminNfManifestacaoDetalhe.jsx` |
 | 1.78.3 | **Nota do cliente no celular: documentos.** Nota fiscal (verde) e boleto (amarelo) em cartões separados, com a situação de cada um; "Esta nota não tem boleto" dentro do cartão do boleto. Regras e computador sem mudança | `DocumentosNotaCelular.jsx`, `ClienteNotaFiscalDetalhe.jsx` |

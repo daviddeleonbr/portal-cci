@@ -2,6 +2,25 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.79.2",
+      "data": "2026-12-31",
+      "resumo": "Nota fiscal: observação em uma janela e botões em uma linha só.",
+      "itens": [
+        {
+          "tipo": "melhoria",
+          "publico": "cliente",
+          "titulo": "Observação para a CCI em uma janela",
+          "descricao": "Abaixo dos produtos, toque em \"Adicionar observação\", escreva e salve. Dá para editar ou apagar até enviar a nota."
+        },
+        {
+          "tipo": "melhoria",
+          "publico": "cliente",
+          "titulo": "Botões da nota em uma linha só",
+          "descricao": "No celular, Escanear, Uso e consumo, Novo produto e Enviar à CCI ficam lado a lado e sobra mais espaço para os produtos. O número no Enviar mostra quantos itens faltam."
+        }
+      ]
+    },
+    {
       "versao": "1.79.1",
       "data": "2026-12-31",
       "resumo": "Nota fiscal: validade opcional e botões com novo visual no celular.",

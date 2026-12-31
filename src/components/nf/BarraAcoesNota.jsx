@@ -2,8 +2,7 @@
 // lugar, para os botões não andarem conforme a lista cresce. Fica ACIMA da barra
 // inferior do celular (h-16 + área segura do iPhone, visível abaixo de lg).
 // Camada 20: abaixo do cabeçalho (30), do menu "Mais" (fundo 30, gaveta 40) e das janelas (50).
-// Celular: painel de ponta a ponta, com os três botões de adicionar e o "Enviar à
-// CCI" embaixo; tablet e computador: barra compacta à direita, em linha.
+// Celular: painel de ponta a ponta com os quatro botões numa linha só; tablet e computador: barra compacta à direita, em linha.
 
 import { Briefcase, Loader2, PackagePlus, ScanLine, Send } from 'lucide-react';
 
@@ -17,9 +16,11 @@ function Adicionar({ icone, cor, children, ...props }) {
   );
 }
 
-function BlocoAdicionar({ icone, bloco, quadro, children, ...props }) {
+const BLOCO = 'flex h-[72px] min-w-0 flex-col items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl text-[11px] font-semibold tracking-tight transition max-[350px]:text-[10px] active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-600';
+
+function BlocoAdicionar({ icone, quadro, children, ...props }) {
   return (
-    <button type="button" {...props} className={`flex h-[88px] min-w-0 flex-col items-center justify-center gap-2 whitespace-nowrap rounded-2xl text-xs font-semibold transition-transform active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-blue-600 ${bloco}`}>
+    <button type="button" {...props} className={`${BLOCO} text-gray-800 active:bg-gray-100 dark:text-gray-100 dark:active:bg-white/[0.08]`}>
       <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full shadow-md [&>svg]:h-5 [&>svg]:w-5 ${quadro}`} aria-hidden="true">{icone}</span>
       {children}
     </button>
@@ -32,21 +33,24 @@ export default function BarraAcoesNota({ podeAdicionar, sistemaLabel, onEscanear
     <>
     {/* -mb-6: no fim da página encosta na barra inferior (o conteúdo tem 1,5rem de folga acima dela) */}
     <div role="toolbar" aria-label="Ações da nota"
-      className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 -mx-4 -mb-6 rounded-t-3xl border-t border-gray-200 bg-white px-4 pb-3 pt-4 shadow-[0_-10px_28px_-10px_rgba(15,23,42,0.28)] dark:border-white/10 dark:bg-slate-800 sm:hidden">
+      className={`sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 -mx-4 -mb-6 grid gap-1 rounded-t-3xl border-t border-gray-200 bg-white px-2.5 pb-2 pt-2.5 shadow-[0_-10px_28px_-10px_rgba(15,23,42,0.28)] dark:border-white/10 dark:bg-slate-800 sm:hidden ${podeAdicionar ? 'grid-cols-4' : ''}`}>
       {podeAdicionar && (
-          <div className="mb-3 grid grid-cols-3 gap-2">
-            <BlocoAdicionar icone={<ScanLine />} onClick={onEscanear} quadro="bg-blue-600 text-white shadow-blue-600/30"
-              bloco="bg-blue-50 text-blue-900 dark:bg-blue-500/10 dark:text-blue-200">Escanear</BlocoAdicionar>
-            <BlocoAdicionar icone={<Briefcase />} onClick={onUsoConsumo} quadro="bg-violet-600 text-white shadow-violet-600/30"
-              bloco="bg-violet-50 text-violet-900 dark:bg-violet-500/10 dark:text-violet-200">Uso e consumo</BlocoAdicionar>
-            <BlocoAdicionar icone={<PackagePlus />} onClick={onNovoProduto} quadro="bg-amber-400 text-amber-950 shadow-amber-500/30"
-              bloco="bg-amber-50 text-amber-950 dark:bg-amber-500/10 dark:text-amber-200">Novo produto</BlocoAdicionar>
-          </div>
+        <>
+          <BlocoAdicionar icone={<ScanLine />} onClick={onEscanear} quadro="bg-blue-600 text-white shadow-blue-600/30">Escanear</BlocoAdicionar>
+          <BlocoAdicionar icone={<Briefcase />} onClick={onUsoConsumo} quadro="bg-violet-600 text-white shadow-violet-600/30">Uso e consumo</BlocoAdicionar>
+          <BlocoAdicionar icone={<PackagePlus />} onClick={onNovoProduto} quadro="bg-amber-400 text-amber-950 shadow-amber-500/30">Novo produto</BlocoAdicionar>
+        </>
       )}
       <button type="button" onClick={onEnviar} disabled={enviando || !podeEnviar}
-        className={`flex h-12 w-full items-center justify-center gap-2 rounded-2xl text-sm font-bold transition-colors ${podeEnviar ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/30 active:bg-blue-700' : 'bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-300'}`}>
-        {enviando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" aria-hidden="true" />}
-        {enviando ? 'Enviando…' : `Enviar à CCI${!podeEnviar && faltam > 0 ? ` · ${faltam === 1 ? 'falta 1 item' : `faltam ${faltam} itens`}` : ''}`}
+        aria-label={podeEnviar || !faltam ? undefined : `Enviar à CCI: ${faltam === 1 ? 'falta 1 item' : `faltam ${faltam} itens`}`}
+        className={`${BLOCO} ${podeAdicionar ? '' : '!h-12 !flex-row !text-sm'} ${podeEnviar ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/30 active:bg-blue-700' : 'bg-gray-100 text-gray-600 dark:bg-white/10 dark:text-gray-300'}`}>
+        <span className={`relative flex items-center justify-center ${podeAdicionar ? 'h-8 w-8' : ''}`}>
+          {enviando ? <Loader2 className="h-5 w-5 animate-spin" /> : <Send className="h-5 w-5" aria-hidden="true" />}
+          {!podeEnviar && faltam > 0 && (
+            <span className={`flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-amber-400 px-1 text-[11px] font-bold tracking-normal text-amber-950 ${podeAdicionar ? 'absolute -right-1.5 -top-0.5' : 'order-first mr-2'}`} aria-hidden="true">{faltam}</span>
+          )}
+        </span>
+        {enviando ? 'Enviando…' : 'Enviar à CCI'}
       </button>
     </div>
 

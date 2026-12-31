@@ -1110,7 +1110,7 @@ No relatório geral (`modeloSangrias`): por funcionário `aDepositar = apresenta
 - **Só enviar com todos os itens conferidos** (`travar_itens_incompletos`): o cliente informa quantos itens a nota tem (`itens_informados`, campo "de ? na nota" no detalhe) e `nf_enviar` só aceita se o número de produtos for igual. Mudar a quantidade com a regra ligada vai para o histórico.
 - **Só produto do catálogo do ERP** (`exigir_produto_erp`): item de estoque que não é "Produto novo" precisa do código do ERP (`codigo_interno`); o banco recusa (trigger). Uso e consumo não precisa. A CCI pode corrigir itens.
 
-**Observações da nota (1.79.0):** o recebedor escreve em "Observações adicionais", abaixo dos produtos (`observacao_cliente`, opcional, até 1.000 caracteres, salva sozinha); a CCI vê acima dos produtos no detalhe da nota.
+**Observações da nota (1.79.0; janela na 1.79.2):** o recebedor toca em "Adicionar observação", abaixo dos produtos, e escreve numa janela (`observacao_cliente`, opcional, até 1.000 caracteres, texto corrido, sem quebra de linha); a CCI vê acima dos produtos no detalhe da nota.
 
 **Itens (262; validade revista na 1.79.1):** validade **opcional** em todo item (combustível não tem), no padrão **DD/MM/AA** ao digitar e ao mostrar; digitada só com números, e pela metade não deixa salvar (só mês/ano não é aceito — `validadeParaData` em `utils/nfManifestacao.js`) e observação. **Embalagem lembrada:** ao adicionar item com código de barras em caixa/fardo (≥ 2 un), a rede guarda tipo + unidades (`nf_produto_embalagem`); na próxima leitura do mesmo código a busca já abre com "1 caixa × N" e avisa para conferir.
 

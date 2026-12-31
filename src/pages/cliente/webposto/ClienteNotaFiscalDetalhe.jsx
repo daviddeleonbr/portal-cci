@@ -280,21 +280,13 @@ export default function ClienteNotaFiscalDetalhe() {
     }
   };
 
-  // Observações para a CCI. Em fila (uma gravação por vez) e o envio espera a
-  // última: depois de enviada, o banco não aceita mais alteração do cliente.
-  const obsPendente = useRef(Promise.resolve());
-  const salvarObservacao = (texto) => {
-    const gravar = async () => {
-      const atualizada = await nfService.atualizar(nota.id, {
-        observacao_cliente: texto || null,
-        ...(nota.status_portal === 'pendente' ? { status_portal: 'em_preenchimento' } : {}),
-      });
-      setNota(prev => ({ ...prev, ...atualizada }));
-    };
-    const p = obsPendente.current.catch(() => {}).then(gravar);
-    obsPendente.current = p;
-    p.catch(err => setToast({ tipo: 'error', mensagem: 'Erro ao salvar a observação: ' + err.message }));
-    return p;
+  // Observação para a CCI: o erro volta para a janela, que mantém o texto.
+  const salvarObservacao = async (texto) => {
+    const atualizada = await nfService.atualizar(nota.id, {
+      observacao_cliente: texto || null,
+      ...(nota.status_portal === 'pendente' ? { status_portal: 'em_preenchimento' } : {}),
+    });
+    setNota(prev => ({ ...prev, ...atualizada }));
   };
 
   const salvarMotivoSemBoleto = async (texto) => {
@@ -334,10 +326,6 @@ export default function ClienteNotaFiscalDetalhe() {
     if (!confirm('Enviar esta nota para a CCI lançar? Após o envio, ela ficará bloqueada para edição até retorno.')) return;
     setEnviando(true);
     try {
-      await obsPendente.current.catch(() => {
-        obsPendente.current = Promise.resolve();   // avisa uma vez; não trava o envio
-        throw new Error('A observação para a CCI não foi salva. Confira o texto e toque em Enviar de novo.');
-      });
       await nfService.enviarParaCci(nota.id);
       setToast({ tipo: 'success', mensagem: 'Nota enviada para CCI!' });
       setTimeout(() => navigate(basePath), 800);
