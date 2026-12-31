@@ -2010,6 +2010,7 @@ CRUD simples (`criarFornecedor`, `atualizarFornecedor`, `excluirFornecedor`): `n
 - Plataforma 2–120 caracteres; categoria `adquirente|banco|sistema|fornecedor|governo|outro`; `atualizado_por_nome` carimbado pelo servidor.
 - **Senhas em texto puro por decisão do negócio**, protegidas só pelo RLS (comentário da 197).
 - RLS (`cci_acesso_visivel`): admin tudo; cliente precisa da permissão `acessos` **no JWT**, rede igual e, se por empresa, acesso à empresa (`cci_pode_ver_cliente`, que respeita `empresas_permitidas`). Cliente vê, cria e edita; **excluir só a CCI**.
+- No formulário da CCI a **rede é escolhida primeiro** (já vem a do filtro) e a lista de empresas mostra só as dela; trocar a rede limpa a empresa (`AcessoModal`).
 - Rotas: admin `/admin/acessos` (`acessos`); cliente `/cliente/{tipo}/acessos` (`acessos`).
 - Observação da auditoria: no admin, a chave `acessos` só esconde o menu/rota — **no banco todo admin vê** (`docs/seguranca/AUDITORIA_PERMISSOES.md`, tabela Admin).
 

@@ -347,17 +347,24 @@ function CampoSegredo({ valor, oculto = false }) {
 const inp = 'w-full h-12 sm:h-auto rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-base sm:text-sm text-gray-900 outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100';
 const lbl = 'mb-1 block text-xs font-medium text-gray-600';
 
-// "Toda a rede": a CCI escolhe a rede; o cliente usa a própria (todas as suas
-// empresas são da mesma rede).
+// CCI: a rede vem primeiro e a lista de empresas mostra só as dela (senha gravada
+// na empresa errada ficaria visível para outra rede). O cliente usa a própria
+// (todas as suas empresas são da mesma rede).
 function AcessoModal({ acesso, clientes, redes, empresaInicial, redeInicial, onClose, onSalvo, showToast }) {
   const unicaRede = new Set(clientes.map(redeDe)).size <= 1;
   const [empresa, setEmpresa] = useState(acesso?.cliente_id || empresaInicial || (clientes.length === 1 ? clientes[0].id : ''));
-  const [rede, setRede] = useState(acesso && !acesso.cliente_id ? redeDe(acesso) : (redeInicial || (unicaRede ? redeDe(clientes[0]) : '')));
+  const [rede, setRede] = useState(acesso ? redeDe(acesso) : (redeInicial || (unicaRede ? redeDe(clientes[0]) : '')));
   const [toda, setToda] = useState(!!acesso && !acesso.cliente_id);
   const [f, setF] = useState({
     plataforma: acesso?.plataforma || '', categoria: acesso?.categoria || 'adquirente', url: acesso?.url || '',
     login: acesso?.login || '', senha: acesso?.senha || '', contrassenha: acesso?.contrassenha || '', observacao: acesso?.observacao || '',
   });
+  const empresasDaRede = unicaRede ? clientes : clientes.filter(c => redeDe(c) === rede);
+  const trocarRede = (v) => {
+    setRede(v);
+    const daRede = clientes.filter(c => redeDe(c) === v);
+    setEmpresa(atual => (daRede.some(c => c.id === atual) ? atual : daRede.length === 1 ? daRede[0].id : ''));
+  };
   const [verSenha, setVerSenha] = useState(false);
   const [erro, setErro] = useState(null);
   const [salvando, setSalvando] = useState(false);
@@ -366,8 +373,8 @@ function AcessoModal({ acesso, clientes, redes, empresaInicial, redeInicial, onC
   async function salvar(e) {
     e.preventDefault(); setErro(null);
     if (f.plataforma.trim().length < 2) return setErro('Informe a plataforma.');
-    const emp = clientes.find(c => c.id === empresa);
-    if (toda && !rede) return setErro('Escolha a rede.');
+    const emp = empresasDaRede.find(c => c.id === empresa);
+    if (!rede && (toda || !unicaRede)) return setErro('Escolha a rede.');
     if (!toda && !emp) return setErro('Escolha a empresa.');
     setSalvando(true);
     try {
@@ -413,18 +420,18 @@ function AcessoModal({ acesso, clientes, redes, empresaInicial, redeInicial, onC
                 className={`flex-1 sm:flex-none h-10 sm:h-auto rounded-md border px-2.5 py-1.5 text-sm sm:text-[12px] font-medium ${toda === v ? 'border-teal-600 bg-teal-600 text-white' : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'}`}>{l}</button>
             ))}
           </div>
-          {!toda ? (
-            <SelectBusca value={empresa} onChange={setEmpresa} vazio="Selecione a empresa…" placeholderBusca="Buscar empresa…"
-              vazioLista="Nenhuma empresa encontrada." opcoes={clientes.map(c => ({ value: c.id, label: nomeCliente(c) }))} />
-          ) : unicaRede ? (
-            <p className="text-[11px] text-gray-400">O acesso aparece para todas as empresas da rede.</p>
-          ) : (
-            <>
-              <SelectBusca value={rede} onChange={setRede} vazio="Selecione a rede…" placeholderBusca="Buscar rede…"
+          <div className="space-y-2">
+            {!unicaRede && (
+              <SelectBusca value={rede} onChange={trocarRede} vazio="Selecione a rede…" placeholderBusca="Buscar rede…"
                 vazioLista="Nenhuma rede encontrada." opcoes={redes} />
-              <p className="mt-1 text-[11px] text-gray-400">O acesso aparece para todas as empresas desta rede.</p>
-            </>
-          )}
+            )}
+            {toda ? (
+              <p className="text-[11px] text-gray-500">O acesso aparece para todas as empresas {unicaRede ? 'da' : 'desta'} rede.</p>
+            ) : (unicaRede || rede) && (
+              <SelectBusca value={empresa} onChange={setEmpresa} vazio="Selecione a empresa…" placeholderBusca="Buscar empresa…"
+                vazioLista="Nenhuma empresa encontrada." opcoes={empresasDaRede.map(c => ({ value: c.id, label: nomeCliente(c) }))} />
+            )}
+          </div>
         </div>
         <div><label className={lbl}>Site / link de acesso (opcional)</label>
           <input inputMode="url" autoCapitalize="none" autoCorrect="off" value={f.url} onChange={e => set({ url: e.target.value })} placeholder="Ex.: www.cielo.com.br" className={inp} /></div>

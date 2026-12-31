@@ -2,6 +2,19 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.77.4",
+      "data": "2026-12-31",
+      "resumo": "Cadastro de acessos: a lista mostra só as empresas da rede escolhida.",
+      "itens": [
+        {
+          "tipo": "correcao",
+          "publico": "admin",
+          "titulo": "Empresas de outra rede no cadastro de acessos",
+          "descricao": "Em \"Novo acesso\", a rede aparece primeiro e a lista de empresas mostra só as dessa rede. Antes, vinham as empresas de todas as redes."
+        }
+      ]
+    },
+    {
       "versao": "1.77.3",
       "data": "2026-12-30",
       "resumo": "Troca da chave Webposto: o teste da chave nova respeita o caminho da rede.",
