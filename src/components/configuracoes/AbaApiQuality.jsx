@@ -61,6 +61,7 @@ function CartaoRede({ rede, onSalvo, notificar }) {
   const [modo, setModo] = useState(rede.modo_quality);
   const [resultados, setResultados] = useState({}); // caminho → { ok, ms, erro } | 'testando'
   const [ocupado, setOcupado] = useState('');       // '' | 'testar' | 'salvar'
+  const [recusado, setRecusado] = useState('');     // caminho que falhou no teste ao salvar
   const mudou = modo !== rede.modo_quality;
 
   // Um caminho por vez, para os tempos serem comparáveis.
@@ -79,18 +80,20 @@ function CartaoRede({ rede, onSalvo, notificar }) {
     try { await testar(CAMINHOS.map((c) => c.id)); } finally { setOcupado(''); }
   };
 
-  // Só troca para um repassador que acabou de responder. Voltar ao direto é sempre livre.
-  const aoSalvar = async () => {
-    setOcupado('salvar');
+  // Testa antes de trocar para um repassador. Se falhar, só salva com confirmação: a
+  // chave pode estar bloqueada justamente porque o portal ainda sai por IPs variáveis,
+  // e aí o teste só passa depois da troca. Voltar ao direto é sempre livre.
+  const aoSalvar = async ({ forcar = false } = {}) => {
+    setOcupado('salvar'); setRecusado('');
     try {
-      if (modo !== 'direto') {
+      if (modo !== 'direto' && !forcar) {
         const res = await testar(destinosDoModo(modo));
         const falhou = Object.keys(res).find((id) => !res[id].ok);
-        if (falhou) { notificar('error', `${rede.nome}: não salvei, o teste do ${nomeCaminho(falhou)} falhou.`); return; }
+        if (falhou) { setRecusado(falhou); return; }
       }
       const salvo = await salvarModoQuality(rede.id, modo);
       onSalvo(salvo.modo_quality);
-      notificar('success', `${rede.nome}: caminho atualizado.`);
+      notificar('success', `${rede.nome}: caminho atualizado${forcar ? ', mesmo com o teste recusado' : ''}.`);
     } catch (e) { notificar('error', e.message || 'Não foi possível salvar.'); }
     finally { setOcupado(''); }
   };
@@ -99,7 +102,7 @@ function CartaoRede({ rede, onSalvo, notificar }) {
     <div className="rounded-xl border border-gray-200/60 bg-white p-4 shadow-sm">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="min-w-[150px] flex-1 text-sm font-semibold text-gray-900">{rede.nome}</h3>
-        <select value={modo} onChange={(e) => setModo(e.target.value)} disabled={!!ocupado} aria-label={`Caminho da ${rede.nome}`}
+        <select value={modo} onChange={(e) => { setModo(e.target.value); setRecusado(''); }} disabled={!!ocupado} aria-label={`Caminho da ${rede.nome}`}
           className="h-9 rounded-lg border border-gray-200 px-2.5 text-[13px] text-gray-800 focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100">
           {MODOS.map((m) => <option key={m.id} value={m.id} disabled={!modoDisponivel(m.id)}>{m.rotulo}</option>)}
         </select>
@@ -107,12 +110,12 @@ function CartaoRede({ rede, onSalvo, notificar }) {
           className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-gray-200 px-3 text-[13px] font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50">
           {ocupado === 'testar' ? <Loader2 className="h-4 w-4 animate-spin" /> : <PlugZap className="h-4 w-4" />} Testar
         </button>
-        <button type="button" onClick={aoSalvar} disabled={!mudou || !!ocupado}
+        <button type="button" onClick={() => aoSalvar()} disabled={!mudou || !!ocupado}
           className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-blue-600 px-3 text-[13px] font-medium text-white hover:bg-blue-700 disabled:opacity-40">
           {ocupado === 'salvar' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Salvar
         </button>
       </div>
-      {mudou && !ocupado && (
+      {mudou && !ocupado && !recusado && (
         <p className="mt-2 flex items-center gap-1 text-[11.5px] text-amber-700">
           <AlertCircle className="h-3.5 w-3.5" /> Alteração não salva.{modo !== 'direto' && ' O caminho é testado antes de salvar.'}
         </p>
@@ -121,6 +124,22 @@ function CartaoRede({ rede, onSalvo, notificar }) {
         <ul className="mt-3 space-y-1.5 border-t border-gray-100 pt-3" aria-live="polite">
           {CAMINHOS.filter((c) => resultados[c.id]).map((c) => <LinhaResultado key={c.id} caminho={c} r={resultados[c.id]} />)}
         </ul>
+      )}
+      {recusado && !ocupado && (
+        <div role="alert" className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[12.5px] text-amber-800">
+          <p className="font-semibold">Nada foi salvo: o teste do {nomeCaminho(recusado)} falhou.</p>
+          <p className="mt-1">
+            Se a mensagem acima fala em <strong>IP não autorizado</strong>, a chave pode ter passado do limite de IPs, e trocar o
+            caminho ajuda a liberá-la. Em outros erros, salvar pode deixar as telas e as sincronizações desta rede sem dados até
+            você voltar para o Direto.
+          </p>
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            <button type="button" onClick={() => aoSalvar({ forcar: true })}
+              className="h-8 rounded-lg bg-amber-600 px-3 text-[12.5px] font-medium text-white hover:bg-amber-700">Salvar mesmo assim</button>
+            <button type="button" onClick={() => { setRecusado(''); setModo(rede.modo_quality); }}
+              className="h-8 rounded-lg border border-amber-300 px-3 text-[12.5px] font-medium text-amber-800 hover:bg-amber-100">Cancelar</button>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -2,6 +2,19 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.77.1",
+      "data": "2026-12-30",
+      "resumo": "API Quality: dá para trocar o caminho de uma rede mesmo quando o teste é recusado.",
+      "itens": [
+        {
+          "tipo": "melhoria",
+          "publico": "admin",
+          "titulo": "Salvar mesmo assim",
+          "descricao": "Em Configurações → API Quality, se o teste do repassador falhar, o portal mostra o motivo e deixa você decidir entre salvar mesmo assim ou cancelar. Ajuda quando a chave está bloqueada por excesso de IPs."
+        }
+      ]
+    },
+    {
       "versao": "1.77.0",
       "data": "2026-12-30",
       "resumo": "Novo relatório: uso da API Quality, com gráficos e os IPs utilizados.",
