@@ -2,6 +2,19 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.77.2",
+      "data": "2026-12-30",
+      "resumo": "Uso da API Quality: a contagem de IPs ficou mais precisa.",
+      "itens": [
+        {
+          "tipo": "correcao",
+          "publico": "admin",
+          "titulo": "Contagem de IPs",
+          "descricao": "O número de IPs usados em 5 minutos não soma mais IPs de amostra que não fizeram consultas à Quality."
+        }
+      ]
+    },
+    {
       "versao": "1.77.1",
       "data": "2026-12-30",
       "resumo": "API Quality: dá para trocar o caminho de uma rede mesmo quando o teste é recusado.",

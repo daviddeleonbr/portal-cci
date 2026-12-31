@@ -9,7 +9,7 @@ const INTERVALO_MS = 30_000;
 const AMOSTRAS_POR_ENVIO = 3;
 
 const acumulador = criarAcumulador();
-const diretas = new Set();   // redes com consulta direta desde o último envio
+const diretas = new Set();   // redes com consulta direta sem IP conhecido desde o último envio
 let timer = null;
 let desligado = false;       // RPC inexistente (migration não aplicada) ou sem permissão
 
@@ -56,7 +56,7 @@ function registrar(destino, res, erro) {
     ip: fixo?.ip || recusado, fonte: fixo ? 'fixo' : recusado ? 'recusado' : '',
     status: res?.status || 0, erro,
   });
-  if (!fixo) diretas.add(destino.redeId);
+  if (!fixo && !recusado) diretas.add(destino.redeId); // IP desconhecido: vale amostrar
   if (!timer) timer = setTimeout(enviar, INTERVALO_MS);
 }
 

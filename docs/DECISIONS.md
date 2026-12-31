@@ -68,7 +68,7 @@
 
 - **Contexto:** o David pediu uma página com o uso da API e os IPs utilizados, para investigar o bloqueio da Trivela.
 - **Decisão:** cada consulta soma num contador (`quality_uso`, 284) por minuto × rede × origem × caminho × IP, enviado em lote pela RPC `quality_uso_registrar`; relatório em `/admin/uso-quality` (permissão `parametros`). IP conhecido no repassador, medido nas Edge Functions (`/INTEGRACAO/_ip` do repassador) e lido do 403 da Quality. No modo direto das telas, a Vercel não informa o IP: colhem-se amostras pelo mesmo tipo de rewrite. **Medido em 30/12/2026:** 210 sondagens, 73 nós de saída e só **3 IPs**, então nó da Vercel não serve para contar IPs.
-- **Consequências:** o número de IPs das telas em modo direto é o **mínimo visto** nas amostras. Só cobre o Portal CCI; NotaOK e Visor360 não aparecem, embora contem no limite. O detalhe com IP fica 30 dias; o total diário (`quality_uso_dia`, sem IP) fica sem prazo, para os gráficos de semana e mês. O registro é fire-and-forget: falha nele não afeta a consulta, e parte da contagem pode se perder.
+- **Consequências:** o número de IPs das telas em modo direto é **estimativa**: a janela conta os IPs que fizeram consulta e completa com amostras até o número de consultas sem IP conhecido (285; antes a amostra contava sempre). Só cobre o Portal CCI; NotaOK e Visor360 não aparecem, embora contem no limite. O detalhe com IP fica 30 dias; o total diário (`quality_uso_dia`, sem IP) fica sem prazo, para os gráficos de semana e mês. O registro é fire-and-forget: falha nele não afeta a consulta, e parte da contagem pode se perder.
 
 ### D48 — API Quality por repassadores de IP fixo, com modo por rede (30/12/2026)
 

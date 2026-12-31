@@ -107,7 +107,7 @@ export default function CciUsoQuality() {
 
           <p className="text-[12.5px] text-gray-500">
             A Quality conta os IPs diferentes que usam a mesma chave em 5 minutos. Nas telas em modo Direto, a hospedagem não
-            informa o IP de cada consulta: pegamos amostras, então o número mostrado é o <strong>mínimo</strong> visto. Outros
+            informa o IP de cada consulta: completamos com amostras, então o número é uma <strong>estimativa</strong>. Outros
             sistemas que usem a mesma chave (NotaOK, Visor360) não aparecem aqui, mas contam no limite.
           </p>
 
