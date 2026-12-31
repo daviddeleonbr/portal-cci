@@ -2,6 +2,19 @@
   "_como_usar": "A cada deploy com mudança visível, adicione uma entrada NO TOPO de `versoes` (a 1ª é a versão atual do app). tipo: novidade | melhoria | correcao. publico: cliente | admin | todos. Textos curtos, na linguagem de quem usa.",
   "versoes": [
     {
+      "versao": "1.77.3",
+      "data": "2026-12-30",
+      "resumo": "Troca da chave Webposto: o teste da chave nova respeita o caminho da rede.",
+      "itens": [
+        {
+          "tipo": "correcao",
+          "publico": "admin",
+          "titulo": "Salvar chave e buscar empresas",
+          "descricao": "Ao trocar a chave de uma rede, a chave nova é testada pelo caminho escolhido em Configurações → API Quality (direto ou repassador). Antes, o teste saía sempre pelo caminho direto."
+        }
+      ]
+    },
+    {
       "versao": "1.77.2",
       "data": "2026-12-30",
       "resumo": "Uso da API Quality: a contagem de IPs ficou mais precisa.",

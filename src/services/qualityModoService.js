@@ -21,6 +21,7 @@ const seletor = criarSeletor({
 let modos = null;      // Map chave → { modo, redeId } (só as redes que a sessão enxerga, pela RLS)
 let lidoEm = 0;
 let leitura = null;
+const chavesNovas = new Map(); // chave ainda não salva → id da rede que vai recebê-la
 
 function lerModos() {
   if (!leitura) {
@@ -40,7 +41,17 @@ async function redeDaChave(apiKey) {
   } else if (leitura && !modos?.has(apiKey)) {
     await Promise.race([leitura, new Promise((r) => setTimeout(r, ESPERA_MAX_MS))]);
   }
-  return modos?.get(apiKey) || { modo: 'direto', redeId: null };
+  const salva = modos?.get(apiKey);
+  if (salva) return salva;
+  const redeId = chavesNovas.get(apiKey);
+  const daRede = redeId && [...(modos?.values() || [])].find((r) => r.redeId === redeId);
+  return daRede || { modo: 'direto', redeId: null };
+}
+
+// Troca de chave: a nova é testada antes de ser salva e, sem isto, sairia pelo
+// direto (chave desconhecida), gastando IPs variáveis mesmo com a rede no repassador.
+export function usarCaminhoDaRede(apiKey, redeId) {
+  if (apiKey && redeId) chavesNovas.set(apiKey, redeId);
 }
 
 // → { id, rota, redeId } para a próxima consulta desta chave

@@ -19,6 +19,7 @@ import { TableSkeleton } from '../components/ui/LoadingSkeleton';
 import * as clientesService from '../services/clientesService';
 import * as mapService from '../services/mapeamentoService';
 import * as qualityApi from '../services/qualityApiService';
+import { usarCaminhoDaRede } from '../services/qualityModoService';
 import * as autosystemService from '../services/autosystemService';
 import * as usuariosSistemaService from '../services/usuariosSistemaService';
 import * as catalogoCartaoService from '../services/bpoCartaoCatalogoService';
@@ -999,7 +1000,8 @@ export function WizardNovoCliente({ open, onClose, onSaved, showToast, preRede =
     if (!chaveValor.trim()) return;
     try {
       setBuscando(true);
-      // 1º testa a chave na Quality (chave inválida não grava nada)
+      // 1º testa a chave na Quality (chave inválida não grava nada), pelo caminho da rede
+      usarCaminhoDaRede(chaveValor.trim(), chaveApiRecord?.id);
       const empresas = await qualityApi.buscarEmpresas(chaveValor.trim());
       const campos = { nome: chaveNome || 'Webposto', chave: chaveValor.trim(), url_base: urlBase };
 
